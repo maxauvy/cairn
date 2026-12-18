@@ -410,6 +410,45 @@ class Cours(unittest.TestCase):
         lines = self.c.recap_lines(res)
         self.assertTrue(lines[0].startswith("A1 (FR0010135103) : aucun cours"))
 
+    def test_split_proposed_when_sources_agree_on_a_jump(self):
+        # Amundi MSCI Water : FT et Boursorama donnent tous deux ~7,5 € contre 73,92 € la veille
+        self.pages = {"funds/tearsheet/summary?s=FR0014002CH1:EUR": ft_page("EUR", "7.49", "FR0014002CH1"),
+                      "query=FR0014002CH1": bourso_page("FR0014002CH1", "7,50", trade="2026-06-15 10:00:00")}
+        conn = self.db(("FR0014002CH1", None))
+        conn.execute("INSERT INTO prices VALUES('a0','2026-06-12',73.92,'ft')")
+        res = self.update(conn)
+        self.assertEqual(res["fail"], 1)
+        d = res["issues"][0]["decision"]
+        self.assertEqual((d["price"], d["sources"], d["split"], d["prev"]["price"]), (7.49, ["FT", "Boursorama"], 10.0, 73.92))
+        self.assertIn("division d'actions par 10 probable", "\n".join(self.c.recap_lines(res)))
+
+    def test_decision_split_detection(self):
+        pd = lambda prev, price: self.c.price_decision(dict(price=prev, date="2026-06-12"), [dict(source="FT", price=price, ticker=None, src="ft", date=None)])
+        self.assertEqual(pd(5.0, 50.4)["split"], 0.1)  # regroupement de 10 parts en 1
+        self.assertEqual(pd(100.0, 33.0)["split"], 3.0)
+        self.assertIsNone(pd(73.92, 30.0)["split"])  # rapport 2,46 : pas une division plausible
+        self.assertIsNone(pd(101.2, 9739.68)["split"])  # ÷ 96,2 : erreur d'unité plutôt qu'un regroupement
+
+    def test_accept_price_split_adjusts_positions(self):
+        conn = self.db(("FR0014002CH1", None))
+        conn.execute("UPDATE positions SET qty=12, avg_cost=70 WHERE asset='a0'")
+        conn.execute("INSERT INTO prices VALUES('a0','2026-06-12',73.92,'ft')")
+        self.c.accept_price(conn, "a0", 7.49, "2026-06-15", "ft:WAT:PAR:EUR", "ft:etfs/x", 10)
+        self.assertEqual(tuple(conn.execute("SELECT qty, avg_cost FROM positions").fetchone()), (120.0, 7.0))
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM prices").fetchone()[0], 2)  # l'historique est gardé
+        a = conn.execute("SELECT ticker, last_status FROM assets").fetchone()
+        self.assertEqual(a["ticker"], "ft:etfs/x")
+        self.assertIn("division par 10", a["last_status"])
+
+    def test_accept_price_drops_wrong_history_only(self):
+        conn = self.db(("FR0014002CH1", None))
+        conn.execute("UPDATE positions SET qty=12 WHERE asset='a0'")
+        conn.executemany("INSERT INTO prices VALUES('a0',?,?,'x')", [("2026-06-01", 7.3), ("2026-06-08", 73.0), ("2026-06-12", 73.92)])
+        self.c.accept_price(conn, "a0", 7.49, "2026-06-15", drop_wrong=True)
+        self.assertEqual([tuple(r) for r in conn.execute("SELECT date, price FROM prices ORDER BY date")],
+                         [("2026-06-01", 7.3), ("2026-06-15", 7.49)])
+        self.assertEqual(conn.execute("SELECT qty FROM positions").fetchone()[0], 12)
+
 
 class Actualisation(unittest.TestCase):
     def test_background_job_logs_steps_and_keeps_db_writable(self):

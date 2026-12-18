@@ -372,6 +372,9 @@ def fetch_one(conn, a, state=None, log=_nolog):
             r = tuple(fn(a, log))
             r += (None,) * (4 - len(r))
             if prev and not (1 / JUMP <= r[0] / prev[0] <= JUMP):
+                # gardé comme proposition : l'utilisateur peut le valider en fin d'actualisation (division d'actions…)
+                state.setdefault("prev", dict(price=prev[0], date=prev[1]))
+                state.setdefault("candidates", []).append(dict(source=label, price=r[0], ticker=r[1], src=r[2], date=r[3]))
                 raise Rejected("cours écarté : %s, contre %s le %s ; erreur d'unité ou de place de cotation, ou division "
                                    "d'actions (dans ce cas, saisis le nouveau cours à la main)" % (fmt_eur(r[0]), fmt_eur(prev[0]), prev[1]))
             return r
@@ -418,7 +421,8 @@ def update_prices(conn, log=_nolog):
             time.sleep(PAUSE)
         log("%s (%s)" % (a["name"], a["isin"]), "asset", current=a["name"])
         t0 = time.time()
-        state["rejected"] = []
+        state["rejected"], state["candidates"] = [], []
+        state.pop("prev", None)
         try:
             price, sym, src, qdate = fetch_one(conn, a, state, log)
             d = qdate if qdate and qdate <= today() else today()  # cours daté par la source (valeur liquidative d'un fonds…)
@@ -437,7 +441,8 @@ def update_prices(conn, log=_nolog):
             res["fail"] += 1
             res["details"].append("%s (%s) : %s" % (a["name"], a["isin"], e))
             reasons = [r for r in str(e).split(" | ") if "non essayé" not in r]  # les sites bloqués sont signalés une seule fois
-            res["issues"].append(dict(asset=a["id"], name=a["name"], isin=a["isin"], ok=False, reasons=reasons or [str(e)], kept=None))
+            res["issues"].append(dict(asset=a["id"], name=a["name"], isin=a["isin"], ok=False, reasons=reasons or [str(e)], kept=None,
+                                      decision=price_decision(state["prev"], state["candidates"]) if state["candidates"] else None))
             log("%s : échec après %s (%s)" % (a["name"], fmt_s(time.time() - t0), str(e)[:300]), "fail", done=i + 1)
     res["blocked"] = ["%s %s" % (k, v) for k, v in sorted(state.get("blocked_why", {}).items())]
     res["issues"].sort(key=lambda x: x["ok"])  # échecs d'abord
@@ -446,12 +451,62 @@ def update_prices(conn, log=_nolog):
     return res
 
 
+SPLITS = (2, 3, 4, 5, 8, 10, 20, 25, 50, 100)  # facteurs de division ou de regroupement usuels
+
+
+def price_decision(prev, cands):
+    """Proposition pour un cours écarté par le garde-fou de saut, à trancher par l'utilisateur : cours proposé,
+    sources qui le donnent (à 2 % près), rapport au cours précédent et division (k > 1) ou regroupement (k < 1)
+    d'actions probable, si ce rapport est proche (3 %, la variation du jour) d'un facteur de division usuel."""
+    c = cands[0]
+    agree = [x["source"] for x in cands if abs(x["price"] / c["price"] - 1) <= 0.02]
+    ratio = prev["price"] / c["price"]
+    split = None
+    for k, inverse in ((ratio, False), (1 / ratio, True)):
+        for n in SPLITS:
+            if abs(k / n - 1) <= 0.03:
+                split = 1.0 / n if inverse else float(n)
+    return dict(price=c["price"], date=c["date"] or today(), source=c["src"], ticker=c["ticker"], sources=agree,
+                prev=prev, ratio=ratio, split=split)
+
+
+def accept_price(conn, aid, price, day=None, source=None, ticker=None, split=1.0, drop_wrong=False):
+    """Enregistre un cours écarté par le garde-fou de saut, après décision de l'utilisateur.
+    split : division d'actions (parts × split, PRU ÷ split ; < 1 pour un regroupement).
+    drop_wrong : l'historique était faux ; les cours précédents incohérents avec celui-ci sont retirés."""
+    day = min(day or today(), today())
+    if split <= 0:
+        raise ValueError("facteur de division invalide")
+    if split != 1:
+        conn.execute("UPDATE positions SET qty=qty*?, avg_cost=avg_cost/? WHERE asset=?", (split, split, aid))
+    dropped = 0
+    if drop_wrong:
+        for r in conn.execute("SELECT date, price FROM prices WHERE asset=? AND date<? ORDER BY date DESC", (aid, day)).fetchall():
+            if r["price"] > 0 and 1 / JUMP <= r["price"] / price <= JUMP:
+                break  # premier cours cohérent : le reste de l'historique est gardé
+            conn.execute("DELETE FROM prices WHERE asset=? AND date=?", (aid, r["date"]))
+            dropped += 1
+    how = ("division par %g" % split if split > 1 else "regroupement de %g parts en 1" % round(1 / split) if split < 1
+           else ("%d cours précédents retirés" % dropped if dropped > 1 else "%d cours précédent retiré" % dropped) if drop_wrong
+           else "variation confirmée")
+    src = "%s (validé à la main : %s)" % (source or "manuel", how)
+    conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (aid, day, price, src))
+    conn.execute("UPDATE assets SET last_status=?, ticker=COALESCE(?,ticker) WHERE id=?", ("ok %s %s" % (today(), src), ticker or None, aid))
+    return how
+
+
 def recap_lines(res):
     """Récapitulatif texte de ce qu'il faut vérifier après une actualisation (terminal)."""
     out = []
     for x in res["issues"]:
         out.append("%s (%s) : %s" % (x["name"], x["isin"], "aucun cours" if not x["ok"] else "cours retenu après rejet, " + x["kept"]))
         out += ["    - " + r for r in x["reasons"]]
+        dc = x.get("decision")
+        if dc:
+            out.append("    => à trancher dans le panneau d'actualisation : %s proposé par %s%s" % (
+                fmt_eur(dc["price"]), " et ".join(dc["sources"]),
+                ", division d'actions par %g probable" % dc["split"] if dc["split"] and dc["split"] > 1 else
+                ", regroupement d'actions probable" if dc["split"] else ""))
     out += ["Site ayant refusé les requêtes : " + b for b in res["blocked"]]
     return out
 
@@ -936,6 +991,7 @@ def num(x):
 
 def do_op(conn, d):
     t = d["type"]
+    note = None
     acct = d.get("account")
     date = d.get("date") or today()
     if t in ("deposit", "withdrawal"):
@@ -946,6 +1002,10 @@ def do_op(conn, d):
                 apply_buy(conn, acct, asset, e)
     elif t == "income":  # dividendes, intérêts : augmentent la valeur sans compter comme versement
         conn.execute("UPDATE accounts SET cash=cash+? WHERE id=?", (num(d["amount"]), acct))
+    elif t == "acceptprice":  # cours écarté par le garde-fou de saut, validé en fin d'actualisation
+        how = accept_price(conn, d["asset"], num(d["price"]), d.get("date"), d.get("source"), d.get("ticker"),
+                           num(d.get("split") or 1), bool(d.get("drop_wrong")))
+        note = "%s enregistré : %s" % (fmt_eur(num(d["price"])), how)
     elif t == "setprice":
         conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (d["asset"], date, num(d["price"]), "manuel"))
     elif t == "statement":  # recalage sur un relevé : écrase quantités, cours, PRU
@@ -998,6 +1058,7 @@ def do_op(conn, d):
         raise ValueError("opération inconnue : %s" % t)
     conn.commit()
     snapshot(conn)
+    return note
 
 
 # ---------------------------------------------------------------- initialisation
@@ -1101,6 +1162,14 @@ JOB = dict(id=0, running=False, started=None, finished=None, step=None, done=0, 
 JOB_LOCK = threading.Lock()
 
 
+def job_resolve(asset, note):
+    """Marque une décision prise dans le récapitulatif de la dernière actualisation."""
+    with JOB_LOCK:
+        for x in ((JOB.get("result") or {}).get("prices") or {}).get("issues", []):
+            if x["asset"] == asset:
+                x["resolved"] = note
+
+
 def job_status():
     with JOB_LOCK:
         return json.loads(json.dumps(JOB))
@@ -1181,7 +1250,9 @@ class H(BaseHTTPRequestHandler):
             conn = connect()
             try:
                 if self.path == "/api/op":
-                    do_op(conn, d)
+                    note = do_op(conn, d)
+                    if d.get("type") == "acceptprice":
+                        job_resolve(d["asset"], note)
                     return self._send(200, json.dumps({"ok": True}))
                 if self.path == "/api/refresh":
                     launched = start_refresh()
