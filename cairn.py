@@ -323,7 +323,10 @@ def build(conn):
     monthly = sum(a["monthly"] for a in accounts)
     cfg = settings(conn)
     alloc = allocation(by_cls, cfg["targets"], monthly)
+    ms = milestones(accounts)
     tax = tax_estimate(accounts, cfg["tax"])
+    for r in tax["rows"]:  # prochain changement de fiscalité du compte
+        r["next"] = next((m for m in ms if m["account_id"] == r["id"] and m["kind"] == "fiscal"), None)
     return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tv - ti,
                 tracked_gain_pct=(tv - ti) / ti if ti else None, irr=g_irr, accounts=accounts,
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
@@ -331,7 +334,7 @@ def build(conn):
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, allocation=alloc,
                 projection=projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts),
-                tax=tax)
+                tax=tax, milestones=ms)
 
 
 # ---------------------------------------------------------------- objectifs : réglages
@@ -601,6 +604,56 @@ def tax_estimate(accounts, cfg):
     gross = sum(r["value"] for r in rows)
     tax = sum(r["tax"] for r in rows)
     return dict(gross=gross, tax=tax, net=gross - tax, rows=rows)
+
+
+# ---------------------------------------------------------------- calendrier : échéances et seuils fiscaux
+def add_years(d, n):
+    try:
+        return d.replace(year=d.year + n)
+    except ValueError:  # 29 février
+        return d.replace(year=d.year + n, day=28)
+
+
+def milestones(accounts):
+    """Dates à venir où la fiscalité d'un compte change, et échéances de comptes ou de supports.
+    Les échéances déjà passées d'un support encore détenu restent listées (à mettre à jour)."""
+    t, out = D(today()), []
+    def add(date, a, kind, title, detail, value=None):
+        out.append(dict(date=date.isoformat(), account=a["name"], account_id=a["id"], kind=kind, title=title, detail=detail,
+                        value=value, overdue=date <= t, days=(date - t).days))
+    for a in accounts:
+        op, k = (D(a["opened"]) if a.get("opened") else None), a["kind"]
+        if op and k == "PEA":
+            add(add_years(op, 5), a, "fiscal", "Le PEA a 5 ans",
+                "Tu peux retirer sans fermer le plan, et les gains ne supportent plus que les prélèvements sociaux. "
+                "Avant cette date, un retrait ferme le plan, sauf exceptions (licenciement, invalidité, mise à la retraite anticipée).")
+        elif op and k == "AV":
+            add(add_years(op, 8), a, "fiscal", "L'assurance-vie a 8 ans",
+                "Les gains retirés profitent d'un abattement annuel de 4 600 € (9 200 € pour un couple), puis d'un impôt de 7,5 % au lieu de 12,8 %. "
+                "Si tu peux attendre, évite de retirer avant.")
+        elif op and k == "SCPI":
+            for n, title, detail in (
+                    (6, "SCPI : 6 ans de détention", "La plus-value de revente des parts commence à bénéficier d'abattements pour durée de détention."),
+                    (22, "SCPI : 22 ans de détention", "La plus-value de revente est exonérée d'impôt sur le revenu ; restent les prélèvements sociaux."),
+                    (30, "SCPI : 30 ans de détention", "La plus-value de revente est totalement exonérée.")):
+                add(add_years(op, n), a, "fiscal", title, detail + " Durée comptée depuis l'ouverture du compte.")
+        if a.get("maturity"):
+            d = D(a["maturity"])
+            if k == "PER":
+                add(d, a, "echeance", "PER : départ à la retraite",
+                    "Date saisie pour ton départ à la retraite : l'épargne du PER peut alors être débloquée, en capital ou en rente.", a["value"])
+            elif k == "Tontine":
+                add(d, a, "echeance", "Tontine : dénouement", "Le capital sera versé à cette date : prévois où le réinvestir.", a["value"])
+            else:
+                add(d, a, "echeance", "Échéance du compte", "Le capital sera disponible à cette date : prévois où le réinvestir.", a["value"])
+        for p in a["positions"]:
+            if p.get("maturity"):
+                detail = ("Date de remboursement au plus tard. Le produit peut être remboursé plus tôt (rappel anticipé) : "
+                          "prévois où réinvestir ce capital." if p["cls"] == "Produits structurés" else
+                          "Échéance du support : le capital sera à réinvestir.")
+                add(D(p["maturity"]), a, "echeance", "Échéance : %s" % p["name"], detail, p["value"])
+    keep = [m for m in out if not m["overdue"] or (m["kind"] == "echeance" and (m["value"] or 0) > 0 and m["title"] != "PER : départ à la retraite")]
+    return sorted(keep, key=lambda m: m["date"])
 
 
 def snapshot(conn):

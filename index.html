@@ -133,6 +133,16 @@ td input.s{width:64px}
 #cP{display:block;width:100%;height:300px}
 .key i.g{border-color:var(--warn)}.key i.b{border-top-width:8px;opacity:.3;vertical-align:1px}
 .figs .v.big{font-size:30px}
+.when{display:block;font-size:12px;color:var(--warn);font-weight:500}
+.guide details{border-bottom:1px solid var(--line);padding:2px 0}
+.guide details:last-of-type{border-bottom:0}
+.guide summary{cursor:pointer;padding:12px 0;font:600 15px/1.3 var(--serif);list-style:none;display:flex;justify-content:space-between;gap:12px}
+.guide summary::-webkit-details-marker{display:none}
+.guide summary::after{content:"+";color:var(--mut);font:400 18px/1 var(--sans)}
+.guide details[open] summary::after{content:"–"}
+.guide summary span{font:400 12.5px var(--sans);color:var(--mut);margin-left:auto}
+.guide ul{margin:0 0 14px;padding-left:20px;max-width:80ch}.guide li{margin:5px 0}
+.guide .src{font-size:12px;color:var(--mut);margin-top:16px}.guide .src a{color:inherit}
 
 /* ---------- bandeaux, dialogue, toast ---------- */
 #banners{display:flex;flex-direction:column;gap:8px;margin-top:14px}
@@ -234,6 +244,52 @@ dialog .row:last-of-type{margin:20px 0 0}
   <div class="figs" id="xKpis"></div>
   <div class="card scroll block"><h2>Si tu retirais tout aujourd'hui</h2><table id="tTax"></table>
     <p class="note">Estimation simplifiée, fiscalité 2026 (loi de finances et LFSS 2026), sans report de moins-values ni situation personnelle détaillée. Ce n'est pas un conseil fiscal.</p></div>
+  <div class="card scroll block"><h2>Calendrier</h2>
+    <p class="sub">Les dates où la fiscalité de tes comptes devient plus douce, et les échéances à prévoir. Elles sont calculées depuis la date d'ouverture de chaque compte et les échéances que tu as saisies.</p>
+    <table id="tCal"></table></div>
+  <div class="card block guide" id="guide"><h2>Guide de la fiscalité par placement</h2>
+    <p class="sub">Les règles principales en vigueur en 2026, pour un particulier résidant en France. Elles sont simplifiées : pour une décision importante, vérifie ta situation sur les sources citées en bas.</p>
+    <details><summary>PEA (plan d'épargne en actions)<span>5 ans</span></summary><ul>
+      <li>Tu peux y verser jusqu'à 150 000 €.</li>
+      <li>Tant que l'argent reste dans le plan, dividendes et plus-values ne sont pas imposés.</li>
+      <li><b>Avant 5 ans</b>, tout retrait ferme le plan et les gains sont imposés à la flat tax de 31,4 % (12,8 % d'impôt et 18,6 % de prélèvements sociaux). Exceptions : un retrait lié à un licenciement, une invalidité ou une mise à la retraite anticipée (toi, ton conjoint ou ton partenaire de Pacs) ne ferme pas le plan.</li>
+      <li><b>Après 5 ans</b>, tu peux retirer sans fermer le plan et continuer à verser. Les gains ne supportent plus que les prélèvements sociaux, 18,6 % depuis 2026.</li></ul></details>
+    <details><summary>Assurance-vie<span>8 ans</span></summary><ul>
+      <li>Un retrait n'est imposé que sur sa part de gains, pas sur le capital versé.</li>
+      <li>Les prélèvements sociaux restent à 17,2 % : l'assurance-vie a été exclue de la hausse de 2026.</li>
+      <li><b>Avant 8 ans</b>, les gains retirés sont imposés à 12,8 %, plus 17,2 % de prélèvements sociaux (pour les versements faits depuis septembre 2017).</li>
+      <li><b>Après 8 ans</b>, les gains retirés bénéficient chaque année d'un abattement de 4 600 € (9 200 € pour un couple), tous contrats confondus. Au-delà, l'impôt est de 7,5 % tant que tes versements ne dépassent pas 150 000 €, 12,8 % sur la part au-delà. Les prélèvements sociaux s'ajoutent.</li>
+      <li><b>Transmission</b> : pour les versements faits avant 70 ans, chaque bénéficiaire reçoit jusqu'à 152 500 € sans droits, puis la part au-delà est taxée à partir de 20 %. Pour les versements après 70 ans, l'abattement est de 30 500 € au total, à partager entre les bénéficiaires.</li></ul></details>
+    <details><summary>PER (plan d'épargne retraite)<span>retraite</span></summary><ul>
+      <li>Les versements peuvent être déduits de ton revenu imposable, dans une limite annuelle : l'économie dépend de ta tranche d'imposition.</li>
+      <li>L'épargne est <b>bloquée jusqu'à la retraite</b>, sauf pour acheter ta résidence principale ou en cas d'accident de la vie (la liste exacte est sur service-public.fr).</li>
+      <li><b>Sortie en capital</b> : si tes versements ont été déduits, ils sont imposés au barème de l'impôt sur le revenu, et les gains à la flat tax de 31,4 %. S'ils n'ont pas été déduits, seuls les gains sont imposés.</li>
+      <li>Un retrait pour acheter ta résidence principale suit la même fiscalité. Après un accident de la vie, les versements ne sont pas imposés et les gains ne supportent que les prélèvements sociaux.</li></ul></details>
+    <details><summary>SCPI détenues en direct<span>22 et 30 ans</span></summary><ul>
+      <li>Les loyers versés sont des revenus fonciers : ils s'ajoutent à tes revenus imposés au barème, avec 17,2 % de prélèvements sociaux (l'immobilier a été exclu de la hausse de 2026).</li>
+      <li>Le régime simplifié du micro-foncier (abattement de 30 %) n'est possible que si tu possèdes aussi un logement loué vide en direct, et si tes revenus fonciers bruts ne dépassent pas 15 000 € par an.</li>
+      <li>À la revente des parts, la plus-value est imposée à 19 %, plus 17,2 % de prélèvements sociaux. Des abattements commencent après 5 ans de détention : la plus-value est exonérée d'impôt après 22 ans, et de prélèvements sociaux après 30 ans. Une surtaxe s'ajoute au-delà de 50 000 € de plus-value.</li>
+      <li>Des parts de SCPI logées dans une assurance-vie suivent la fiscalité de l'assurance-vie.</li></ul></details>
+    <details><summary>Livrets<span>exonérés</span></summary><ul>
+      <li>Livret A (plafond de 22 950 €), LDDS (12 000 €) et LEP (10 000 €) : intérêts exonérés d'impôt et de prélèvements sociaux. Le taux du Livret A et du LDDS est de 1,7 % depuis le 1<sup>er</sup> août 2026.</li>
+      <li>Les livrets bancaires ordinaires ne sont pas exonérés : leurs intérêts sont imposés à la flat tax de 31,4 %.</li></ul></details>
+    <details><summary>Compte-titres<span>flat tax</span></summary><ul>
+      <li>Dividendes et plus-values réalisées sont imposés chaque année à la flat tax de 31,4 % (12,8 % d'impôt et 18,6 % de prélèvements sociaux), ou au barème si tu choisis cette option pour l'ensemble de tes revenus de placement.</li></ul></details>
+    <details><summary>Produits structurés<span>échéance</span></summary><ul>
+      <li>Leur fiscalité est celle de l'enveloppe qui les contient : assurance-vie, PEA, PER ou compte-titres.</li>
+      <li>Ils ont une durée de vie maximale, et beaucoup peuvent être remboursés plus tôt si une condition de marché est remplie (rappel anticipé). À ce moment, le capital revient sur l'enveloppe et doit être réinvesti.</li>
+      <li>Saisis leur date d'échéance maximale dans « Actifs et cours » : Cairn la place dans le calendrier et en tient compte dans la projection.</li></ul></details>
+    <details><summary>Tontine<span>dénouement</span></summary><ul>
+      <li>Une tontine a une durée fixée à la souscription. À son terme (le dénouement), le capital est réparti entre les adhérents encore en vie et doit être réinvesti.</li>
+      <li>Sa fiscalité est spécifique et Cairn ne la calcule pas : demande-la à l'organisme gestionnaire.</li>
+      <li>Saisis la date de dénouement dans la fiche du compte pour la voir dans le calendrier et la projection.</li></ul></details>
+    <p class="src">Sources : <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F2385" target="_blank" rel="noopener">service-public.fr, PEA</a> ·
+      <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F36526" target="_blank" rel="noopener">service-public.fr, PER</a> ·
+      <a href="https://www.service-public.gouv.fr/particuliers/actualites/A18841" target="_blank" rel="noopener">service-public.fr, hausse de la CSG 2026</a> ·
+      <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F34913" target="_blank" rel="noopener">service-public.fr, revenus de placement</a> ·
+      <a href="https://www.lafinancepourtous.com/2026/01/20/csg-quels-sont-les-placements-concernes-par-la-hausse-de-la-contribution-sociale-generalisee/" target="_blank" rel="noopener">La finance pour tous, placements concernés par la hausse</a> ·
+      <a href="https://www.info.gouv.fr/actualite/augmentation-du-taux-du-livret-a-a-compter-du-1er-aout-2026" target="_blank" rel="noopener">info.gouv.fr, taux du Livret A</a>. Règles vérifiées en décembre 2026.</p>
+  </div>
   <div class="card panel"><h2>Paramètres fiscaux</h2><div class="row" id="xForm"></div><h3>Taux et abattements</h3><div class="row" id="xRates"></div></div>
 </section>
 
@@ -276,6 +332,9 @@ function render(){
   if(O.incomplete.length)b+=`<div class="banner">Comptes à compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.</div>`;
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
   if(stale.length)b+=`<div class="banner">${stale.length} cours automatique(s) ont plus de 7 jours : actualise, ou vérifie les actifs signalés dans l'onglet « Actifs et cours ».</div>`;
+  const soon=(O.milestones||[]).filter(m=>m.overdue||m.days<=183);
+  soon.slice(0,3).forEach(m=>b+=`<div class="banner">${m.overdue?"Échéance dépassée":`Le ${fdate(m.date)}`} : <b>${E(m.title)}</b> (${E(m.account)}). ${m.overdue?"Mets à jour le compte d'après ton dernier relevé.":E(m.detail)} <a href="#tax" onclick="tab('tax');return false" style="color:inherit">Calendrier</a></div>`);
+  if(soon.length>3)b+=`<div class="banner">${soon.length-3} autre(s) échéance(s) dans les six prochains mois : voir le calendrier dans l'onglet « Fiscalité ».</div>`;
   $("#banners").innerHTML=b;
   if(!O.accounts.length){
     $("#t_over").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
@@ -552,11 +611,16 @@ function taxTab(){
     fig("Impôts et prélèvements estimés",eur(T.tax,0),`${pc0(T.gross?T.tax/T.gross:0)} de la valeur`,"neg")+
     fig("Net si tout retiré aujourd'hui",eur(T.net,0));
   let h="<tr><th>Compte</th><th>Type</th><th>Ancienneté</th><th>Valeur</th><th>Gain</th><th>Impôt estimé</th><th>Net</th><th style=\"text-align:left\">Règle appliquée</th></tr>";
-  T.rows.forEach(r=>h+=`<tr><td><b>${E(r.name)}</b></td><td class="mut">${E(r.kind)}</td><td>${r.years==null?"—":r.years+" an"+(r.years>1?"s":"")}</td><td>${eur(r.value,0)}</td>
+  T.rows.forEach(r=>h+=`<tr><td><b>${E(r.name)}</b></td><td class="mut">${E(r.kind)}</td><td>${r.years==null?"—":r.years+" an"+(r.years>1?"s":"")}${r.next?`<span class="when" title="${E(r.next.detail)}">${E(r.next.title.replace(/^.*?(\d+) ans.*$/,"$1 ans"))} le ${fdate(r.next.date)}</span>`:""}</td><td>${eur(r.value,0)}</td>
     <td class="${sg(r.gain)}">${r.gain==null?"—":eur(r.gain,0)}</td><td>${r.tax?eur(r.tax,0):'<span class="mut">0 €</span>'}</td><td><b>${eur(r.net,0)}</b></td>
     <td style="white-space:normal;text-align:left;min-width:280px" class="sub">${E(r.rule)}${r.warnings.map(w=>`<div class="warn">${E(w)}</div>`).join("")}</td></tr>`);
   $("#tTax").innerHTML=h;
-
+  const ms=O.milestones||[];
+  $("#tCal").innerHTML="<tr><th>Date</th><th style=\"text-align:left\">Compte</th><th style=\"text-align:left\">Ce qui change</th><th>Dans</th></tr>"+
+    (ms.length?ms.map(m=>{const mo=Math.round(m.days/30.44);
+      return `<tr><td>${fdate(m.date)}</td><td style="text-align:left" class="mut">${E(m.account)}</td><td style="white-space:normal;text-align:left;min-width:320px"><b>${E(m.title)}</b>${m.kind=="echeance"?'<span class="tag w">échéance</span>':""}<div class="sub">${E(m.detail)}</div></td>
+      <td class="${m.overdue||m.days<=183?"warn":"mut"}">${m.overdue?"dépassée":m.days<60?m.days+" jours":mo<24?mo+" mois":Math.floor(m.days/365.25)+" ans"}</td></tr>`}).join("")
+    :`<tr><td colspan="4" class="mut">Aucune date à venir. Les seuils se calculent depuis la date d'ouverture des PEA, assurances-vie et SCPI ; ajoute les échéances dans « Actifs et cours » ou dans la fiche d'un compte.</td></tr>`);
   $("#xForm").innerHTML=`<label>Tranche marginale d'imposition (%)<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
   <label>Versements PER déduits du revenu<select id="xD"><option value="1" ${S.per_deducted?"selected":""}>oui</option><option value="0" ${S.per_deducted?"":"selected"}>non</option></select></label>
   <label class="chk"><input type="checkbox" id="xC" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>`;

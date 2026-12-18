@@ -62,9 +62,11 @@ Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, cl�
 
   Estimation simplifiée : gain = valeur − versements nets, pas de report de moins-values, prélèvements sociaux déjà payés sur le fonds euros non déduits, surtaxe immobilière ignorée. Les taux sont modifiables dans l'onglet.
 
-## Échéances
+## Échéances et calendrier fiscal
 
 - **Échéances** : date facultative sur un support (« Actifs et cours », par exemple l'échéance maximale d'un produit structuré) ou sur un compte (fiche du compte : dénouement d'une tontine, départ à la retraite pour un PER). Pour un PER, la date marque seulement le déblocage possible : la projection garde l'argent investi.
+- **Calendrier** (onglet Fiscalité) : dates où la fiscalité devient plus douce, calculées depuis l'ouverture du compte (PEA à 5 ans, assurance-vie à 8 ans, SCPI en direct à 6, 22 et 30 ans), et échéances à venir. Une échéance dépassée d'un support encore détenu reste affichée, pour penser à mettre le compte à jour. Les dates à moins de six mois apparaissent en bandeau sur toutes les pages.
+- **Guide** (onglet Fiscalité) : règles principales par placement (PEA, assurance-vie, PER, SCPI, livrets, compte-titres, produits structurés, tontine), vérifiées en décembre 2026, avec leurs sources. La fiscalité de la tontine n'est pas décrite faute de source fiable.
 
 Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` ajoutées aux tables `accounts` et `assets`). Dans un seed, `maturity` est facultatif sur un compte ou un actif.
 

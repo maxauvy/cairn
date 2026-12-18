@@ -122,7 +122,7 @@ class ObjectifsBase(unittest.TestCase):
 
 
 class Echeances(unittest.TestCase):
-    """Échéances de supports et de comptes."""
+    """Échéances de supports et de comptes, calendrier fiscal."""
 
     @classmethod
     def setUpClass(cls):
@@ -133,6 +133,20 @@ class Echeances(unittest.TestCase):
 
     def _acct(self, kind, opened, positions=(), maturity=None, value=10000):
         return dict(id=kind.lower(), name=kind, kind=kind, opened=opened, maturity=maturity, value=value, positions=list(positions))
+
+    def test_milestones(self):
+        pos = [dict(name="Autocall", cls="Produits structurés", value=5000, maturity="2028-01-10"),
+               dict(name="Vieux structuré", cls="Produits structurés", value=3000, maturity="2026-01-10")]
+        ms = self.c.milestones([self._acct("PEA", "2024-03-01"), self._acct("AV", "2015-01-01", pos), self._acct("SCPI", "2010-02-01"),
+                                self._acct("Tontine", "2020-01-01", maturity="2035-01-01"), self._acct("PER", "2020-01-01", maturity="2050-01-01")])
+        got = [(m["date"], m["title"], m["overdue"]) for m in ms]
+        self.assertIn(("2029-03-01", "Le PEA a 5 ans", False), got)
+        self.assertNotIn("L'assurance-vie a 8 ans", [g[1] for g in got])  # seuil déjà passé
+        self.assertIn(("2032-02-01", "SCPI : 22 ans de détention", False), got)
+        self.assertIn(("2026-01-10", "Échéance : Vieux structuré", True), got)  # dépassée mais encore détenue
+        self.assertIn(("2035-01-01", "Tontine : dénouement", False), got)
+        self.assertEqual([m["date"] for m in ms], sorted(m["date"] for m in ms))
+        self.assertEqual(self.c.add_years(self.c.D("2024-02-29"), 5).isoformat(), "2029-02-28")
 
     def _proj(self, reinvest, years=10):
         cfg = dict(self.c.DEFAULTS["projection"], years=years, reinvest=reinvest, spread=0, inflation=0,
@@ -169,9 +183,9 @@ class Echeances(unittest.TestCase):
         old.commit(); old.close()
         e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
         code = ("import cairn,json;c=cairn.connect();cairn.do_op(c,{'type':'editaccount','account':'t','maturity':'2031-05-01'});"
-                "o=cairn.build(c);print(json.dumps([a['maturity'] for a in o['accounts']]))")
+                "o=cairn.build(c);print(json.dumps([m['title'] for m in o['milestones']]))")
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
-        self.assertEqual(json.loads(r.stdout), ["2031-05-01"], r.stderr)
+        self.assertEqual(json.loads(r.stdout), ["Tontine : dénouement"], r.stderr)
 
 
 if __name__ == "__main__":
