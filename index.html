@@ -38,6 +38,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--txt);color:var(--bg);padding:9px 16px;border-radius:9px;display:none;z-index:20;max-width:90%}
 canvas{width:100%;height:auto}
 .hide{display:none}
+.bar{position:relative;height:8px;background:var(--bg);border-radius:4px;min-width:120px}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}
+.bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--txt)}
+td input.s{width:64px}.note{color:var(--mut);font-size:12px;margin:8px 0 0}
+.chk{flex-direction:row!important;align-items:center;gap:6px!important}
 </style>
 </head>
 <body>
@@ -45,6 +49,7 @@ canvas{width:100%;height:auto}
   <div><h1>Cairn</h1><div class="sub" id="status"></div></div>
   <nav id="nav">
     <button data-t="over" class="on">Vue d'ensemble</button><button data-t="acc">Comptes</button>
+    <button data-t="alloc">Allocation</button><button data-t="proj">Projection</button><button data-t="tax">Fiscalité</button>
     <button data-t="assets">Actifs et cours</button><button data-t="rec">Versements récurrents</button>
   </nav>
   <div><button class="btn" id="bRefresh">Actualiser les cours</button> <button class="btn p" id="bAdd">+ Opération</button></div>
@@ -66,6 +71,30 @@ canvas{width:100%;height:auto}
 <section id="t_acc" class="hide">
   <div class="row"><label>Compte<select id="selAcc"></select></label></div>
   <div id="accDetail"></div>
+</section>
+
+<section id="t_alloc" class="hide">
+  <div class="kpis" id="aKpis"></div>
+  <div class="card scroll"><h2>Cibles par classe d'actifs</h2>
+    <p class="sub">Fixe tes propres pourcentages. Une classe sans cible (un livret gardé en épargne de précaution, par exemple) est laissée de côté : les pourcentages se calculent sur les seules classes ciblées.</p>
+    <div class="row"><label>Versement à répartir (€)<input id="aAmt" inputmode="decimal" style="width:110px"></label><span class="sub" id="aAmtNote"></span></div>
+    <table id="tAlloc"></table><p class="note" id="aNote"></p></div>
+</section>
+
+<section id="t_proj" class="hide">
+  <div class="kpis" id="pKpis"></div>
+  <div class="card" style="margin-bottom:16px"><h2>Projection</h2><canvas id="cP" width="1000" height="300"></canvas><div class="legend" id="lP" style="flex-direction:row;gap:16px;flex-wrap:wrap"></div></div>
+  <div class="card" style="margin-bottom:16px"><h2>Hypothèses</h2><div class="row" id="pForm"></div>
+      <h2 style="margin-top:12px">Rendement annuel supposé par classe (%)</h2><div class="row" id="pRet"></div>
+      <p class="note">Simulation à rendement constant, avant impôts et frais non inclus dans les cours. La fourchette applique ± l'écart choisi aux classes non garanties (pas aux livrets, espèces ni fonds euros). Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div>
+  <div class="card scroll"><h2>Étapes</h2><table id="tProj"></table></div>
+</section>
+
+<section id="t_tax" class="hide">
+  <div class="kpis" id="xKpis"></div>
+  <div class="card scroll" style="margin-bottom:16px"><h2>Si tu retirais tout aujourd'hui</h2><table id="tTax"></table>
+    <p class="note">Estimation simplifiée, fiscalité 2026 (loi de finances et LFSS 2026), sans report de moins-values ni situation personnelle détaillée. Ce n'est pas un conseil fiscal.</p></div>
+  <div class="card"><h2>Paramètres fiscaux</h2><div class="row" id="xForm"></div><div class="row" id="xRates"></div></div>
 </section>
 
 <section id="t_assets" class="hide"><div class="card scroll"><h2>Actifs suivis</h2>
@@ -105,7 +134,7 @@ function render(){
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
   if(stale.length)b+=`<div class="banner">${stale.length} cours automatique(s) ont plus de 7 jours : actualise, ou vérifie les actifs signalés dans l'onglet « Actifs et cours ».</div>`;
   $("#banners").innerHTML=b;
-  kpis();pies();tableAcc();hist();selectAcc();assets();rec();
+  kpis();pies();tableAcc();hist();selectAcc();assets();rec();allocTab();projTab();taxTab();
 }
 function kpis(){
   const g=O.tracked_gain;
@@ -114,6 +143,7 @@ function kpis(){
   <div class="card kpi"><div class="l">Comptes d'investissement</div><div class="v">${eur(O.tracked_value,0)}</div><div class="s">versé : ${eur(O.tracked_invested,0)}</div></div>
   <div class="card kpi"><div class="l">Plus-value (investissements)</div><div class="v ${sg(g)}">${eur(g,0)}</div><div class="s ${sg(g)}">${pct(O.tracked_gain_pct)}</div></div>
   <div class="card kpi"><div class="l">Performance annualisée</div><div class="v">${O.irr==null?"—":pct(O.irr)}</div><div class="s">${O.irr==null?"affichée quand la moitié du capital a plus d'un an":"pondérée par les dates de versement"}</div></div>
+  <div class="card kpi"><div class="l">Net d'impôt si tout retiré</div><div class="v">${eur(O.tax.net,0)}</div><div class="s">impôts estimés : ${eur(O.tax.tax,0)} · <a href="#" onclick="tab('tax');return false">détail</a></div></div>
   <div class="card kpi"><div class="l">Épargne mensuelle programmée</div><div class="v">${eur(O.monthly,0)}</div><div class="s">${eur(O.monthly*12,0)} par an</div></div>`;
 }
 function donut(cv,lg,obj){
@@ -226,6 +256,92 @@ function rec(){
   <label>Premier prélèvement<input type="date" id="rN"></label><label>Répartition<select id="rR"><option value="prorata">au prorata des supports actuels</option><option value="cash">en liquidités</option></select></label><button class="btn p" id="rGo">Ajouter</button>`;
   $("#rGo").onclick=()=>op({type:"addrecurring",account:$("#rA").value,amount:$("#rM").value,day:$("#rD").value,next_due:$("#rN").value,alloc:$("#rR").value},"Versement récurrent ajouté");
 }
+const CLASSES=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Produits structurés","Tontine"];
+const pc0=x=>x==null?"—":(x*100).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %";
+const fr=x=>String(x??"").replace(".",",");
+function saveSetting(key,patch,msg){const v=Object.assign({},O.settings[key],patch);return op({type:"settings",key,value:v},msg||"Réglage enregistré")}
+
+function allocTab(){
+  const S=O.settings.targets,al=O.allocation,tg=S.targets||{};
+  const ts=Object.values(tg).reduce((s,v)=>s+(parseFloat(String(v).replace(",","."))||0),0);
+  $("#aKpis").innerHTML=al?`<div class="card kpi"><div class="l">Montant ciblé</div><div class="v">${eur(al.base,0)}</div><div class="s">classes avec une cible</div></div>
+    <div class="card kpi"><div class="l">Écart à la cible</div><div class="v">${eur(al.drift,0)}</div><div class="s">${pc0(al.base?al.drift/al.base:0)} à déplacer pour être pile sur la cible</div></div>
+    <div class="card kpi"><div class="l">Prochain versement</div><div class="v">${eur(al.amount,0)}</div><div class="s">réparti ci-dessous, sans rien vendre</div></div>`
+    :`<div class="card kpi"><div class="l">Aucune cible</div><div class="v">—</div><div class="s">saisis tes pourcentages dans le tableau</div></div>`;
+  const rows=al?al.rows:[];const byc=Object.fromEntries(rows.map(r=>[r.cls,r]));
+  const cls=[...new Set([...rows.map(r=>r.cls),...CLASSES.filter(c=>(O.by_class[c]||0)>0.5),...CLASSES])];
+  let h="<tr><th>Classe</th><th>Valeur</th><th>Actuel</th><th style=\"text-align:left\">Actuel / cible</th><th>Cible</th><th>Écart</th><th>À verser</th><th>Après versement</th></tr>";
+  cls.forEach(c=>{const r=byc[c],v=O.by_class[c]||0,t=tg[c]??"";const dim=!r&&!v;
+    h+=`<tr class="${dim?"mut":""}"><td>${E(c)}</td><td>${v?eur(v,0):"—"}</td><td>${r&&r.target!=null?pc0(r.pct):'<span class="mut">hors cible</span>'}</td>
+    <td>${r&&r.target!=null?`<div class="bar"><i style="width:${Math.min(100,r.pct*100)}%"></i><b style="left:${Math.min(100,r.target*100)}%"></b></div>`:""}</td>
+    <td><input class="s" data-tg="${E(c)}" value="${fr(t)}" inputmode="decimal" placeholder="—"> %</td>
+    <td class="${r&&r.gap!=null?(r.gap>=0?"pos":"neg"):""}">${r&&r.gap!=null?(r.gap>=0?"+":"")+eur(r.gap,0):""}</td>
+    <td>${r&&r.plan!=null?(r.plan>0.5?eur(r.plan,0):'<span class="mut">0 €</span>'):""}</td><td>${r&&r.after_pct!=null?pc0(r.after_pct):""}</td></tr>`});
+  $("#tAlloc").innerHTML=h;
+  $("#aNote").textContent=ts&&Math.abs(ts-100)>0.01?`Total des cibles : ${fr(Math.round(ts*10)/10)} % au lieu de 100 % ; les cibles sont ramenées à 100 % en gardant leurs proportions.`:
+    "Écart positif : il manque de l'argent dans cette classe. « À verser » remplit d'abord les classes les plus en retard, puis suit les cibles.";
+  $("#aAmt").value=S.contrib==null||S.contrib===""?"":fr(S.contrib);$("#aAmt").placeholder=fr(Math.round(O.monthly));
+  $("#aAmtNote").textContent=S.contrib==null||S.contrib===""?`vide : ton épargne mensuelle programmée (${eur(O.monthly,0)})`:"";
+  $("#aAmt").onchange=e=>saveSetting("targets",{contrib:e.target.value.trim()||null});
+  document.querySelectorAll("[data-tg]").forEach(i=>i.onchange=()=>{const t={};document.querySelectorAll("[data-tg]").forEach(j=>{const v=j.value.trim();if(v)t[j.dataset.tg]=v});saveSetting("targets",{targets:t},"Cibles enregistrées")});
+}
+
+function projTab(){
+  const P=O.projection,S=O.settings.projection,last=P.points[P.points.length-1];
+  $("#pKpis").innerHTML=`<div class="card kpi"><div class="l">Dans ${P.years} ans (${last.year})</div><div class="v">${eur(P.final,0)}</div><div class="s">fourchette ${eur(last.low,0)} – ${eur(last.high,0)}</div></div>
+  <div class="card kpi"><div class="l">En euros d'aujourd'hui</div><div class="v">${eur(P.final_real,0)}</div><div class="s">inflation ${fr(S.inflation)} % par an</div></div>
+  <div class="card kpi"><div class="l">Total apporté</div><div class="v">${eur(P.contributed,0)}</div><div class="s">patrimoine actuel + ${eur(P.monthly_contrib,0)}/mois</div></div>
+  <div class="card kpi"><div class="l">Objectif</div><div class="v">${P.goal?(P.goal_reached?P.goal_reached.split("-").reverse().join("/"):"non atteint"):"—"}</div>
+    <div class="s">${P.goal?`${eur(P.goal,0)} ${P.goal_real?"en euros d'aujourd'hui":"courants"}${P.goal_reached?"":` en ${P.years} ans`}`:"saisis un montant dans les hypothèses"}</div></div>`;
+  $("#pForm").innerHTML=`<label>Horizon (ans)<input id="pY" value="${S.years}" style="width:60px"></label><label>Inflation (%)<input id="pI" value="${fr(S.inflation)}" style="width:60px"></label>
+  <label>Fourchette (± points)<input id="pS" value="${fr(S.spread)}" style="width:60px"></label><label>Versement mensuel en plus (€)<input id="pE" value="${fr(S.extra)}" style="width:90px"></label>
+  <label>Objectif (€)<input id="pG" value="${S.goal?fr(S.goal):""}" placeholder="aucun" style="width:100px"></label><label class="chk"><input type="checkbox" id="pGR" ${S.goal_real?"checked":""}> en euros d'aujourd'hui</label>`;
+  const used=CLASSES.filter(c=>(O.by_class[c]||0)>0.5||(P.final_by_class[c]||0)>0.5);
+  $("#pRet").innerHTML=used.map(c=>`<label>${E(c)}<input data-ret="${E(c)}" value="${fr(S.returns[c])}" style="width:60px"></label>`).join("")+
+    `<p class="note" style="width:100%">Le versement en plus suit ton allocation cible si tu en as une, sinon la répartition actuelle. Les versements récurrents suivent leur propre répartition et s'arrêtent à leur date de fin.</p>`;
+  const sv=(k,v)=>saveSetting("projection",{[k]:v});
+  $("#pY").onchange=e=>sv("years",e.target.value);$("#pI").onchange=e=>sv("inflation",e.target.value);$("#pS").onchange=e=>sv("spread",e.target.value);
+  $("#pE").onchange=e=>sv("extra",e.target.value);$("#pG").onchange=e=>sv("goal",e.target.value);$("#pGR").onchange=e=>sv("goal_real",e.target.checked);
+  document.querySelectorAll("[data-ret]").forEach(i=>i.onchange=()=>sv("returns",Object.assign({},S.returns,{[i.dataset.ret]:i.value})));
+  let h="<tr><th>Année</th><th>Apporté</th><th>Projection</th><th>Euros d'aujourd'hui</th><th>Bas</th><th>Haut</th></tr>";
+  P.points.forEach((p,i)=>{if(i%5&&i!=P.points.length-1)return;h+=`<tr><td>${p.year}</td><td class="mut">${eur(p.contributed,0)}</td><td><b>${eur(p.nominal,0)}</b></td><td>${eur(p.real,0)}</td><td class="mut">${eur(p.low,0)}</td><td class="mut">${eur(p.high,0)}</td></tr>`});
+  $("#tProj").innerHTML=h;projChart();
+}
+function projChart(){
+  const P=O.projection,pts=P.points,c=$("#cP"),x=c.getContext("2d"),W=c.width,Hh=c.height,pl=70,pb=26,pt=10;x.clearRect(0,0,W,Hh);
+  const cs=getComputedStyle(document.body),line=cs.getPropertyValue("--line"),mut=cs.getPropertyValue("--mut"),acc=cs.getPropertyValue("--acc").trim();
+  const raw=Math.max(...pts.map(p=>p.high),P.goal||0)/4||1,mag=10**Math.floor(Math.log10(raw)),mx=4*[1,2,2.5,5,10].map(k=>k*mag).find(v=>v>=raw),X=i=>pl+(W-pl-10)*i/(pts.length-1),Y=v=>pt+(Hh-pb-pt)*(1-v/mx);
+  x.font="12px sans-serif";x.strokeStyle=line;x.fillStyle=mut;x.lineWidth=1;
+  for(let i=0;i<=4;i++){const v=mx*i/4,y=Y(v);x.beginPath();x.moveTo(pl,y);x.lineTo(W-10,y);x.stroke();x.fillText(Math.round(v).toLocaleString("fr-FR"),4,y+4)}
+  const step=Math.ceil(pts.length/10);pts.forEach((p,i)=>{if(i%step==0||i==pts.length-1)x.fillText(p.year,Math.min(X(i)-14,W-40),Hh-6)});
+  x.globalAlpha=.15;x.fillStyle=acc;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(i),Y(p.high)):x.moveTo(X(i),Y(p.high)));
+  for(let i=pts.length-1;i>=0;i--)x.lineTo(X(i),Y(pts[i].low));x.closePath();x.fill();x.globalAlpha=1;
+  const path=(k,col,w,dash)=>{x.strokeStyle=col;x.lineWidth=w;x.setLineDash(dash||[]);x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(i),Y(p[k])):x.moveTo(X(i),Y(p[k])));x.stroke();x.setLineDash([])};
+  path("contributed",mut,1.5,[2,3]);path("real",acc,1.5,[6,4]);path("nominal",acc,2.5);
+  if(P.goal){x.strokeStyle="#e0a030";x.lineWidth=1.5;x.setLineDash([4,4]);x.beginPath();x.moveTo(pl,Y(P.goal));x.lineTo(W-10,Y(P.goal));x.stroke();x.setLineDash([])}
+  $("#lP").innerHTML=`<span><i style="background:${acc}"></i>projection</span><span><i style="background:${acc};opacity:.35"></i>fourchette</span><span><i style="background:${acc};opacity:.6"></i>en euros d'aujourd'hui (tirets)</span><span><i style="background:${mut}"></i>total apporté (pointillés)</span>`+(P.goal?'<span><i style="background:#e0a030"></i>objectif</span>':"");
+}
+
+function taxTab(){
+  const T=O.tax,S=O.settings.tax;
+  $("#xKpis").innerHTML=`<div class="card kpi"><div class="l">Valeur actuelle</div><div class="v">${eur(T.gross,0)}</div></div>
+  <div class="card kpi"><div class="l">Impôts et prélèvements estimés</div><div class="v neg">${eur(T.tax,0)}</div><div class="s">${pc0(T.gross?T.tax/T.gross:0)} de la valeur</div></div>
+  <div class="card kpi"><div class="l">Net si tout retiré aujourd'hui</div><div class="v">${eur(T.net,0)}</div></div>`;
+  let h="<tr><th>Compte</th><th>Type</th><th>Ancienneté</th><th>Valeur</th><th>Gain</th><th>Impôt estimé</th><th>Net</th><th style=\"text-align:left\">Règle appliquée</th></tr>";
+  T.rows.forEach(r=>h+=`<tr><td>${E(r.name)}</td><td>${E(r.kind)}</td><td>${r.years==null?"—":r.years+" an"+(r.years>1?"s":"")}</td><td>${eur(r.value,0)}</td>
+    <td class="${sg(r.gain)}">${r.gain==null?"—":eur(r.gain,0)}</td><td>${r.tax?eur(r.tax,0):'<span class="mut">0 €</span>'}</td><td><b>${eur(r.net,0)}</b></td>
+    <td style="white-space:normal;text-align:left;min-width:280px">${E(r.rule)}${r.warnings.map(w=>`<div class="sub warn">${E(w)}</div>`).join("")}</td></tr>`);
+  $("#tTax").innerHTML=h;
+  $("#xForm").innerHTML=`<label class="chk"><input type="checkbox" id="xC" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>
+  <label>Tranche marginale d'imposition<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
+  <label>Versements PER déduits du revenu<select id="xD"><option value="1" ${S.per_deducted?"selected":""}>oui</option><option value="0" ${S.per_deducted?"":"selected"}>non</option></select></label>`;
+  const rates={ps:"Prélèvements sociaux (%)",ps_av:"… sur assurance-vie (%)",ps_immo:"… sur immobilier (%)",pfu_ir:"Impôt flat tax (%)",av_ir_8y:"Impôt assurance-vie > 8 ans (%)",av_abatt:"Abattement assurance-vie (€)",immo_ir:"Impôt plus-value immobilière (%)"};
+  $("#xRates").innerHTML=Object.entries(rates).map(([k,l])=>`<label>${l}<input data-x="${k}" value="${fr(S[k])}" style="width:80px"></label>`).join("");
+  $("#xC").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
+  $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"});
+  document.querySelectorAll("[data-x]").forEach(i=>i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value}));
+}
+
 function opDialog(kind,pre){
   const ac=O.accounts.map(a=>`<option value="${a.id}" ${a.id==cur?"selected":""}>${E(a.name)}</option>`).join("");
   const as=A.assets.map(a=>`<option value="${E(a.id)}" ${a.id==pre?"selected":""}>${E(a.name)}</option>`).join("");

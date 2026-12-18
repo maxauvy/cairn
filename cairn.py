@@ -316,12 +316,249 @@ def build(conn):
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
     g_irr = xirr(glob_flows + [(D(t), tv)]) if glob_flows and allf > 0 and old / allf >= 0.5 else None
     hist = [dict(r) for r in conn.execute("SELECT * FROM snapshots ORDER BY date").fetchall()]
-    meta = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM meta").fetchall()}
+    meta = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM meta").fetchall() if not r["key"].startswith("settings:")}
+    monthly = sum(a["monthly"] for a in accounts)
+    cfg = settings(conn)
+    alloc = allocation(by_cls, cfg["targets"], monthly)
     return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tv - ti,
                 tracked_gain_pct=(tv - ti) / ti if ti else None, irr=g_irr, accounts=accounts,
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
-                monthly=sum(a["monthly"] for a in accounts), meta=meta,
-                incomplete=[a["name"] for a in accounts if a["status"] != "ok"])
+                monthly=monthly, meta=meta,
+                incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
+                settings=cfg, allocation=alloc,
+                projection=projection(conn, by_cls, cfg["projection"], cfg["targets"]),
+                tax=tax_estimate(accounts, cfg["tax"]))
+
+
+# ---------------------------------------------------------------- objectifs : réglages
+GUARANTEED = ("Livrets", "Espèces", "Fonds euros")  # pas de fourchette haute/basse en projection
+
+# Hypothèses par défaut, modifiables dans l'interface. Taux fiscaux : loi de finances et LFSS 2026.
+DEFAULTS = {
+    "targets": {"targets": {}, "contrib": None},
+    "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True,
+                   "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
+                               "Livrets": 1.5, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0}},
+    "tax": {"ps": 18.6, "ps_av": 17.2, "ps_immo": 17.2, "pfu_ir": 12.8, "av_ir_8y": 7.5, "av_ir_8y_high": 12.8,
+            "av_premium_cap": 150000, "av_abatt": 4600, "couple": False, "immo_ir": 19.0, "tmi": 30, "per_deducted": True},
+}
+
+
+def settings(conn):
+    """Réglages stockés dans meta (clés settings:<nom>), complétés par les valeurs par défaut."""
+    out = {}
+    for k, dflt in DEFAULTS.items():
+        r = conn.execute("SELECT value FROM meta WHERE key=?", ("settings:" + k,)).fetchone()
+        try:
+            stored = json.loads(r["value"]) if r else {}
+        except ValueError:
+            stored = {}
+        c = dict(dflt, **{kk: v for kk, v in stored.items() if kk in dflt})
+        if k == "projection":
+            c["returns"] = dict(dflt["returns"], **(stored.get("returns") or {}))
+        out[k] = c
+    return out
+
+
+def fnum(x, default=0.0):
+    try:
+        return num(x) if x not in (None, "") else default
+    except ValueError:
+        return default
+
+
+# ---------------------------------------------------------------- allocation cible
+def fill_gaps(values, weights, amount):
+    """Répartit `amount` sans rien vendre pour se rapprocher des poids cibles.
+
+    Remplissage par niveau : on cherche L tel que sum(max(0, w*L - v)) = amount ;
+    les classes les plus en retard reçoivent l'argent en premier."""
+    if amount <= 0 or not weights:
+        return {c: 0.0 for c in weights}
+    def given(L):
+        return sum(max(0.0, w * L - values.get(c, 0.0)) for c, w in weights.items())
+    lo, hi = 0.0, sum(values.get(c, 0.0) for c in weights) + amount
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        if given(mid) < amount:
+            lo = mid
+        else:
+            hi = mid
+    x = {c: max(0.0, w * hi - values.get(c, 0.0)) for c, w in weights.items()}
+    s = sum(x.values())
+    return {c: v * amount / s for c, v in x.items()} if s else x
+
+
+def allocation(by_cls, cfg, monthly):
+    tg = {c: fnum(v) for c, v in (cfg.get("targets") or {}).items() if fnum(v) > 0}
+    if not tg:
+        return None
+    tsum = sum(tg.values())
+    w = {c: v / tsum for c, v in tg.items()}
+    vals = {c: by_cls.get(c, 0.0) for c in tg}
+    base = sum(vals.values())
+    amount = fnum(cfg.get("contrib"), monthly) if cfg.get("contrib") not in (None, "") else monthly
+    plan = fill_gaps(vals, w, amount)
+    rows = []
+    for c in sorted(set(tg) | {k for k, v in by_cls.items() if v > 0.5}, key=lambda c: (c not in tg, -by_cls.get(c, 0))):
+        v = by_cls.get(c, 0.0)
+        if c in tg:
+            rows.append(dict(cls=c, value=v, pct=v / base if base else 0.0, target=w[c], gap=w[c] * base - v,
+                             plan=plan[c], after_pct=(v + plan[c]) / (base + amount) if base + amount else 0.0))
+        else:
+            rows.append(dict(cls=c, value=v, pct=None, target=None, gap=None, plan=None, after_pct=None))
+    return dict(target_sum=tsum, base=base, amount=amount, rows=rows,
+                drift=sum(abs(r["gap"]) for r in rows if r["gap"] is not None) / 2)
+
+
+# ---------------------------------------------------------------- projection
+def month_key(d, k):
+    m = d.year * 12 + d.month - 1 + k
+    return "%04d-%02d" % (m // 12, m % 12 + 1)
+
+
+def projection(conn, by_cls, cfg, targets_cfg):
+    """Projection mois par mois, par classe d'actifs : rendement annuel supposé, versements
+    récurrents actifs (jusqu'à leur date de fin) et un versement mensuel supplémentaire optionnel."""
+    years = max(1, min(50, int(fnum(cfg.get("years"), 20))))
+    infl = fnum(cfg.get("inflation")) / 100
+    spread = fnum(cfg.get("spread")) / 100
+    rets = {c: fnum(v) / 100 for c, v in cfg["returns"].items()}
+    t0 = D(today())
+    contribs = []  # (mois de début, mois de fin|None, {classe: montant})
+    for r in conn.execute("SELECT * FROM recurring WHERE active=1").fetchall():
+        parts = {}
+        for asset, e in split(conn, r["account"], r["amount"], r["alloc"]):
+            a = conn.execute("SELECT cls FROM assets WHERE id=?", (asset,)).fetchone() if asset else None
+            cls = a["cls"] if a else "Espèces"
+            parts[cls] = parts.get(cls, 0.0) + e
+        contribs.append((r["next_due"][:7], r["end"][:7] if r["end"] else None, parts))
+    extra = fnum(cfg.get("extra"))
+    if extra > 0:
+        tg = {c: fnum(v) for c, v in (targets_cfg.get("targets") or {}).items() if fnum(v) > 0}
+        if not tg:
+            tg = {c: v for c, v in by_cls.items() if v > 0} or {"Espèces": 1.0}
+        s = sum(tg.values())
+        contribs.append((month_key(t0, 1), None, {c: extra * v / s for c, v in tg.items()}))
+
+    def run(delta):
+        vals = {c: v for c, v in by_cls.items() if v}
+        put = sum(vals.values())
+        pts = [(0, sum(vals.values()), put, dict(vals))]
+        for m in range(1, years * 12 + 1):
+            for c in vals:
+                r = rets.get(c, 0.0) + (0 if c in GUARANTEED else delta)
+                vals[c] *= (1 + max(r, -0.99)) ** (1 / 12.0)
+            key = month_key(t0, m)
+            for start, end, parts in contribs:
+                if start <= key and (end is None or key <= end):
+                    for c, e in parts.items():
+                        vals[c] = vals.get(c, 0.0) + e
+                        put += e
+            pts.append((m, sum(vals.values()), put, dict(vals)))
+        return pts
+
+    mid, low, high = run(0.0), run(-spread), run(spread)
+    points = []
+    for m in range(0, years * 12 + 1, 12):
+        defl = (1 + infl) ** (m / 12.0)
+        points.append(dict(year=t0.year + m // 12, month=month_key(t0, m), nominal=mid[m][1], real=mid[m][1] / defl,
+                           low=low[m][1], high=high[m][1], contributed=mid[m][2]))
+    goal, goal_real, reached = fnum(cfg.get("goal")), bool(cfg.get("goal_real")), None
+    if goal > 0:
+        for m, v, _, _ in mid:
+            if (v / (1 + infl) ** (m / 12.0) if goal_real else v) >= goal:
+                reached = month_key(t0, m)
+                break
+    end = mid[-1]
+    return dict(years=years, points=points, goal=goal, goal_real=goal_real, goal_reached=reached,
+                monthly_contrib=sum(sum(p.values()) for s, e, p in contribs if s <= month_key(t0, 1) and (e is None or month_key(t0, 1) <= e)),
+                final_by_class=end[3], final=end[1], final_real=end[1] / (1 + infl) ** years, contributed=end[2])
+
+
+# ---------------------------------------------------------------- fiscalité (sortie totale aujourd'hui)
+def years_between(a, b):
+    n = b.year - a.year - ((b.month, b.day) < (a.month, a.day))
+    return max(n, 0)
+
+
+def immo_abatt(n):
+    """Abattements pour durée de détention sur plus-value immobilière (IR, prélèvements sociaux)."""
+    if n < 6:
+        return 0.0, 0.0
+    ir = min(1.0, 0.06 * min(n - 5, 16) + (0.04 if n >= 22 else 0))
+    ps = min(1.0, 0.0165 * min(n - 5, 16) + (0.016 if n >= 22 else 0) + 0.09 * max(0, min(n, 30) - 22))
+    return ir, ps
+
+
+def tax_estimate(accounts, cfg):
+    """Ce que rapporterait la clôture de chaque compte aujourd'hui, impôts et prélèvements sociaux déduits.
+
+    Estimation simplifiée : gain = valeur - versements nets ; pas de report de moins-values."""
+    P = {k: (fnum(v) / 100 if k in ("ps", "ps_av", "ps_immo", "pfu_ir", "av_ir_8y", "av_ir_8y_high", "immo_ir", "tmi") else v)
+         for k, v in cfg.items()}
+    t = D(today())
+    mult = 2 if P["couple"] else 1
+    def age(a):
+        return years_between(D(a["opened"]), t) if a.get("opened") else None
+    av8 = [a for a in accounts if a["kind"] == "AV" and a["track_perf"] and (age(a) or 0) >= 8]
+    av8_gain = sum(max(0.0, a["value"] - a["invested"]) for a in av8)
+    av8_prem = sum(max(0.0, a["invested"]) for a in av8)
+    abatt = fnum(P["av_abatt"]) * mult
+    low_share = min(1.0, fnum(P["av_premium_cap"]) * mult / av8_prem) if av8_prem else 1.0
+    rows = []
+    for a in accounts:
+        val, inv, kind, n = a["value"], a["invested"], a["kind"], age(a)
+        gain = val - inv if a["track_perf"] else 0.0
+        g = max(gain, 0.0)
+        tax, rule, warn = 0.0, "", []
+        if not a["track_perf"] or kind in ("Livret", "Espèces"):
+            rule = "Livret ou espèces : exonéré, ou intérêts déjà imposés chaque année"
+        elif kind == "PEA":
+            if n is not None and n >= 5:
+                tax, rule = g * P["ps"], "PEA de plus de 5 ans : prélèvements sociaux seuls (%.1f %%)" % (P["ps"] * 100)
+            else:
+                tax, rule = g * (P["pfu_ir"] + P["ps"]), "PEA de moins de 5 ans : flat tax (%.1f %%), le retrait clôture le plan" % ((P["pfu_ir"] + P["ps"]) * 100)
+        elif kind == "AV":
+            if n is not None and n >= 8:
+                share = abatt * g / av8_gain if av8_gain else 0.0
+                rate = P["av_ir_8y"] * low_share + P["av_ir_8y_high"] * (1 - low_share)
+                tax = max(0.0, g - share) * rate + g * P["ps_av"]
+                rule = "Assurance-vie de plus de 8 ans : abattement %s € (part de ce contrat : %s €), puis %.1f %% d'impôt + %.1f %% de prélèvements sociaux" % (
+                    "{:,.0f}".format(abatt).replace(",", " "), "{:,.0f}".format(share).replace(",", " "), rate * 100, P["ps_av"] * 100)
+            else:
+                tax = g * (P["pfu_ir"] + P["ps_av"])
+                rule = "Assurance-vie de moins de 8 ans : %.1f %% d'impôt + %.1f %% de prélèvements sociaux" % (P["pfu_ir"] * 100, P["ps_av"] * 100)
+            if any(p["cls"] == "Fonds euros" for p in a.get("positions", [])):
+                warn.append("prélèvements sociaux déjà retenus chaque année sur le fonds euros non déduits : impôt légèrement surestimé")
+        elif kind == "PER":
+            cap = min(max(inv, 0.0), val) if P["per_deducted"] else 0.0
+            tax = cap * P["tmi"] + g * (P["pfu_ir"] + P["ps"])
+            rule = "PER, sortie en capital à la retraite : %sgains à la flat tax (%.1f %%)" % (
+                "versements déduits imposés à ta tranche (%.0f %%), " % (P["tmi"] * 100) if P["per_deducted"] else "", (P["pfu_ir"] + P["ps"]) * 100)
+            warn.append("déblocage avant la retraite limité à quelques cas (achat de la résidence principale, accidents de la vie)")
+        elif kind == "SCPI":
+            ab_ir, ab_ps = immo_abatt(n or 0)
+            tax = g * P["immo_ir"] * (1 - ab_ir) + g * P["ps_immo"] * (1 - ab_ps)
+            rule = "SCPI en direct : plus-value immobilière (%.0f %% + %.1f %%), abattements pour %d an(s) de détention : %.0f %% / %.0f %%" % (
+                P["immo_ir"] * 100, P["ps_immo"] * 100, n or 0, ab_ir * 100, ab_ps * 100)
+            warn.append("durée calculée depuis l'ouverture du compte, pas part par part ; surtaxe au-delà de 50 000 € de plus-value non comptée")
+        elif kind == "Tontine":
+            rule = "Tontine : fiscalité non modélisée, aucun impôt déduit"
+            warn.append("non estimé")
+        else:
+            tax = g * (P["pfu_ir"] + P["ps"])
+            rule = "Compte-titres ou autre : flat tax (%.1f %%)" % ((P["pfu_ir"] + P["ps"]) * 100)
+        if n is None and kind in ("PEA", "AV", "SCPI"):
+            warn.append("date d'ouverture manquante : durée de détention inconnue")
+        if a["status"] != "ok":
+            warn.append("compte à compléter : versements peut-être incomplets, estimation peu fiable")
+        rows.append(dict(id=a["id"], name=a["name"], kind=kind, years=n, value=val, invested=inv if a["track_perf"] else None,
+                         gain=gain if a["track_perf"] else None, tax=tax, net=val - tax,
+                         rule=re.sub(r"(\d)\.(\d)", r"\1,\2", rule), warnings=warn))
+    gross = sum(r["value"] for r in rows)
+    tax = sum(r["tax"] for r in rows)
+    return dict(gross=gross, tax=tax, net=gross - tax, rows=rows)
 
 
 def snapshot(conn):
@@ -389,6 +626,10 @@ def do_op(conn, d):
         conn.execute("DELETE FROM flows WHERE id=?", (d["id"],))
     elif t == "deleterecurring":
         conn.execute("DELETE FROM recurring WHERE id=?", (d["id"],))
+    elif t == "settings":  # réglages : allocation cible, hypothèses de projection, paramètres fiscaux
+        if d.get("key") not in DEFAULTS or not isinstance(d.get("value"), dict):
+            raise ValueError("réglage inconnu : %s" % d.get("key"))
+        conn.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("settings:" + d["key"], json.dumps(d["value"], ensure_ascii=False)))
     else:
         raise ValueError("opération inconnue : %s" % t)
     conn.commit()
