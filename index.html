@@ -209,6 +209,19 @@ dialog .row:last-of-type{margin:20px 0 0}
 .log li.warn span{color:var(--warn)}
 .log li.fail span{color:var(--neg)}.log li.fail span::before{content:"✕ ";font-weight:700}
 .log li.done{margin-top:12px;color:var(--pos);font-weight:600}
+#jobRecap:empty{display:none}
+.recap{margin:0 0 18px;padding:14px 16px;border-radius:var(--r-m);background:var(--sunk)}
+.recap h3{font:600 15px/1.3 var(--serif);margin:0 0 10px}
+.recap.clean{background:none;padding:0;color:var(--pos);font-size:13.5px}
+.recap>ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.recap>ul>li{font-size:13.5px;padding-left:12px;border-left:3px solid var(--warn)}
+.recap>ul>li.fail{border-left-color:var(--neg)}
+.recap .what{display:block;font-size:12.5px;color:var(--warn);margin-top:1px}
+.recap li.fail .what{color:var(--neg)}
+.recap ul ul{margin:5px 0 0;padding:0 0 0 16px;font-size:12.5px;color:var(--mut)}
+.recap ul ul li{margin:2px 0}
+.recap .blk{margin:12px 0 0;font-size:12.5px;color:var(--mut)}
+.recap .go{margin-top:12px}
 .spin{display:inline-block;width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;margin-right:8px;vertical-align:-1px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .link{border:0;background:none;padding:0;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font:inherit}
@@ -342,7 +355,7 @@ dialog .row:last-of-type{margin:20px 0 0}
 <div id="toast" role="status" aria-live="polite"></div>
 <aside id="job" class="drawer" aria-labelledby="jobT">
   <div class="dhead"><div><h2 id="jobT">Actualisation</h2><div class="sub" id="jobSub" aria-live="polite"></div></div><button class="btn x" id="jobX" aria-label="Fermer le panneau">×</button></div>
-  <div class="dbody"><ol class="steps" id="jobSteps"></ol><div id="jobProg"></div><ol class="log" id="jobLog"></ol></div>
+  <div class="dbody"><ol class="steps" id="jobSteps"></ol><div id="jobProg"></div><div id="jobRecap"></div><ol class="log" id="jobLog"></ol></div>
   <div class="dfoot" id="jobFoot"></div>
 </aside>
 
@@ -710,7 +723,7 @@ const tdate=s=>new Date(s.replace(" ","T"));
 const dur=(a,b)=>{const n=Math.max(0,Math.round(((b?tdate(b):new Date())-tdate(a))/1000));return n<60?n+" s":Math.floor(n/60)+" min "+String(n%60).padStart(2,"0")+" s"};
 function jobOpen(){const d=$("#job");d.classList.add("open");renderJob();if(!J)poll();$("#jobX").focus()}
 function jobClose(){$("#job").classList.remove("open");$("#bRefresh").focus()}
-function summary(r){return `${r.prices.ok} cours à jour, ${r.prices.fail} échec${r.prices.fail>1?"s":""}, ${r.recurring_added} versement${r.recurring_added>1?"s":""} récurrent${r.recurring_added>1?"s":""} ajouté${r.recurring_added>1?"s":""}`}
+function summary(r){const w=(r.prices.issues||[]).filter(x=>x.ok).length;return `${r.prices.ok} cours à jour${w?` dont ${w} après rejet`:""}, ${r.prices.fail} échec${r.prices.fail>1?"s":""}, ${r.recurring_added} versement${r.recurring_added>1?"s":""} récurrent${r.recurring_added>1?"s":""} ajouté${r.recurring_added>1?"s":""}`}
 function renderJob(){
   const b=$("#bRefresh"),run=J&&J.running;
   b.innerHTML=run?`<span class="spin" aria-hidden="true"></span>Actualisation${J.step=="Cours"&&J.total?` ${J.done}/${J.total}`:"…"}`:"Actualiser les cours";
@@ -719,7 +732,7 @@ function renderJob(){
   const foot=$("#jobFoot");
   if(!J||!J.id){
     $("#jobSub").textContent="Aucune actualisation depuis le lancement du serveur.";
-    $("#jobSteps").innerHTML=STEPS.map(s=>`<li><span class="dot"></span>${s}</li>`).join("");$("#jobProg").innerHTML="";
+    $("#jobSteps").innerHTML=STEPS.map(s=>`<li><span class="dot"></span>${s}</li>`).join("");$("#jobProg").innerHTML="";$("#jobRecap").innerHTML="";
     $("#jobLog").innerHTML=`<li style="display:block">L'actualisation ajoute les versements récurrents dus, cherche le cours de chaque actif automatique par son ISIN (Financial Times, puis Boursorama et Yahoo Finance en secours), puis enregistre la photo du jour. Le serveur garde le journal de la dernière actualisation jusqu'à son arrêt.</li>`;
     foot.innerHTML=`<div><button class="btn p" onclick="startJob()">Lancer l'actualisation</button></div>`;return}
   $("#jobSub").textContent=run?`En cours depuis ${dur(J.started)}`:J.error?`Interrompue le ${fdate(J.finished.slice(0,10))} à ${J.finished.slice(11)}`:`Terminée le ${fdate(J.finished.slice(0,10))} à ${J.finished.slice(11)}, en ${dur(J.started,J.finished)}`;
@@ -728,17 +741,30 @@ function renderJob(){
     const extra=s=="Cours"&&J.total&&i<=idx?`<em>${J.done} / ${J.total}</em>`:"";
     return `<li class="${st}"><span class="dot">${st=="ok"?"✓":st=="fail"?"!":""}</span>${s}${extra}</li>`}).join("");
   $("#jobProg").innerHTML=run&&J.step=="Cours"&&J.total?`<div class="prog"><i style="width:${J.done/J.total*100}%"></i></div><div class="sub">${J.current?"En cours : "+E(J.current):""}</div>`:"";
+  $("#jobRecap").innerHTML=run||!J.result?"":recap(J.result.prices);
   const lg=$("#jobLog"),box=lg.parentNode,atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<40;
   lg.innerHTML=J.log.map(l=>`<li class="${l.level}"><time>${l.t}</time><span>${E(l.msg)}</span></li>`).join("");
   if(atEnd)box.scrollTop=box.scrollHeight;
   foot.innerHTML=run?`<span>La base reste utilisable pendant l'actualisation : chaque cours est enregistré dès qu'il est reçu. Tu peux fermer ce panneau.</span>`
-    :`${J.result?`<span class="sum">${summary(J.result)}.</span>`:""}${J.result&&J.result.prices.fail?`<span>Pour un actif en échec, vérifie son ISIN ou passe-le en source manuelle dans « Actifs et cours ».</span>`:""}<div><button class="btn" onclick="startJob()">Relancer l'actualisation</button></div>`;
+    :`${J.result?`<span class="sum">${summary(J.result)}.</span>`:""}<div><button class="btn" onclick="startJob()">Relancer l'actualisation</button></div>`;
+}
+/* Récapitulatif de fin : ce qu'il faut regarder, sans relire le journal. */
+function recap(P){
+  const I=P.issues||[],B=P.blocked||[];
+  if(!I.length&&!B.length)return `<div class="recap clean">✓ Rien à vérifier : chaque cours a été obtenu sans rejet.</div>`;
+  const nf=I.filter(x=>!x.ok).length;
+  return `<div class="recap"><h3>À vérifier</h3><ul>${I.map(x=>`<li class="${x.ok?"":"fail"}"><b>${E(x.name)}</b> <span class="mut">${E(x.isin)}</span>
+    <span class="what">${x.ok?`Cours retenu après rejet : ${E(x.kept)}`:"Aucun cours obtenu : le dernier cours connu reste affiché"}</span>
+    <ul>${x.reasons.map(r=>`<li>${E(r)}</li>`).join("")}</ul></li>`).join("")}</ul>
+    ${B.length?`<p class="blk">${B.length>1?"Sites ayant":"Site ayant"} refusé les requêtes pendant l'actualisation : ${B.map(E).join(" ; ")}.</p>`:""}
+    ${nf?`<p class="blk">Pour un actif sans cours : vérifie son ISIN, ou passe-le en source « manuel » et saisis son cours.</p>`:""}
+    ${I.length?`<div class="go"><button class="btn" onclick="jobClose();tab('assets')">Ouvrir « Actifs et cours »</button></div>`:""}</div>`;
 }
 async function poll(){
   clearTimeout(jobT);
   try{const was=J&&J.running;J=await api("/api/refresh");renderJob();
     if(J.running)jobT=setTimeout(poll,600);
-    else if(was){toast(J.error?"Actualisation interrompue : "+J.error:"Actualisation terminée : "+summary(J.result));await load()}}
+    else if(was){$("#job .dbody").scrollTop=0;toast(J.error?"Actualisation interrompue : "+J.error:"Actualisation terminée : "+summary(J.result));await load()}}
   catch(e){jobT=setTimeout(poll,2000)}
 }
 async function startJob(){$("#job").classList.add("open");try{J=await api("/api/refresh",{});renderJob();poll()}catch(e){toast("Erreur : "+e.message)}}
