@@ -78,3 +78,6 @@ python3 -m unittest discover -s tests     # sans réseau (cours simulés)
 
 ## Sécurité
 Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Seules sorties réseau : requêtes de cours (ISIN) vers Yahoo/FT.
+
+## Licence
+[MIT](LICENSE) : réutilisation, modification et redistribution libres, à condition de conserver la mention de copyright. Logiciel fourni sans garantie : les calculs (performance, projection, fiscalité) sont des estimations, pas des conseils financiers ou fiscaux.
