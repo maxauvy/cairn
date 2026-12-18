@@ -193,6 +193,15 @@ def ft_page(cur, price, isin="", name="Titre"):
             '<span>Price (%s)</span><span class="mod-ui-data-list__value">%s</span><td>%s</td>' % (name, cur, price, isin))
 
 
+def bourso_page(isin, price, cur="EUR", sym="MP-1", name="Titre", trade=None, nav=None):
+    """Page de cotation Boursorama réduite à ce que lit Cairn. Le bandeau du site (Dow Jones) porte aussi une date."""
+    init = lambda sy, d: '<div data-ist-init="%s"></div>' % json.dumps({"symbol": sy, "tradeDate": d}).replace('"', "&quot;")
+    return ('<title>%s - %s - Cours - Boursorama</title>' % (name, isin) + init("$INDU", "2001-01-01 00:00:00") +
+            '<div data-ist="%s"><span class="c-instrument c-instrument--last" data-ist-last>%s</span>'
+            '<span class="c-faceplate__price-currency"> %s</span></div><h2 class="c-faceplate__isin">%s - Gérant</h2>' % (sym, price, cur, isin) +
+            (init(sym, trade) if trade else "") + ("OPCVM dernier cours connu au %s" % nav if nav else ""))
+
+
 class Cours(unittest.TestCase):
     """Récupération des cours, sans réseau : http_get est remplacé par des pages simulées."""
 
@@ -276,6 +285,71 @@ class Cours(unittest.TestCase):
         self.assertEqual(res["fail"], 2)
         self.assertEqual(sum("yahoo.com" in u for u in self.calls), 1)
         self.assertIn("non essayé", res["details"][1])
+
+
+    def db(self, *assets):
+        import sqlite3
+        conn = sqlite3.connect(":memory:"); conn.row_factory = sqlite3.Row; conn.executescript(self.c.SCHEMA)
+        for i, (isin, ticker) in enumerate(assets):
+            conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker) VALUES(?,?,?,'Actions','auto',?)", ("a%d" % i, "A%d" % i, isin, ticker))
+            conn.execute("INSERT INTO positions VALUES('pea',?,1,NULL)", ("a%d" % i,))
+        return conn
+
+    def update(self, conn):
+        mock, pause = self.c.MOCK, self.c.PAUSE
+        self.c.MOCK, self.c.PAUSE = False, 0
+        try:
+            return self.c.update_prices(conn)
+        finally:
+            self.c.MOCK, self.c.PAUSE = mock, pause
+
+    def test_bourso_fund_after_ft_with_nav_date(self):
+        # FT ne trouve pas le fonds : Boursorama le trouve, et le cours est daté de la dernière valeur liquidative
+        self.pages = {"boursorama.com/recherche/?query=FR0010135103": bourso_page("FR0010135103", "1\u00a0234,56", nav="02/01/2020")}
+        conn = self.db(("FR0010135103", None))
+        res = self.update(conn)
+        self.assertEqual(res["ok"], 1, res["details"])
+        self.assertEqual(tuple(conn.execute("SELECT date, price FROM prices").fetchone()), ("2020-01-02", 1234.56))
+        a = conn.execute("SELECT ticker, last_status FROM assets").fetchone()
+        self.assertEqual(a["ticker"], "bourso:MP-1")
+        self.assertIn("(cours du 2020-01-02)", a["last_status"])
+        self.assertFalse(any("yahoo.com" in u for u in self.calls))
+
+    def test_bourso_stock_trade_date_and_currency(self):
+        self.pages = {"query=US0378331005": bourso_page("US0378331005", "331,19", "USD", "AAPL", "APPLE Cours Action AAPL, Cotation Bourse NASDAQ",
+                                                        trade="2026-12-18 16:03:40"),
+                      "s=USDEUR": ft_page("EUR", "0.9")}
+        price, ticker, src, date = self.c.fetch_bourso({"isin": "US0378331005", "ticker": None})
+        self.assertAlmostEqual(price, 331.19 * 0.9)
+        self.assertEqual((ticker, src, date), ("bourso:AAPL", "boursorama:AAPL (USD→EUR) · APPLE", "2026-12-18"))
+
+    def test_bourso_page_of_another_security_or_no_result_rejected(self):
+        self.pages = {"query=FR0010135103": bourso_page("FR0000120271", "76,5")}
+        with self.assertRaisesRegex(RuntimeError, "autre titre"):
+            self.c.fetch_bourso({"isin": "FR0010135103", "ticker": None})
+        self.pages = {"query=FR0010135103": "<title>Recherche - Boursorama</title><div class=\"search__no-result\"></div>"}
+        with self.assertRaisesRegex(RuntimeError, "aucune page"):
+            self.c.fetch_bourso({"isin": "FR0010135103", "ticker": None})
+
+    def test_bourso_tried_first_when_it_gave_last_price_and_ignored_by_yahoo(self):
+        self.pages = {"query=FR0010135103": bourso_page("FR0010135103", "840,28", nav="02/01/2020")}
+        conn = self.db(("FR0010135103", "bourso:MP-1"))
+        self.assertEqual(self.update(conn)["ok"], 1)
+        self.assertEqual(len(self.calls), 1)  # ni FT ni Yahoo
+        self.assertIn("boursorama.com", self.calls[0])
+        self.calls.clear()
+        self.pages = {"finance/search": json.dumps({"quotes": []})}
+        with self.assertRaises(RuntimeError):
+            self.c.fetch_yahoo({"isin": "FR0010135103", "ticker": "bourso:MP-1"})
+        self.assertFalse(any("chart/bourso" in u for u in self.calls))  # « bourso:… » n'est pas un symbole Yahoo
+
+    def test_bourso_blocked_stops_after_first(self):
+        import urllib.error
+        self.pages = {"boursorama.com": urllib.error.HTTPError("u", 403, "Forbidden", {}, None)}
+        res = self.update(self.db(("IE00B4L5Y983", None), ("FR0000120271", None)))
+        self.assertEqual(res["fail"], 2)
+        self.assertEqual(sum("boursorama.com" in u for u in self.calls), 1)
+        self.assertIn("Boursorama : non essayé", res["details"][1])
 
 
 class Actualisation(unittest.TestCase):
