@@ -13,6 +13,7 @@ Commandes :
 """
 import argparse, calendar, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
 import threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
+from html import unescape as html_unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -101,15 +102,21 @@ def latest_price(conn, asset):
 
 # ---------------------------------------------------------------- cours par ISIN
 # Source principale : Financial Times (recherche par ISIN, puis page de cotation).
-# Secours : Yahoo Finance, qui refuse souvent les requêtes automatiques (HTTP 429).
+# Secours : Boursorama (recherche par ISIN, utile pour les fonds français), puis Yahoo Finance,
+# qui refuse souvent les requêtes automatiques (HTTP 429).
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
       "Accept": "text/html,application/json,*/*", "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"}
 FT = "https://markets.ft.com/data/"
+BOURSO = "https://www.boursorama.com/"
 PAUSE = 0.4  # secondes entre deux actifs, pour ne pas solliciter les sites trop vite
 
 
-class YahooBlocked(RuntimeError):
-    """Yahoo répond 429 : inutile d'insister pendant cette actualisation."""
+class Blocked(RuntimeError):
+    """Le site refuse les requêtes automatiques : inutile d'insister pendant cette actualisation."""
+
+
+class YahooBlocked(Blocked):
+    """Yahoo répond 429."""
 
 
 def http_get(url, timeout=15):
@@ -222,6 +229,61 @@ def fetch_ft(asset, log=_nolog):
     raise RuntimeError("titre introuvable sur FT, ou impossible à vérifier : s'il n'est coté nulle part, passe-le en source « manuel »")
 
 
+def bourso_quote(page):
+    """Cours, devise, ISIN affiché, nom, symbole Boursorama et date du cours (AAAA-MM-JJ ou None) d'une page de cotation."""
+    isin = re.search(r'class="c-faceplate__isin">\s*([A-Z]{2}[A-Z0-9]{9}[0-9])', page)
+    if not isin:
+        raise RuntimeError("aucune page de cotation pour cet ISIN")
+    price = re.search(r'data-ist-last>\s*([0-9][0-9\s\u00a0\u202f]*(?:,[0-9]+)?)\s*<', page)
+    cur = re.search(r'c-faceplate__price-currency">\s*([A-Za-z]{3})', page)
+    if not price or not cur:
+        raise RuntimeError("pas de cours sur la page Boursorama")
+    sym = re.search(r'data-ist="([^"]+)"', page)  # le premier est celui du titre affiché
+    sym = sym.group(1) if sym else None
+    name = re.search(r"<title>\s*([^<]*?)\s+-\s", page)
+    date = None
+    for m in re.finditer(r'data-ist-init="([^"]*)"', page):  # titre coté : date de la dernière transaction
+        try:
+            j = json.loads(html_unescape(m.group(1)))
+        except ValueError:
+            continue
+        if sym and j.get("symbol") == sym:
+            date = (j.get("tradeDate") or "")[:10] or None
+            break
+    if not date:  # fonds : date de la dernière valeur liquidative
+        m = re.search(r"dernier cours connu au (\d{2})/(\d{2})/(\d{4})", page)
+        if m:
+            date = "%s-%s-%s" % (m.group(3), m.group(2), m.group(1))
+    if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        date = None
+    value = float(re.sub(r"[\s\u00a0\u202f]", "", price.group(1)).replace(",", "."))
+    name = re.sub(r"\s+Cours\s.*$", "", html_unescape(name.group(1))).strip() if name else ""  # « TOTALENERGIES Cours Action TTE, … »
+    return value, cur.group(1), isin.group(1), name, sym, date
+
+
+def fetch_bourso(asset, log=_nolog):
+    """ISIN -> page de cotation Boursorama (la recherche par ISIN y mène directement) -> cours daté, en euros.
+
+    La page doit afficher l'ISIN de l'actif, sinon elle est écartée. La date est celle de la dernière
+    cotation, ou de la dernière valeur liquidative pour un fonds."""
+    isin = asset["isin"]
+    if not isin_ok(isin):
+        raise RuntimeError("ISIN invalide (clé de contrôle incorrecte)")
+    log("Boursorama : recherche par ISIN")
+    try:
+        page = http_get(BOURSO + "recherche/?query=" + urllib.parse.quote(isin))
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429):
+            raise Blocked("refuse les requêtes automatiques (HTTP %d)" % e.code)
+        raise
+    price, cur, shown, name, sym, date = bourso_quote(page)
+    if shown != isin:
+        raise RuntimeError("page d'un autre titre (%s)" % shown)
+    log("Boursorama : %s, %s %s%s" % (name or sym, ("%g" % price).replace(".", ","), cur, " au %s" % date if date else ""))
+    src = "boursorama:%s%s%s" % (sym or isin, "" if cur == "EUR" else " (%s→EUR)" % cur, " · %s" % name if name else "")
+    return price * fx_to_eur(cur), "bourso:" + (sym or isin), src, date
+
+
 def yahoo_chart(sym):
     try:
         j = json.loads(http_get("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=5d&interval=1d" % urllib.parse.quote(sym)))
@@ -236,7 +298,7 @@ def yahoo_chart(sym):
 def fetch_yahoo(asset, log=_nolog):
     """Secours : ISIN -> symbole Yahoo -> cours en euros."""
     tk = asset["ticker"] or ""
-    syms = [tk] if tk and not tk.startswith("ft:") else []
+    syms = [tk] if tk and not tk.startswith(("ft:", "bourso:")) else []
     log("Yahoo : symbole mémorisé %s" % syms[0] if syms else "Yahoo : recherche du symbole par ISIN")
     if not syms:
         try:
@@ -266,28 +328,37 @@ def fetch_yahoo(asset, log=_nolog):
 
 
 def fetch_one(conn, a, state=None, log=_nolog):
+    """Cherche le cours d'un actif : FT, puis Boursorama, puis Yahoo. Si Boursorama a fourni le dernier cours
+    (`ticker` en 'bourso:'), il est essayé en premier. Un site qui refuse les requêtes automatiques n'est plus
+    interrogé jusqu'à la fin de l'actualisation. Retourne (cours en euros, ticker, source, date du cours ou None)."""
     state = state if state is not None else {}
     if MOCK:
         time.sleep(MOCK_DELAY)
         last = latest_price(conn, a["id"])
         base = last[0] if last else 100.0
-        return round(base * (1 + random.uniform(-0.01, 0.012)), 4), None, "simulé"
+        return round(base * (1 + random.uniform(-0.01, 0.012)), 4), None, "simulé", None
+    sources = [("FT", fetch_ft), ("Boursorama", fetch_bourso), ("Yahoo", fetch_yahoo)]
+    if (a["ticker"] or "").startswith("bourso:"):
+        sources.insert(0, sources.pop(1))
+    blocked = state.setdefault("blocked", set())
     errs = []
-    for label, fn in (("FT", fetch_ft), ("Yahoo", fetch_yahoo)):
-        if label == "Yahoo" and state.get("yahoo_blocked"):
-            errs.append("Yahoo : non essayé, il refuse les requêtes automatiques depuis le début de l'actualisation")
-            log("Yahoo : non essayé, il refuse les requêtes automatiques depuis le début de l'actualisation", "warn")
+    for i, (label, fn) in enumerate(sources):
+        if label in blocked:
+            msg = "%s : non essayé, il refuse les requêtes automatiques depuis le début de l'actualisation" % label
+            errs.append(msg)
+            log(msg, "warn")
             continue
         try:
-            return fn(a, log)
-        except YahooBlocked as e:
-            state["yahoo_blocked"] = True
-            errs.append("Yahoo : %s" % e)
-            log("Yahoo %s : il ne sera plus interrogé pendant cette actualisation" % e, "warn")
+            r = tuple(fn(a, log))
+            return r + (None,) * (4 - len(r))
+        except Blocked as e:
+            blocked.add(label)
+            errs.append("%s : %s" % (label, e))
+            log("%s %s : il ne sera plus interrogé pendant cette actualisation" % (label, e), "warn")
         except Exception as e:
             errs.append("%s : %s" % (label, str(e)[:120]))
-            if label == "FT":
-                log("FT : échec (%s), essai sur Yahoo en secours" % str(e)[:120], "warn")
+            nxt = next((l for l, _ in sources[i + 1:] if l not in blocked), None)
+            log("%s : échec (%s)%s" % (label, str(e)[:120], ", essai sur %s" % nxt if nxt else ""), "warn")
     raise RuntimeError(" | ".join(errs))
 
 
@@ -320,12 +391,14 @@ def update_prices(conn, log=_nolog):
         log("%s (%s)" % (a["name"], a["isin"]), "asset", current=a["name"])
         t0 = time.time()
         try:
-            price, sym, src = fetch_one(conn, a, state, log)
-            conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (a["id"], today(), price, src))
-            conn.execute("UPDATE assets SET last_status=?, ticker=COALESCE(?,ticker) WHERE id=?", ("ok " + today() + " " + src, sym, a["id"]))
+            price, sym, src, qdate = fetch_one(conn, a, state, log)
+            d = qdate if qdate and qdate <= today() else today()  # cours daté par la source (valeur liquidative d'un fonds…)
+            note = "" if d == today() else " (cours du %s)" % d
+            conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (a["id"], d, price, src))
+            conn.execute("UPDATE assets SET last_status=?, ticker=COALESCE(?,ticker) WHERE id=?", ("ok " + today() + " " + src + note, sym, a["id"]))
             conn.commit()
             res["ok"] += 1
-            log("%s : %s (%s, %s)" % (a["name"], fmt_eur(price), src, fmt_s(time.time() - t0)), "ok", done=i + 1)
+            log("%s : %s%s (%s, %s)" % (a["name"], fmt_eur(price), note, src, fmt_s(time.time() - t0)), "ok", done=i + 1)
         except Exception as e:
             conn.execute("UPDATE assets SET last_status=? WHERE id=?", ("échec " + today() + " : " + str(e)[:300], a["id"]))
             conn.commit()

@@ -720,7 +720,7 @@ function renderJob(){
   if(!J||!J.id){
     $("#jobSub").textContent="Aucune actualisation depuis le lancement du serveur.";
     $("#jobSteps").innerHTML=STEPS.map(s=>`<li><span class="dot"></span>${s}</li>`).join("");$("#jobProg").innerHTML="";
-    $("#jobLog").innerHTML=`<li style="display:block">L'actualisation ajoute les versements récurrents dus, cherche le cours de chaque actif automatique par son ISIN (Yahoo Finance, puis FT Markets en secours), puis enregistre la photo du jour. Le serveur garde le journal de la dernière actualisation jusqu'à son arrêt.</li>`;
+    $("#jobLog").innerHTML=`<li style="display:block">L'actualisation ajoute les versements récurrents dus, cherche le cours de chaque actif automatique par son ISIN (Financial Times, puis Boursorama et Yahoo Finance en secours), puis enregistre la photo du jour. Le serveur garde le journal de la dernière actualisation jusqu'à son arrêt.</li>`;
     foot.innerHTML=`<div><button class="btn p" onclick="startJob()">Lancer l'actualisation</button></div>`;return}
   $("#jobSub").textContent=run?`En cours depuis ${dur(J.started)}`:J.error?`Interrompue le ${fdate(J.finished.slice(0,10))} à ${J.finished.slice(11)}`:`Terminée le ${fdate(J.finished.slice(0,10))} à ${J.finished.slice(11)}, en ${dur(J.started,J.finished)}`;
   const idx=STEPS.indexOf(J.step);

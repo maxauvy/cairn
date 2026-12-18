@@ -42,11 +42,12 @@ La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ail
 - **Opérations** : bouton « + Opération » (versement, retrait, dividendes/intérêts, cours manuel, nouvel actif, nouveau compte).
 - **Relevé** : onglet Comptes → « Mettre à jour d'après un relevé » (parts, cours, PRU).
 - **Versements récurrents** : onglet dédié ; ajoutés seuls à chaque `serve`/`update`, au dernier cours connu, selon une répartition : `prorata`, `cash`, `asset:<id>` ou cible en %. Les SCPI (`whole_units`) accumulent un « latent » converti en parts entières.
-- **Cours** : actifs `auto` avec ISIN → Financial Times (markets.ft.com), puis Yahoo Finance en secours. Actifs `manual` (produits structurés, fonds euro, SCPI, livrets) : cours saisi à chaque relevé.
+- **Cours** : actifs `auto` avec ISIN → Financial Times (markets.ft.com), puis Boursorama et Yahoo Finance en secours. Actifs `manual` (produits structurés, fonds euro, SCPI, livrets) : cours saisi à chaque relevé.
   - L'ISIN est d'abord contrôlé (clé de contrôle), puis cherché sur FT ; la page retenue est mémorisée dans le champ `ticker` (`ft:…`) pour les actualisations suivantes.
   - Un ETF ou un fonds n'est retenu que si sa page FT cite l'ISIN : la recherche FT renvoie un titre approchant quand elle ne trouve pas. FT n'affiche pas l'ISIN des actions : une action n'est retenue que si sa place de cotation correspond au pays de l'ISIN, et son nom est affiché dans « Actifs et cours » pour vérification.
   - Les cotations en euros sont préférées ; sinon le cours est converti au taux de change FT.
-  - Yahoo refuse souvent les requêtes automatiques (HTTP 429) : après un premier refus, il n'est plus interrogé jusqu'à la fin de l'actualisation.
+  - Boursorama sert surtout pour les fonds français, souvent absents de FT : la recherche par ISIN mène directement à la page de cotation, retenue seulement si elle affiche l'ISIN de l'actif. Le cours est daté par la page (dernière cotation, ou dernière valeur liquidative d'un fonds). Quand Boursorama a fourni le dernier cours d'un actif (`ticker` en `bourso:…`), il est essayé en premier. Usage personnel uniquement, comme prévu par les conditions d'utilisation du site.
+  - Yahoo refuse souvent les requêtes automatiques (HTTP 429) : après un premier refus, il n'est plus interrogé jusqu'à la fin de l'actualisation. De même pour Boursorama s'il répond 403 ou 429.
 - **Actualisation** : « Actualiser les cours » lance la tâche en arrière-plan et ouvre un panneau qui suit chaque étape (versements récurrents, cours actif par actif, photo du jour) avec son journal. La base reste utilisable pendant ce temps : chaque cours est enregistré dès sa réception. `update` affiche le même journal dans le terminal.
 
 `python3 cairn.py update` fait tout sans interface (cours, récurrents, photo du jour). Exemple cron : `0 19 * * 1-5 cd /chemin/repo && python3 cairn.py update`.
@@ -82,7 +83,7 @@ Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` a
 - Compte `status != "ok"` : versements comptés, pas d'achats automatiques, exclu des plus-values.
 
 ## Limites
-Certains fonds (beaucoup d'OPCVM français, notamment) ne sont pas référencés sur FT : passer l'actif en source `manual`. Les cours dépendent de pages publiques dont la mise en forme peut changer : en cas d'échecs généralisés, ajuster `ft_quote`.
+Beaucoup d'OPCVM français ne sont pas référencés sur FT : Boursorama prend le relais. Un actif introuvable sur les trois sites (fonds euros, produits non cotés…) se passe en source `manual`. Les cours dépendent de pages publiques dont la mise en forme peut changer : en cas d'échecs généralisés, ajuster `ft_quote` ou `bourso_quote`.
 
 ## Tests
 ```
@@ -91,7 +92,7 @@ python3 -m unittest discover -s tests     # sans réseau (cours simulés)
 `CAIRN_MOCK=1` simule les cours ; `CAIRN_TODAY=AAAA-MM-JJ` force la date.
 
 ## Sécurité
-Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Seules sorties réseau : requêtes de cours (ISIN, symboles, taux de change) vers FT et Yahoo.
+Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Seules sorties réseau : requêtes de cours (ISIN, symboles, taux de change) vers FT, Boursorama et Yahoo.
 
 ## Licence
 [MIT](LICENSE) : réutilisation, modification et redistribution libres, à condition de conserver la mention de copyright. Logiciel fourni sans garantie : les calculs (performance, projection, fiscalité) sont des estimations, pas des conseils financiers ou fiscaux.
