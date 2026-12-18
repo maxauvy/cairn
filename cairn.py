@@ -113,6 +113,10 @@ STALE_DAYS = 45  # une cotation plus ancienne est celle d'une place abandonnée 
 JUMP = 2.0  # un cours plus de 2 fois plus haut ou plus bas que le précédent est écarté (erreur d'unité ou de place)
 
 
+class Rejected(RuntimeError):
+    """Cours ou page écartés par un garde-fou (place abandonnée, conversion incohérente, saut de cours) : à signaler."""
+
+
 class Blocked(RuntimeError):
     """Le site refuse les requêtes automatiques : inutile d'insister pendant cette actualisation."""
 
@@ -290,10 +294,10 @@ def fetch_bourso(asset, log=_nolog):
     log("Boursorama : %s (%s), %s %s%s" % (name or sym, sym, ("%g" % price).replace(".", ","), cur, " au %s" % date if date else ""))
     # La recherche mène parfois à une place abandonnée (ex. une cotation londonienne arrêtée depuis des années).
     if date and (D(today()) - D(date)).days > STALE_DAYS:
-        raise RuntimeError("place de cotation %s abandonnée : dernier cours le %s" % (sym, date))
+        raise Rejected("place de cotation %s abandonnée : dernier cours le %s" % (sym, date))
     eur = price * fx_to_eur(cur)
     if indicative and abs(eur - indicative) > 0.05 * indicative:  # unité de cotation mal lue (pence, centimes…)
-        raise RuntimeError("conversion incohérente sur %s : %s calculés, %s affichés par Boursorama" % (sym, fmt_eur(eur), fmt_eur(indicative)))
+        raise Rejected("conversion incohérente sur %s : %s calculés, %s affichés par Boursorama" % (sym, fmt_eur(eur), fmt_eur(indicative)))
     src = "boursorama:%s%s%s" % (sym or isin, "" if cur == "EUR" else " (%s→EUR)" % cur, " · %s" % name if name else "")
     return eur, "bourso:" + (sym or isin), src, date
 
@@ -368,15 +372,18 @@ def fetch_one(conn, a, state=None, log=_nolog):
             r = tuple(fn(a, log))
             r += (None,) * (4 - len(r))
             if prev and not (1 / JUMP <= r[0] / prev[0] <= JUMP):
-                raise RuntimeError("cours écarté : %s, contre %s le %s ; erreur d'unité ou de place de cotation, ou division "
+                raise Rejected("cours écarté : %s, contre %s le %s ; erreur d'unité ou de place de cotation, ou division "
                                    "d'actions (dans ce cas, saisis le nouveau cours à la main)" % (fmt_eur(r[0]), fmt_eur(prev[0]), prev[1]))
             return r
         except Blocked as e:
             blocked.add(label)
+            state.setdefault("blocked_why", {})[label] = str(e)
             errs.append("%s : %s" % (label, e))
             log("%s %s : il ne sera plus interrogé pendant cette actualisation" % (label, e), "warn")
         except Exception as e:
-            errs.append("%s : %s" % (label, str(e)[:120]))
+            errs.append("%s : %s" % (label, str(e) if isinstance(e, Rejected) else str(e)[:120]))
+            if isinstance(e, Rejected):
+                state.setdefault("rejected", []).append("%s : %s" % (label, e))
             nxt = next((l for l, _ in sources[i + 1:] if l not in blocked), None)
             log("%s : échec (%s)%s" % (label, str(e)[:120], ", essai sur %s" % nxt if nxt else ""), "warn")
     raise RuntimeError(" | ".join(errs))
@@ -393,7 +400,8 @@ def fmt_s(x):
 def update_prices(conn, log=_nolog):
     """Cherche les cours en ligne. Aucune écriture n'est en cours pendant les requêtes réseau :
     chaque cours est enregistré (et la base libérée) dès qu'il est reçu."""
-    res = {"ok": 0, "fail": 0, "details": []}
+    # issues : ce qu'il faut regarder à la fin (actifs en échec, cours obtenus après un rejet), sans relire le journal
+    res = {"ok": 0, "fail": 0, "details": [], "issues": [], "blocked": []}
     _fx.clear()
     state, todo, skipped = {}, [], 0
     for a in conn.execute("SELECT * FROM assets WHERE source='auto' AND isin IS NOT NULL AND isin<>'' ORDER BY name").fetchall():
@@ -410,6 +418,7 @@ def update_prices(conn, log=_nolog):
             time.sleep(PAUSE)
         log("%s (%s)" % (a["name"], a["isin"]), "asset", current=a["name"])
         t0 = time.time()
+        state["rejected"] = []
         try:
             price, sym, src, qdate = fetch_one(conn, a, state, log)
             d = qdate if qdate and qdate <= today() else today()  # cours daté par la source (valeur liquidative d'un fonds…)
@@ -418,16 +427,33 @@ def update_prices(conn, log=_nolog):
             conn.execute("UPDATE assets SET last_status=?, ticker=COALESCE(?,ticker) WHERE id=?", ("ok " + today() + " " + src + note, sym, a["id"]))
             conn.commit()
             res["ok"] += 1
+            if state["rejected"]:
+                res["issues"].append(dict(asset=a["id"], name=a["name"], isin=a["isin"], ok=True, reasons=state["rejected"],
+                                          kept="%s%s, %s" % (fmt_eur(price), note, src)))
             log("%s : %s%s (%s, %s)" % (a["name"], fmt_eur(price), note, src, fmt_s(time.time() - t0)), "ok", done=i + 1)
         except Exception as e:
             conn.execute("UPDATE assets SET last_status=? WHERE id=?", ("échec " + today() + " : " + str(e)[:300], a["id"]))
             conn.commit()
             res["fail"] += 1
             res["details"].append("%s (%s) : %s" % (a["name"], a["isin"], e))
+            reasons = [r for r in str(e).split(" | ") if "non essayé" not in r]  # les sites bloqués sont signalés une seule fois
+            res["issues"].append(dict(asset=a["id"], name=a["name"], isin=a["isin"], ok=False, reasons=reasons or [str(e)], kept=None))
             log("%s : échec après %s (%s)" % (a["name"], fmt_s(time.time() - t0), str(e)[:300]), "fail", done=i + 1)
+    res["blocked"] = ["%s %s" % (k, v) for k, v in sorted(state.get("blocked_why", {}).items())]
+    res["issues"].sort(key=lambda x: x["ok"])  # échecs d'abord
     conn.execute("INSERT OR REPLACE INTO meta VALUES('last_price_update',?)", (dt.datetime.now().strftime("%Y-%m-%d %H:%M"),))
     conn.commit()
     return res
+
+
+def recap_lines(res):
+    """Récapitulatif texte de ce qu'il faut vérifier après une actualisation (terminal)."""
+    out = []
+    for x in res["issues"]:
+        out.append("%s (%s) : %s" % (x["name"], x["isin"], "aucun cours" if not x["ok"] else "cours retenu après rejet, " + x["kept"]))
+        out += ["    - " + r for r in x["reasons"]]
+    out += ["Site ayant refusé les requêtes : " + b for b in res["blocked"]]
+    return out
 
 
 # ---------------------------------------------------------------- répartition des versements
@@ -1207,8 +1233,8 @@ if __name__ == "__main__":
             print(mark + msg, flush=True)
         r = update_all(cli_log)
         print("\nVersements ajoutés : %d | cours mis à jour : %d | échecs : %d" % (r["recurring_added"], r["prices"]["ok"], r["prices"]["fail"]))
-        for line in r["prices"]["details"]:
-            print("  -", line)
+        lines = recap_lines(r["prices"])
+        print("\n== À vérifier\n" + "\n".join("  " + l for l in lines) if lines else "Rien à vérifier.")
     elif a.cmd == "export":
         export_json(a.path)
     else:

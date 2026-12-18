@@ -386,6 +386,30 @@ class Cours(unittest.TestCase):
         self.pages = {"query=DK0060448595": bourso_page("DK0060448595", "64,10", trade="2026-06-15 10:00:00")}
         self.assertEqual(self.update(conn)["ok"], 1)  # variation normale : acceptée
 
+    def test_recap_lists_failures_rejections_and_blocked_sites(self):
+        import urllib.error
+        yahoo_ok = json.dumps({"chart": {"result": [{"meta": {"regularMarketPrice": 64.1, "currency": "EUR"}}]}})
+        self.pages = {
+            # A0 : place Boursorama abandonnée, puis cours trouvé sur Yahoo -> à vérifier, cours retenu
+            "query=DK0060448595": bourso_page("DK0060448595", "15,88", "GBP", "1u0QBO.L", trade="2022-10-13 14:51:00"),
+            "q=DK0060448595": json.dumps({"quotes": [{"symbol": "COLO-B.CO"}]}), "chart/COLO-B.CO": yahoo_ok,
+            # A1, A2 : introuvables ; Yahoo refuse (429) dès A1, puis n'est plus essayé pour A2
+            "q=FR0010135103": urllib.error.HTTPError("u", 429, "Too Many Requests", {}, None),
+        }
+        res = self.update(self.db(("DK0060448595", None), ("FR0010135103", None), ("FR0000120271", None)))
+        self.assertEqual((res["ok"], res["fail"]), (1, 2))
+        fails = [x for x in res["issues"] if not x["ok"]]
+        self.assertEqual([x["isin"] for x in res["issues"]], ["FR0010135103", "FR0000120271", "DK0060448595"])  # échecs d'abord
+        self.assertTrue(all(not any("non essayé" in r for r in x["reasons"]) for x in fails))
+        warn = res["issues"][-1]
+        self.assertTrue(warn["ok"])
+        self.assertIn("abandonnée", warn["reasons"][0])
+        self.assertIn("yahoo:COLO-B.CO", warn["kept"])
+        self.assertEqual(len(res["blocked"]), 1)
+        self.assertIn("429", res["blocked"][0])
+        lines = self.c.recap_lines(res)
+        self.assertTrue(lines[0].startswith("A1 (FR0010135103) : aucun cours"))
+
 
 class Actualisation(unittest.TestCase):
     def test_background_job_logs_steps_and_keeps_db_writable(self):
