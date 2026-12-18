@@ -6,8 +6,8 @@ EX = os.path.join(ROOT, "examples", "exemple.json")
 
 
 def run(db, *args, **env):
-    e = dict(os.environ, PATRIMOINE_DB=db, PATRIMOINE_MOCK="1", PATRIMOINE_TODAY="2026-06-15", **env)
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "patrimoine.py"), *args], capture_output=True, text=True, env=e)
+    e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", **env)
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "cairn.py"), *args], capture_output=True, text=True, env=e)
     return r
 
 

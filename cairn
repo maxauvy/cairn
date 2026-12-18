@@ -1,0 +1,3 @@
+#!/bin/sh
+# Lanceur : ./cairn serve | update | export | import ...
+exec python3 "$(dirname "$0")/cairn.py" "$@"

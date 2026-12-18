@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Suivi de patrimoine local : base SQLite, cours par ISIN, versements récurrents.
+"""Cairn — suivi de patrimoine local : base SQLite, cours par ISIN, versements récurrents.
 
 Aucune dépendance (bibliothèque standard Python 3.8+). Aucune donnée ne quitte
 ton ordinateur, sauf les requêtes de cours (ISIN -> prix) vers des sites publics.
 
 Commandes :
-  python3 patrimoine.py init [fichier]     crée la base (vide, ou chargée depuis un export / seed)
-  python3 patrimoine.py import fichier     charge un export ou un seed (--replace : remplace la base)
-  python3 patrimoine.py serve [--port N]   ouvre le tableau de bord (http://127.0.0.1:8765)
-  python3 patrimoine.py update             cours + versements récurrents + photo du jour
-  python3 patrimoine.py export [fichier]   exporte toute la base en JSON (restaurable par import)
+  python3 cairn.py init [fichier]     crée la base (vide, ou chargée depuis un export / seed)
+  python3 cairn.py import fichier     charge un export ou un seed (--replace : remplace la base)
+  python3 cairn.py serve [--port N]   ouvre le tableau de bord (http://127.0.0.1:8765)
+  python3 cairn.py update             cours + versements récurrents + photo du jour
+  python3 cairn.py export [fichier]   exporte toute la base en JSON (restaurable par import)
 """
 import argparse, calendar, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
 import threading, urllib.parse, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DB = os.environ.get("PATRIMOINE_DB", os.path.join(HERE, "data", "patrimoine.db"))
-MOCK = os.environ.get("PATRIMOINE_MOCK") == "1"  # cours simulés, pour tester sans réseau
+DB = os.environ.get("CAIRN_DB", os.path.join(HERE, "data", "cairn.db"))
+MOCK = os.environ.get("CAIRN_MOCK") == "1"  # cours simulés, pour tester sans réseau
 NO_PERF_CLASSES = ("Produits structurés", "Tontine")  # jamais achetés par un versement automatique
 
 SCHEMA = """
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 
 # ---------------------------------------------------------------- utilitaires
 def today():
-    return os.environ.get("PATRIMOINE_TODAY") or dt.date.today().isoformat()
+    return os.environ.get("CAIRN_TODAY") or dt.date.today().isoformat()
 
 
 def D(s):
@@ -397,7 +397,8 @@ def do_op(conn, d):
 
 # ---------------------------------------------------------------- initialisation
 TABLES = ("accounts", "assets", "positions", "prices", "flows", "recurring", "snapshots", "meta")
-FORMAT = "patrimoine-export"
+FORMAT = "cairn-export"
+LEGACY_FORMATS = ("patrimoine-export",)
 FORMAT_VERSION = 1
 
 
@@ -449,7 +450,7 @@ def import_json(path, replace=False):
         print("Copie de sécurité :", bak)
         os.remove(DB)
         conn = connect()
-    if s.get("format") == FORMAT:
+    if s.get("format") in (FORMAT,) + LEGACY_FORMATS:
         if s.get("version", 0) > FORMAT_VERSION:
             sys.exit("Export créé par une version plus récente de l'outil : mets l'outil à jour.")
         _load_full(conn, s)
