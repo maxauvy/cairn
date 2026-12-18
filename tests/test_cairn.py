@@ -40,7 +40,7 @@ class T(unittest.TestCase):
 
 
 class Objectifs(unittest.TestCase):
-    """Allocation cible, projection : fonctions pures, appelées en direct."""
+    """Allocation cible, projection, fiscalité : fonctions pures, appelées en direct."""
 
     @classmethod
     def setUpClass(cls):
@@ -68,6 +68,36 @@ class Objectifs(unittest.TestCase):
         self.assertAlmostEqual(row["Actions"]["plan"], 100)
         self.assertIsNone(self.c.allocation({"Actions": 1}, {"targets": {}}, 0))
 
+    def _acct(self, kind, value, invested, opened, **kw):
+        return dict(dict(id=kind, name=kind, kind=kind, value=value, invested=invested, opened=opened, track_perf=1, status="ok"), **kw)
+
+    def _tax(self, *accts, **cfg):
+        return {r["kind"]: r for r in self.c.tax_estimate(list(accts), dict(self.c.DEFAULTS["tax"], **cfg))["rows"]}
+
+    def test_tax_pea(self):
+        r = self._tax(self._acct("PEA", 15000, 10000, "2020-01-01"))["PEA"]
+        self.assertAlmostEqual(r["tax"], 5000 * 0.186)
+        r = self._tax(self._acct("PEA", 15000, 10000, "2023-01-01"))["PEA"]
+        self.assertAlmostEqual(r["tax"], 5000 * 0.314)
+
+    def test_tax_av_8y_abattement(self):
+        r = self._tax(self._acct("AV", 30000, 20000, "2015-01-01"))["AV"]
+        self.assertAlmostEqual(r["tax"], (10000 - 4600) * 0.075 + 10000 * 0.172)
+        r = self._tax(self._acct("AV", 30000, 20000, "2015-01-01"), couple=True)["AV"]
+        self.assertAlmostEqual(r["tax"], (10000 - 9200) * 0.075 + 10000 * 0.172)
+        r = self._tax(self._acct("AV", 30000, 20000, "2022-01-01"))["AV"]
+        self.assertAlmostEqual(r["tax"], 10000 * (0.128 + 0.172))
+
+    def test_tax_per_scpi_livret_loss(self):
+        t = self._tax(self._acct("PER", 12000, 10000, "2024-01-01"), self._acct("SCPI", 13000, 10000, "2004-01-01"),
+                      self._acct("Livret", 5000, 5000, "2010-01-01", track_perf=0), self._acct("CTO", 8000, 10000, "2020-01-01"))
+        self.assertAlmostEqual(t["PER"]["tax"], 10000 * 0.30 + 2000 * 0.314)
+        ir, ps = self.c.immo_abatt(22)
+        self.assertEqual(ir, 1.0)
+        self.assertAlmostEqual(t["SCPI"]["tax"], 3000 * 0.172 * (1 - ps))
+        self.assertEqual(t["Livret"]["tax"], 0)
+        self.assertEqual(t["CTO"]["tax"], 0)  # moins-value : pas d'impôt
+        self.assertEqual(self.c.immo_abatt(30), (1.0, 1.0))
 
 
 class ObjectifsBase(unittest.TestCase):

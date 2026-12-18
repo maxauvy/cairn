@@ -46,12 +46,20 @@ La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ail
 
 `python3 cairn.py update` fait tout sans interface (cours, récurrents, photo du jour). Exemple cron : `0 19 * * 1-5 cd /chemin/repo && python3 cairn.py update`.
 
-## Objectifs : allocation, projection
+## Objectifs : allocation, projection, fiscalité
 
-Deux onglets. Leurs réglages sont enregistrés dans la base (table `meta`, clés `settings:*`), donc inclus dans les exports.
+Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, clés `settings:*`), donc inclus dans les exports.
 
 - **Allocation** : tu fixes tes pourcentages cibles par classe d'actifs. Une classe sans cible (un livret de précaution, par exemple) est laissée de côté. Cairn affiche l'écart en euros et répartit le prochain versement (par défaut, l'épargne mensuelle programmée) sans rien vendre : les classes les plus en retard sont remplies d'abord, puis l'argent suit les cibles.
 - **Projection** : simulation mois par mois et par classe, à rendement annuel constant (hypothèses modifiables). Elle prend en compte les versements récurrents actifs jusqu'à leur date de fin et un éventuel versement mensuel en plus, réparti selon la cible. Elle affiche une fourchette de ± N points sur les classes non garanties, le résultat en euros d'aujourd'hui (inflation au choix) et la date à laquelle un objectif serait atteint. Ce n'est pas une prévision.
+- **Fiscalité** : ce que rapporterait la clôture de chaque compte aujourd'hui, impôts déduits. Barème 2026 : prélèvements sociaux 18,6 % (17,2 % sur l'assurance-vie et l'immobilier), flat tax 31,4 %.
+  - PEA : prélèvements sociaux seuls après 5 ans.
+  - Assurance-vie : après 8 ans, abattement de 4 600 € (9 200 € en couple) réparti entre les contrats, puis 7,5 % d'impôt (12,8 % sur la part des versements au-delà de 150 000 €).
+  - PER : sortie en capital, versements déduits imposés à la tranche marginale.
+  - SCPI en direct : plus-value immobilière avec abattements pour durée de détention.
+  - Livrets : exonérés.
+
+  Estimation simplifiée : gain = valeur − versements nets, pas de report de moins-values, prélèvements sociaux déjà payés sur le fonds euros non déduits, surtaxe immobilière ignorée. Les taux sont modifiables dans l'onglet.
 
 ## Règles de calcul
 - Versé = somme des versements datés. Plus-value = valeur − versé.
