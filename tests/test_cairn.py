@@ -106,19 +106,86 @@ class ObjectifsBase(unittest.TestCase):
         run(db, "init", EX)
         code = ("import cairn,json;c=cairn.connect();"
                 "cairn.do_op(c,{'type':'settings','key':'targets','value':{'targets':{'Actions':100}}});"
-                "cairn.do_op(c,{'type':'settings','key':'projection','value':{'years':10,'returns':{'Actions':0}}});"
+                "cairn.do_op(c,{'type':'settings','key':'projection','value':{'years':10,'returns':{'Actions':0},'reinvest':'cash'}});"
                 "o=cairn.build(c);print(json.dumps([o['allocation']['rows'][0]['cls'],len(o['projection']['points']),"
                 "o['settings']['projection']['returns']['Immobilier'],o['projection']['final_by_class']['Actions']]))")
         e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
         cls, npts, immo, actions = json.loads(r.stdout)
         self.assertEqual((cls, npts, immo), ("Actions", 11, 3.5))
-        self.assertAlmostEqual(actions, 850)  # rendement 0 %, aucun versement sur le PEA
+        self.assertAlmostEqual(actions, 850)  # rendement 0 %, aucun versement sur le PEA, échéance laissée en liquidités
         a = os.path.join(d, "a.json"); run(db, "export", a)
         self.assertIn("settings:targets", [m["key"] for m in json.load(open(a))["meta"]])
         bad = subprocess.run([sys.executable, "-c", "import cairn;cairn.do_op(cairn.connect(),{'type':'settings','key':'x','value':{}})"],
                              capture_output=True, text=True, env=e, cwd=ROOT)
         self.assertNotEqual(bad.returncode, 0)
+
+
+class Echeances(unittest.TestCase):
+    """Échéances de supports et de comptes, calendrier fiscal."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ["CAIRN_TODAY"] = "2026-06-15"
+        sys.path.insert(0, ROOT)
+        import cairn
+        cls.c = cairn
+
+    def _acct(self, kind, opened, positions=(), maturity=None, value=10000):
+        return dict(id=kind.lower(), name=kind, kind=kind, opened=opened, maturity=maturity, value=value, positions=list(positions))
+
+    def test_milestones(self):
+        pos = [dict(name="Autocall", cls="Produits structurés", value=5000, maturity="2028-01-10"),
+               dict(name="Vieux structuré", cls="Produits structurés", value=3000, maturity="2026-01-10")]
+        ms = self.c.milestones([self._acct("PEA", "2024-03-01"), self._acct("AV", "2015-01-01", pos), self._acct("SCPI", "2010-02-01"),
+                                self._acct("Tontine", "2020-01-01", maturity="2035-01-01"), self._acct("PER", "2020-01-01", maturity="2050-01-01")])
+        got = [(m["date"], m["title"], m["overdue"]) for m in ms]
+        self.assertIn(("2029-03-01", "Le PEA a 5 ans", False), got)
+        self.assertNotIn("L'assurance-vie a 8 ans", [g[1] for g in got])  # seuil déjà passé
+        self.assertIn(("2032-02-01", "SCPI : 22 ans de détention", False), got)
+        self.assertIn(("2026-01-10", "Échéance : Vieux structuré", True), got)  # dépassée mais encore détenue
+        self.assertIn(("2035-01-01", "Tontine : dénouement", False), got)
+        self.assertEqual([m["date"] for m in ms], sorted(m["date"] for m in ms))
+        self.assertEqual(self.c.add_years(self.c.D("2024-02-29"), 5).isoformat(), "2029-02-28")
+
+    def _proj(self, reinvest, years=10):
+        cfg = dict(self.c.DEFAULTS["projection"], years=years, reinvest=reinvest, spread=0, inflation=0,
+                   returns=dict(self.c.DEFAULTS["projection"]["returns"], **{"Produits structurés": 0, "Actions": 0, "Espèces": 0}))
+        accts = [dict(id="av", name="AV", kind="AV", maturity=None,
+                      positions=[dict(name="Autocall", cls="Produits structurés", value=1000, maturity="2028-06-01"),
+                                 dict(name="ETF", cls="Actions", value=1000, maturity=None)]),
+                 dict(id="per", name="PER", kind="PER", maturity="2030-01-01",
+                      positions=[dict(name="Fonds", cls="Actions", value=500, maturity=None)])]
+        conn = self.c.sqlite3.connect(":memory:"); conn.row_factory = self.c.sqlite3.Row; conn.executescript(self.c.SCHEMA)
+        return self.c.projection(conn, {"Produits structurés": 1000, "Actions": 1500}, cfg, {"targets": {"Actions": 100}}, accts)
+
+    def test_projection_reinvests_at_maturity(self):
+        p = self._proj("target")
+        self.assertEqual([(m["name"], m["month"]) for m in p["maturities"]], [("Autocall", "2028-06")])  # le PER n'est pas une sortie
+        self.assertAlmostEqual(p["final_by_class"]["Actions"], 2500)
+        self.assertAlmostEqual(p["final_by_class"].get("Produits structurés", 0), 0)
+        self.assertAlmostEqual(p["final"], 2500)
+        p = self._proj("cash")
+        self.assertAlmostEqual(p["final_by_class"]["Espèces"], 1000)
+        p = self._proj("target", years=1)  # échéance au-delà de l'horizon
+        self.assertIsNone(p["maturities"][0]["month"])
+        self.assertAlmostEqual(p["final_by_class"]["Produits structurés"], 1000)
+
+    def test_old_database_is_migrated(self):
+        import sqlite3
+        d = tempfile.mkdtemp(); db = os.path.join(d, "old.db")
+        old = sqlite3.connect(db)
+        old.executescript("CREATE TABLE accounts(id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT, track_perf INTEGER DEFAULT 1,"
+                          " status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '');"
+                          "CREATE TABLE assets(id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto', ticker TEXT,"
+                          " whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '');"
+                          "INSERT INTO accounts(id,name,kind,avail,opened) VALUES('t','Tontine','Tontine','Bloqué','2020-01-01');")
+        old.commit(); old.close()
+        e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
+        code = ("import cairn,json;c=cairn.connect();cairn.do_op(c,{'type':'editaccount','account':'t','maturity':'2031-05-01'});"
+                "o=cairn.build(c);print(json.dumps([m['title'] for m in o['milestones']]))")
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
+        self.assertEqual(json.loads(r.stdout), ["Tontine : dénouement"], r.stderr)
 
 
 if __name__ == "__main__":

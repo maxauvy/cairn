@@ -23,10 +23,10 @@ NO_PERF_CLASSES = ("Produits structurés", "Tontine")  # jamais achetés par un 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
-  track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '');
+  track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
-  ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '');
+  ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT);
 CREATE TABLE IF NOT EXISTS positions(
   account TEXT, asset TEXT, qty REAL, avg_cost REAL, PRIMARY KEY(account, asset));
 CREATE TABLE IF NOT EXISTS prices(
@@ -55,6 +55,9 @@ def connect():
     conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    for table, col in (("accounts", "maturity"), ("assets", "maturity")):  # bases créées avant l'ajout des échéances
+        if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
+            conn.execute("ALTER TABLE %s ADD COLUMN %s TEXT" % (table, col))
     return conn
 
 
@@ -279,7 +282,7 @@ def build(conn):
         val = a["cash"] or 0.0
         if a["cash"]:
             by_cls["Espèces"] = by_cls.get("Espèces", 0) + a["cash"]
-        for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
+        for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.maturity, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
             lp = latest_price(conn, p["asset"]) or (0, None, None)
             v = p["qty"] * lp[0]
             val += v
@@ -288,7 +291,7 @@ def build(conn):
             gain = (lp[0] - p["avg_cost"]) * p["qty"] if p["avg_cost"] else None
             pos.append(dict(asset=p["aid"], name=p["name"], isin=p["isin"], cls=p["cls"], source=p["source"], qty=p["qty"],
                             price=lp[0], price_date=lp[1], price_src=lp[2], value=v, avg_cost=p["avg_cost"], gain=gain,
-                            stale=bool(p["source"] == "auto" and age is not None and age > 7), status=p["last_status"]))
+                            stale=bool(p["source"] == "auto" and age is not None and age > 7), status=p["last_status"], maturity=p["maturity"]))
         pos.sort(key=lambda x: -x["value"])
         fl = conn.execute("SELECT date,amount,label,id FROM flows WHERE account=? ORDER BY date", (a["id"],)).fetchall()
         invested = sum(f["amount"] for f in fl)
@@ -310,7 +313,7 @@ def build(conn):
         accounts.append(dict(id=a["id"], name=a["name"], kind=a["kind"], avail=a["avail"], opened=a["opened"], status=a["status"],
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
-                             flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec)))
+                             flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec), maturity=a["maturity"]))
     old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
     allf = sum(-a for d, a in glob_flows)
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
@@ -320,14 +323,18 @@ def build(conn):
     monthly = sum(a["monthly"] for a in accounts)
     cfg = settings(conn)
     alloc = allocation(by_cls, cfg["targets"], monthly)
+    ms = milestones(accounts)
+    tax = tax_estimate(accounts, cfg["tax"])
+    for r in tax["rows"]:  # prochain changement de fiscalité du compte
+        r["next"] = next((m for m in ms if m["account_id"] == r["id"] and m["kind"] == "fiscal"), None)
     return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tv - ti,
                 tracked_gain_pct=(tv - ti) / ti if ti else None, irr=g_irr, accounts=accounts,
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, allocation=alloc,
-                projection=projection(conn, by_cls, cfg["projection"], cfg["targets"]),
-                tax=tax_estimate(accounts, cfg["tax"]))
+                projection=projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts),
+                tax=tax, milestones=ms)
 
 
 # ---------------------------------------------------------------- objectifs : réglages
@@ -336,9 +343,9 @@ GUARANTEED = ("Livrets", "Espèces", "Fonds euros")  # pas de fourchette haute/b
 # Hypothèses par défaut, modifiables dans l'interface. Taux fiscaux : loi de finances et LFSS 2026.
 DEFAULTS = {
     "targets": {"targets": {}, "contrib": None},
-    "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True,
+    "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True, "reinvest": "target",
                    "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
-                               "Livrets": 1.5, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0}},
+                               "Livrets": 1.7, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0}},
     "tax": {"ps": 18.6, "ps_av": 17.2, "ps_immo": 17.2, "pfu_ir": 12.8, "av_ir_8y": 7.5, "av_ir_8y_high": 12.8,
             "av_premium_cap": 150000, "av_abatt": 4600, "couple": False, "immo_ir": 19.0, "tmi": 30, "per_deducted": True},
 }
@@ -417,9 +424,12 @@ def month_key(d, k):
     return "%04d-%02d" % (m // 12, m % 12 + 1)
 
 
-def projection(conn, by_cls, cfg, targets_cfg):
+def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
     """Projection mois par mois, par classe d'actifs : rendement annuel supposé, versements
-    récurrents actifs (jusqu'à leur date de fin) et un versement mensuel supplémentaire optionnel."""
+    récurrents actifs (jusqu'à leur date de fin) et un versement mensuel supplémentaire optionnel.
+
+    Un support ou un compte à échéance (produit structuré, tontine…) est suivi à part : à son
+    échéance, son capital est réinvesti selon la cible (ou la répartition actuelle) ou laissé en liquidités."""
     years = max(1, min(50, int(fnum(cfg.get("years"), 20))))
     infl = fnum(cfg.get("inflation")) / 100
     spread = fnum(cfg.get("spread")) / 100
@@ -433,32 +443,66 @@ def projection(conn, by_cls, cfg, targets_cfg):
             cls = a["cls"] if a else "Espèces"
             parts[cls] = parts.get(cls, 0.0) + e
         contribs.append((r["next_due"][:7], r["end"][:7] if r["end"] else None, parts))
+    tg = {c: fnum(v) for c, v in (targets_cfg.get("targets") or {}).items() if fnum(v) > 0}
+    if not tg:
+        tg = {c: v for c, v in by_cls.items() if v > 0 and c not in NO_PERF_CLASSES} or {"Espèces": 1.0}
+    s = sum(tg.values())
+    weights = {c: v / s for c, v in tg.items()}
     extra = fnum(cfg.get("extra"))
     if extra > 0:
-        tg = {c: fnum(v) for c, v in (targets_cfg.get("targets") or {}).items() if fnum(v) > 0}
-        if not tg:
-            tg = {c: v for c, v in by_cls.items() if v > 0} or {"Espèces": 1.0}
-        s = sum(tg.values())
-        contribs.append((month_key(t0, 1), None, {c: extra * v / s for c, v in tg.items()}))
+        contribs.append((month_key(t0, 1), None, {c: extra * w for c, w in weights.items()}))
+    to_cash = cfg.get("reinvest") == "cash"
+    base, tranches = {c: v for c, v in by_cls.items() if v}, []
+    for a in accounts:
+        for p in a["positions"]:
+            end = p.get("maturity") or (a.get("maturity") if a["kind"] != "PER" else None)  # PER : la date marque le déblocage possible, pas une sortie
+            if end and end > t0.isoformat() and p["value"] > 0:
+                tranches.append(dict(name=p["name"], account=a["name"], cls=p["cls"], end=end, value=p["value"]))
+                base[p["cls"]] = max(0.0, base.get(p["cls"], 0.0) - p["value"])
 
-    def run(delta):
-        vals = {c: v for c, v in by_cls.items() if v}
-        put = sum(vals.values())
-        pts = [(0, sum(vals.values()), put, dict(vals))]
+    def rate(c, delta):
+        return max(rets.get(c, 0.0) + (0 if c in GUARANTEED else delta), -0.99)
+
+    def run(delta, events=None):
+        vals, trs = dict(base), [dict(t, v=t["value"], done=False) for t in tranches]
+        put = sum(vals.values()) + sum(t["v"] for t in trs)
+        def snap():
+            fb = dict(vals)
+            for t in trs:
+                if not t["done"]:
+                    fb[t["cls"]] = fb.get(t["cls"], 0.0) + t["v"]
+            return sum(fb.values()), fb
+        tot, fb = snap()
+        pts = [(0, tot, put, fb)]
         for m in range(1, years * 12 + 1):
             for c in vals:
-                r = rets.get(c, 0.0) + (0 if c in GUARANTEED else delta)
-                vals[c] *= (1 + max(r, -0.99)) ** (1 / 12.0)
+                vals[c] *= (1 + rate(c, delta)) ** (1 / 12.0)
             key = month_key(t0, m)
+            for t in trs:
+                if t["done"]:
+                    continue
+                t["v"] *= (1 + rate(t["cls"], delta)) ** (1 / 12.0)
+                if key >= t["end"][:7]:  # échéance : le capital est à réinvestir
+                    for c, w in ({"Espèces": 1.0} if to_cash else weights).items():
+                        vals[c] = vals.get(c, 0.0) + t["v"] * w
+                    t["done"] = True
+                    if events is not None:
+                        events.append(dict(name=t["name"], account=t["account"], cls=t["cls"], end=t["end"], month=key,
+                                           value_now=t["value"], value=t["v"]))
             for start, end, parts in contribs:
                 if start <= key and (end is None or key <= end):
                     for c, e in parts.items():
                         vals[c] = vals.get(c, 0.0) + e
                         put += e
-            pts.append((m, sum(vals.values()), put, dict(vals)))
+            tot, fb = snap()
+            pts.append((m, tot, put, fb))
         return pts
 
-    mid, low, high = run(0.0), run(-spread), run(spread)
+    events = []
+    mid, low, high = run(0.0, events), run(-spread), run(spread)
+    released = {(e["name"], e["account"]) for e in events}
+    maturities = events + [dict(name=t["name"], account=t["account"], cls=t["cls"], end=t["end"], month=None, value_now=t["value"], value=None)
+                           for t in tranches if (t["name"], t["account"]) not in released]
     points = []
     for m in range(0, years * 12 + 1, 12):
         defl = (1 + infl) ** (m / 12.0)
@@ -472,6 +516,7 @@ def projection(conn, by_cls, cfg, targets_cfg):
                 break
     end = mid[-1]
     return dict(years=years, points=points, goal=goal, goal_real=goal_real, goal_reached=reached,
+                maturities=sorted(maturities, key=lambda e: e["end"]), reinvest="cash" if to_cash else "target",
                 monthly_contrib=sum(sum(p.values()) for s, e, p in contribs if s <= month_key(t0, 1) and (e is None or month_key(t0, 1) <= e)),
                 final_by_class=end[3], final=end[1], final_real=end[1] / (1 + infl) ** years, contributed=end[2])
 
@@ -561,6 +606,56 @@ def tax_estimate(accounts, cfg):
     return dict(gross=gross, tax=tax, net=gross - tax, rows=rows)
 
 
+# ---------------------------------------------------------------- calendrier : échéances et seuils fiscaux
+def add_years(d, n):
+    try:
+        return d.replace(year=d.year + n)
+    except ValueError:  # 29 février
+        return d.replace(year=d.year + n, day=28)
+
+
+def milestones(accounts):
+    """Dates à venir où la fiscalité d'un compte change, et échéances de comptes ou de supports.
+    Les échéances déjà passées d'un support encore détenu restent listées (à mettre à jour)."""
+    t, out = D(today()), []
+    def add(date, a, kind, title, detail, value=None):
+        out.append(dict(date=date.isoformat(), account=a["name"], account_id=a["id"], kind=kind, title=title, detail=detail,
+                        value=value, overdue=date <= t, days=(date - t).days))
+    for a in accounts:
+        op, k = (D(a["opened"]) if a.get("opened") else None), a["kind"]
+        if op and k == "PEA":
+            add(add_years(op, 5), a, "fiscal", "Le PEA a 5 ans",
+                "Tu peux retirer sans fermer le plan, et les gains ne supportent plus que les prélèvements sociaux. "
+                "Avant cette date, un retrait ferme le plan, sauf exceptions (licenciement, invalidité, mise à la retraite anticipée).")
+        elif op and k == "AV":
+            add(add_years(op, 8), a, "fiscal", "L'assurance-vie a 8 ans",
+                "Les gains retirés profitent d'un abattement annuel de 4 600 € (9 200 € pour un couple), puis d'un impôt de 7,5 % au lieu de 12,8 %. "
+                "Si tu peux attendre, évite de retirer avant.")
+        elif op and k == "SCPI":
+            for n, title, detail in (
+                    (6, "SCPI : 6 ans de détention", "La plus-value de revente des parts commence à bénéficier d'abattements pour durée de détention."),
+                    (22, "SCPI : 22 ans de détention", "La plus-value de revente est exonérée d'impôt sur le revenu ; restent les prélèvements sociaux."),
+                    (30, "SCPI : 30 ans de détention", "La plus-value de revente est totalement exonérée.")):
+                add(add_years(op, n), a, "fiscal", title, detail + " Durée comptée depuis l'ouverture du compte.")
+        if a.get("maturity"):
+            d = D(a["maturity"])
+            if k == "PER":
+                add(d, a, "echeance", "PER : départ à la retraite",
+                    "Date saisie pour ton départ à la retraite : l'épargne du PER peut alors être débloquée, en capital ou en rente.", a["value"])
+            elif k == "Tontine":
+                add(d, a, "echeance", "Tontine : dénouement", "Le capital sera versé à cette date : prévois où le réinvestir.", a["value"])
+            else:
+                add(d, a, "echeance", "Échéance du compte", "Le capital sera disponible à cette date : prévois où le réinvestir.", a["value"])
+        for p in a["positions"]:
+            if p.get("maturity"):
+                detail = ("Date de remboursement au plus tard. Le produit peut être remboursé plus tôt (rappel anticipé) : "
+                          "prévois où réinvestir ce capital." if p["cls"] == "Produits structurés" else
+                          "Échéance du support : le capital sera à réinvestir.")
+                add(D(p["maturity"]), a, "echeance", "Échéance : %s" % p["name"], detail, p["value"])
+    keep = [m for m in out if not m["overdue"] or (m["kind"] == "echeance" and (m["value"] or 0) > 0 and m["title"] != "PER : départ à la retraite")]
+    return sorted(keep, key=lambda m: m["date"])
+
+
 def snapshot(conn):
     o = build(conn)
     conn.execute("INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?)", (today(), o["total"], o["tracked_value"], o["tracked_invested"]))
@@ -601,20 +696,22 @@ def do_op(conn, d):
         if d.get("cash") not in (None, ""):
             conn.execute("UPDATE accounts SET cash=? WHERE id=?", (num(d["cash"]), acct))
     elif t == "editaccount":
-        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened"):
+        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity"):
             if k in d:
-                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, (d[k], acct))
+                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((d[k] or None) if k == "maturity" else d[k], acct))
     elif t == "addaccount":
-        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note) VALUES(?,?,?,?,?,?,?,0,?)",
-                     (re.sub(r"\W+", "_", d["name"].lower()), d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", ""))
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity) VALUES(?,?,?,?,?,?,?,0,?,?)",
+                     (re.sub(r"\W+", "_", d["name"].lower()), d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", "",
+                      d.get("maturity") or None))
     elif t == "addasset":
         aid = d.get("isin") or re.sub(r"\W+", "_", d["name"].lower())
-        conn.execute("INSERT OR REPLACE INTO assets(id,name,isin,cls,source,ticker,whole_units,note,last_status) VALUES(?,?,?,?,?,?,?,?,'')",
-                     (aid, d["name"], d.get("isin") or "", d["cls"], d.get("source", "auto"), d.get("ticker") or None, int(d.get("whole_units", 0)), d.get("note", "")))
+        conn.execute("INSERT OR REPLACE INTO assets(id,name,isin,cls,source,ticker,whole_units,note,last_status,maturity) VALUES(?,?,?,?,?,?,?,?,'',?)",
+                     (aid, d["name"], d.get("isin") or "", d["cls"], d.get("source", "auto"), d.get("ticker") or None, int(d.get("whole_units", 0)), d.get("note", ""),
+                      d.get("maturity") or None))
     elif t == "editasset":
-        for k in ("name", "cls", "source", "ticker", "whole_units", "isin"):
+        for k in ("name", "cls", "source", "ticker", "whole_units", "isin", "maturity"):
             if k in d:
-                conn.execute("UPDATE assets SET %s=? WHERE id=?" % k, (d[k] or None if k == "ticker" else d[k], d["asset"]))
+                conn.execute("UPDATE assets SET %s=? WHERE id=?" % k, ((d[k] or None) if k in ("ticker", "maturity") else d[k], d["asset"]))
     elif t == "addrecurring":
         conn.execute("INSERT INTO recurring(account,amount,day,next_due,end,alloc,active,note) VALUES(?,?,?,?,?,?,1,?)",
                      (acct, num(d["amount"]), int(d["day"]), d["next_due"], d.get("end") or None, d.get("alloc") or "prorata", d.get("note", "")))
@@ -650,11 +747,11 @@ def _db_empty(conn):
 def _load_seed(conn, s):
     """Format 'seed' : saisie simplifiée (voir examples/exemple.json)."""
     for a in s["accounts"]:
-        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note) VALUES(?,?,?,?,?,?,?,?,?)",
-                     (a["id"], a["name"], a["kind"], a["avail"], a.get("opened"), a.get("track_perf", 1), a.get("status", "ok"), a.get("cash", 0), a.get("note", "")))
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                     (a["id"], a["name"], a["kind"], a["avail"], a.get("opened"), a.get("track_perf", 1), a.get("status", "ok"), a.get("cash", 0), a.get("note", ""), a.get("maturity")))
     for a in s["assets"]:
-        conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note) VALUES(?,?,?,?,?,?,?,?)",
-                     (a["id"], a["name"], a.get("isin", ""), a["cls"], a.get("source", "auto"), a.get("ticker"), a.get("whole_units", 0), a.get("note", "")))
+        conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note,maturity) VALUES(?,?,?,?,?,?,?,?,?)",
+                     (a["id"], a["name"], a.get("isin", ""), a["cls"], a.get("source", "auto"), a.get("ticker"), a.get("whole_units", 0), a.get("note", ""), a.get("maturity")))
     for p in s.get("positions", []):
         conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (p["account"], p["asset"], p["qty"], p.get("avg_cost")))
         conn.execute("INSERT OR IGNORE INTO prices VALUES(?,?,?,?)", (p["asset"], p["price_date"], p["price"], "relevé"))
