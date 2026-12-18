@@ -1,6 +1,7 @@
 {
   "accounts": [
     {"id": "pea", "name": "PEA exemple", "kind": "PEA", "avail": "Disponible", "opened": "2024-03-01"},
+    {"id": "av", "name": "Assurance-vie exemple", "kind": "AV", "avail": "Disponible", "opened": "2019-09-01"},
     {"id": "per", "name": "PER exemple", "kind": "PER", "avail": "Bloqué", "opened": "2024-03-01"},
     {"id": "scpi", "name": "SCPI exemple", "kind": "SCPI", "avail": "Peu liquide", "opened": "2024-06-01"},
     {"id": "livret", "name": "Livret exemple", "kind": "Livret", "avail": "Immédiat", "opened": "2020-01-01", "track_perf": 0}
@@ -9,16 +10,20 @@
     {"id": "etf_world", "name": "ETF Monde (exemple)", "isin": "IE00B4L5Y983", "cls": "Actions", "source": "auto"},
     {"id": "fe", "name": "Fonds euro (exemple)", "isin": "", "cls": "Fonds euros", "source": "manual"},
     {"id": "scpi_part", "name": "SCPI exemple (part)", "isin": "", "cls": "Immobilier", "source": "manual", "whole_units": 1},
-    {"id": "livret_cash", "name": "Livret", "isin": "", "cls": "Livrets", "source": "manual"}
+    {"id": "livret_cash", "name": "Livret", "isin": "", "cls": "Livrets", "source": "manual"},
+    {"id": "autocall", "name": "Produit structuré (exemple)", "isin": "", "cls": "Produits structurés", "source": "manual", "maturity": "2030-03-15"}
   ],
   "positions": [
     {"account": "pea", "asset": "etf_world", "qty": 10, "avg_cost": 80, "price": 85, "price_date": "2026-01-02"},
     {"account": "per", "asset": "fe", "qty": 1000, "avg_cost": 1, "price": 1.04, "price_date": "2026-01-02"},
     {"account": "scpi", "asset": "scpi_part", "qty": 5, "avg_cost": 200, "price": 200, "price_date": "2026-01-02"},
-    {"account": "livret", "asset": "livret_cash", "qty": 3000, "avg_cost": 1, "price": 1, "price_date": "2026-01-02"}
+    {"account": "livret", "asset": "livret_cash", "qty": 3000, "avg_cost": 1, "price": 1, "price_date": "2026-01-02"},
+    {"account": "av", "asset": "autocall", "qty": 10, "avg_cost": 1000, "price": 1020, "price_date": "2026-01-02"},
+    {"account": "av", "asset": "fe", "qty": 5000, "avg_cost": 1, "price": 1.04, "price_date": "2026-01-02"}
   ],
   "flows": [
     {"account": "pea", "date": "2024-03-01", "amount": 800, "label": "versement initial"},
+    {"account": "av", "date": "2019-09-01", "amount": 15000, "label": "versement initial"},
     {"account": "per", "date": "2024-03-01", "amount": 1000, "label": "versement initial"},
     {"account": "scpi", "date": "2024-06-01", "amount": 1000, "label": "souscription"}
   ],
