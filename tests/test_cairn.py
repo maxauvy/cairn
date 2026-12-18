@@ -39,5 +39,55 @@ class T(unittest.TestCase):
         self.assertIn("Versements ajoutés : 10", r.stdout)  # 5 mois PER + 5 mois SCPI (fév-juin)
 
 
+class Objectifs(unittest.TestCase):
+    """Allocation cible : fonctions pures, appelées en direct."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ["CAIRN_TODAY"] = "2026-06-15"
+        sys.path.insert(0, ROOT)
+        import cairn
+        cls.c = cairn
+
+    def test_fill_gaps_most_behind_first(self):
+        x = self.c.fill_gaps({"A": 300, "B": 700}, {"A": 0.5, "B": 0.5}, 200)
+        self.assertAlmostEqual(x["A"], 200)
+        self.assertAlmostEqual(x["B"], 0)
+        x = self.c.fill_gaps({"A": 300, "B": 700}, {"A": 0.5, "B": 0.5}, 600)  # comble l'écart puis suit les cibles
+        self.assertAlmostEqual(x["A"], 500, places=3)
+        self.assertAlmostEqual(x["B"], 100, places=3)
+        x = self.c.fill_gaps({}, {"A": 0.25, "B": 0.75}, 100)  # rien encore : suit les cibles
+        self.assertAlmostEqual(x["B"], 75, places=3)
+
+    def test_allocation_ignores_classes_without_target(self):
+        a = self.c.allocation({"Actions": 400, "Fonds euros": 600, "Livrets": 5000}, {"targets": {"Actions": 60, "Fonds euros": 40}}, 100)
+        self.assertEqual(a["base"], 1000)
+        row = {r["cls"]: r for r in a["rows"]}
+        self.assertAlmostEqual(row["Actions"]["gap"], 200)
+        self.assertIsNone(row["Livrets"]["target"])
+        self.assertAlmostEqual(row["Actions"]["plan"], 100)
+        self.assertIsNone(self.c.allocation({"Actions": 1}, {"targets": {}}, 0))
+
+
+
+class ObjectifsBase(unittest.TestCase):
+    def test_settings_saved_exported_and_used(self):
+        d = tempfile.mkdtemp(); db = os.path.join(d, "p.db")
+        run(db, "init", EX)
+        code = ("import cairn,json;c=cairn.connect();"
+                "cairn.do_op(c,{'type':'settings','key':'targets','value':{'targets':{'Actions':100}}});"
+                "o=cairn.build(c);print(json.dumps([o['allocation']['rows'][0]['cls'],o['allocation']['rows'][0]['plan']]))")
+        e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
+        cls, plan = json.loads(r.stdout)
+        self.assertEqual(cls, "Actions")
+        self.assertAlmostEqual(plan, 200)  # épargne mensuelle programmée de l'exemple
+        a = os.path.join(d, "a.json"); run(db, "export", a)
+        self.assertIn("settings:targets", [m["key"] for m in json.load(open(a))["meta"]])
+        bad = subprocess.run([sys.executable, "-c", "import cairn;cairn.do_op(cairn.connect(),{'type':'settings','key':'x','value':{}})"],
+                             capture_output=True, text=True, env=e, cwd=ROOT)
+        self.assertNotEqual(bad.returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

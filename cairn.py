@@ -316,12 +316,89 @@ def build(conn):
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
     g_irr = xirr(glob_flows + [(D(t), tv)]) if glob_flows and allf > 0 and old / allf >= 0.5 else None
     hist = [dict(r) for r in conn.execute("SELECT * FROM snapshots ORDER BY date").fetchall()]
-    meta = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM meta").fetchall()}
+    meta = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM meta").fetchall() if not r["key"].startswith("settings:")}
+    monthly = sum(a["monthly"] for a in accounts)
+    cfg = settings(conn)
+    alloc = allocation(by_cls, cfg["targets"], monthly)
     return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tv - ti,
                 tracked_gain_pct=(tv - ti) / ti if ti else None, irr=g_irr, accounts=accounts,
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
-                monthly=sum(a["monthly"] for a in accounts), meta=meta,
-                incomplete=[a["name"] for a in accounts if a["status"] != "ok"])
+                monthly=monthly, meta=meta,
+                incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
+                settings=cfg, allocation=alloc)
+
+
+# ---------------------------------------------------------------- objectifs : réglages
+
+# Valeurs par défaut, modifiables dans l'interface.
+DEFAULTS = {
+    "targets": {"targets": {}, "contrib": None},
+}
+
+
+def settings(conn):
+    """Réglages stockés dans meta (clés settings:<nom>), complétés par les valeurs par défaut."""
+    out = {}
+    for k, dflt in DEFAULTS.items():
+        r = conn.execute("SELECT value FROM meta WHERE key=?", ("settings:" + k,)).fetchone()
+        try:
+            stored = json.loads(r["value"]) if r else {}
+        except ValueError:
+            stored = {}
+        c = dict(dflt, **{kk: v for kk, v in stored.items() if kk in dflt})
+        out[k] = c
+    return out
+
+
+def fnum(x, default=0.0):
+    try:
+        return num(x) if x not in (None, "") else default
+    except ValueError:
+        return default
+
+
+# ---------------------------------------------------------------- allocation cible
+def fill_gaps(values, weights, amount):
+    """Répartit `amount` sans rien vendre pour se rapprocher des poids cibles.
+
+    Remplissage par niveau : on cherche L tel que sum(max(0, w*L - v)) = amount ;
+    les classes les plus en retard reçoivent l'argent en premier."""
+    if amount <= 0 or not weights:
+        return {c: 0.0 for c in weights}
+    def given(L):
+        return sum(max(0.0, w * L - values.get(c, 0.0)) for c, w in weights.items())
+    lo, hi = 0.0, sum(values.get(c, 0.0) for c in weights) + amount
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        if given(mid) < amount:
+            lo = mid
+        else:
+            hi = mid
+    x = {c: max(0.0, w * hi - values.get(c, 0.0)) for c, w in weights.items()}
+    s = sum(x.values())
+    return {c: v * amount / s for c, v in x.items()} if s else x
+
+
+def allocation(by_cls, cfg, monthly):
+    tg = {c: fnum(v) for c, v in (cfg.get("targets") or {}).items() if fnum(v) > 0}
+    if not tg:
+        return None
+    tsum = sum(tg.values())
+    w = {c: v / tsum for c, v in tg.items()}
+    vals = {c: by_cls.get(c, 0.0) for c in tg}
+    base = sum(vals.values())
+    amount = fnum(cfg.get("contrib"), monthly) if cfg.get("contrib") not in (None, "") else monthly
+    plan = fill_gaps(vals, w, amount)
+    rows = []
+    for c in sorted(set(tg) | {k for k, v in by_cls.items() if v > 0.5}, key=lambda c: (c not in tg, -by_cls.get(c, 0))):
+        v = by_cls.get(c, 0.0)
+        if c in tg:
+            rows.append(dict(cls=c, value=v, pct=v / base if base else 0.0, target=w[c], gap=w[c] * base - v,
+                             plan=plan[c], after_pct=(v + plan[c]) / (base + amount) if base + amount else 0.0))
+        else:
+            rows.append(dict(cls=c, value=v, pct=None, target=None, gap=None, plan=None, after_pct=None))
+    return dict(target_sum=tsum, base=base, amount=amount, rows=rows,
+                drift=sum(abs(r["gap"]) for r in rows if r["gap"] is not None) / 2)
 
 
 def snapshot(conn):
@@ -389,6 +466,10 @@ def do_op(conn, d):
         conn.execute("DELETE FROM flows WHERE id=?", (d["id"],))
     elif t == "deleterecurring":
         conn.execute("DELETE FROM recurring WHERE id=?", (d["id"],))
+    elif t == "settings":  # réglages : allocation cible
+        if d.get("key") not in DEFAULTS or not isinstance(d.get("value"), dict):
+            raise ValueError("réglage inconnu : %s" % d.get("key"))
+        conn.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("settings:" + d["key"], json.dumps(d["value"], ensure_ascii=False)))
     else:
         raise ValueError("opération inconnue : %s" % t)
     conn.commit()

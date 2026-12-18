@@ -38,6 +38,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--txt);color:var(--bg);padding:9px 16px;border-radius:9px;display:none;z-index:20;max-width:90%}
 canvas{width:100%;height:auto}
 .hide{display:none}
+.bar{position:relative;height:8px;background:var(--bg);border-radius:4px;min-width:120px}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}
+.bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--txt)}
+td input.s{width:64px}.note{color:var(--mut);font-size:12px;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -45,6 +48,7 @@ canvas{width:100%;height:auto}
   <div><h1>Cairn</h1><div class="sub" id="status"></div></div>
   <nav id="nav">
     <button data-t="over" class="on">Vue d'ensemble</button><button data-t="acc">Comptes</button>
+    <button data-t="alloc">Allocation</button>
     <button data-t="assets">Actifs et cours</button><button data-t="rec">Versements récurrents</button>
   </nav>
   <div><button class="btn" id="bRefresh">Actualiser les cours</button> <button class="btn p" id="bAdd">+ Opération</button></div>
@@ -66,6 +70,14 @@ canvas{width:100%;height:auto}
 <section id="t_acc" class="hide">
   <div class="row"><label>Compte<select id="selAcc"></select></label></div>
   <div id="accDetail"></div>
+</section>
+
+<section id="t_alloc" class="hide">
+  <div class="kpis" id="aKpis"></div>
+  <div class="card scroll"><h2>Cibles par classe d'actifs</h2>
+    <p class="sub">Fixe tes propres pourcentages. Une classe sans cible (un livret gardé en épargne de précaution, par exemple) est laissée de côté : les pourcentages se calculent sur les seules classes ciblées.</p>
+    <div class="row"><label>Versement à répartir (€)<input id="aAmt" inputmode="decimal" style="width:110px"></label><span class="sub" id="aAmtNote"></span></div>
+    <table id="tAlloc"></table><p class="note" id="aNote"></p></div>
 </section>
 
 <section id="t_assets" class="hide"><div class="card scroll"><h2>Actifs suivis</h2>
@@ -105,7 +117,7 @@ function render(){
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
   if(stale.length)b+=`<div class="banner">${stale.length} cours automatique(s) ont plus de 7 jours : actualise, ou vérifie les actifs signalés dans l'onglet « Actifs et cours ».</div>`;
   $("#banners").innerHTML=b;
-  kpis();pies();tableAcc();hist();selectAcc();assets();rec();
+  kpis();pies();tableAcc();hist();selectAcc();assets();rec();allocTab();
 }
 function kpis(){
   const g=O.tracked_gain;
@@ -226,6 +238,36 @@ function rec(){
   <label>Premier prélèvement<input type="date" id="rN"></label><label>Répartition<select id="rR"><option value="prorata">au prorata des supports actuels</option><option value="cash">en liquidités</option></select></label><button class="btn p" id="rGo">Ajouter</button>`;
   $("#rGo").onclick=()=>op({type:"addrecurring",account:$("#rA").value,amount:$("#rM").value,day:$("#rD").value,next_due:$("#rN").value,alloc:$("#rR").value},"Versement récurrent ajouté");
 }
+const CLASSES=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Produits structurés","Tontine"];
+const pc0=x=>x==null?"—":(x*100).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %";
+const fr=x=>String(x??"").replace(".",",");
+function saveSetting(key,patch,msg){const v=Object.assign({},O.settings[key],patch);return op({type:"settings",key,value:v},msg||"Réglage enregistré")}
+
+function allocTab(){
+  const S=O.settings.targets,al=O.allocation,tg=S.targets||{};
+  const ts=Object.values(tg).reduce((s,v)=>s+(parseFloat(String(v).replace(",","."))||0),0);
+  $("#aKpis").innerHTML=al?`<div class="card kpi"><div class="l">Montant ciblé</div><div class="v">${eur(al.base,0)}</div><div class="s">classes avec une cible</div></div>
+    <div class="card kpi"><div class="l">Écart à la cible</div><div class="v">${eur(al.drift,0)}</div><div class="s">${pc0(al.base?al.drift/al.base:0)} à déplacer pour être pile sur la cible</div></div>
+    <div class="card kpi"><div class="l">Prochain versement</div><div class="v">${eur(al.amount,0)}</div><div class="s">réparti ci-dessous, sans rien vendre</div></div>`
+    :`<div class="card kpi"><div class="l">Aucune cible</div><div class="v">—</div><div class="s">saisis tes pourcentages dans le tableau</div></div>`;
+  const rows=al?al.rows:[];const byc=Object.fromEntries(rows.map(r=>[r.cls,r]));
+  const cls=[...new Set([...rows.map(r=>r.cls),...CLASSES.filter(c=>(O.by_class[c]||0)>0.5),...CLASSES])];
+  let h="<tr><th>Classe</th><th>Valeur</th><th>Actuel</th><th style=\"text-align:left\">Actuel / cible</th><th>Cible</th><th>Écart</th><th>À verser</th><th>Après versement</th></tr>";
+  cls.forEach(c=>{const r=byc[c],v=O.by_class[c]||0,t=tg[c]??"";const dim=!r&&!v;
+    h+=`<tr class="${dim?"mut":""}"><td>${E(c)}</td><td>${v?eur(v,0):"—"}</td><td>${r&&r.target!=null?pc0(r.pct):'<span class="mut">hors cible</span>'}</td>
+    <td>${r&&r.target!=null?`<div class="bar"><i style="width:${Math.min(100,r.pct*100)}%"></i><b style="left:${Math.min(100,r.target*100)}%"></b></div>`:""}</td>
+    <td><input class="s" data-tg="${E(c)}" value="${fr(t)}" inputmode="decimal" placeholder="—"> %</td>
+    <td class="${r&&r.gap!=null?(r.gap>=0?"pos":"neg"):""}">${r&&r.gap!=null?(r.gap>=0?"+":"")+eur(r.gap,0):""}</td>
+    <td>${r&&r.plan!=null?(r.plan>0.5?eur(r.plan,0):'<span class="mut">0 €</span>'):""}</td><td>${r&&r.after_pct!=null?pc0(r.after_pct):""}</td></tr>`});
+  $("#tAlloc").innerHTML=h;
+  $("#aNote").textContent=ts&&Math.abs(ts-100)>0.01?`Total des cibles : ${fr(Math.round(ts*10)/10)} % au lieu de 100 % ; les cibles sont ramenées à 100 % en gardant leurs proportions.`:
+    "Écart positif : il manque de l'argent dans cette classe. « À verser » remplit d'abord les classes les plus en retard, puis suit les cibles.";
+  $("#aAmt").value=S.contrib==null||S.contrib===""?"":fr(S.contrib);$("#aAmt").placeholder=fr(Math.round(O.monthly));
+  $("#aAmtNote").textContent=S.contrib==null||S.contrib===""?`vide : ton épargne mensuelle programmée (${eur(O.monthly,0)})`:"";
+  $("#aAmt").onchange=e=>saveSetting("targets",{contrib:e.target.value.trim()||null});
+  document.querySelectorAll("[data-tg]").forEach(i=>i.onchange=()=>{const t={};document.querySelectorAll("[data-tg]").forEach(j=>{const v=j.value.trim();if(v)t[j.dataset.tg]=v});saveSetting("targets",{targets:t},"Cibles enregistrées")});
+}
+
 function opDialog(kind,pre){
   const ac=O.accounts.map(a=>`<option value="${a.id}" ${a.id==cur?"selected":""}>${E(a.name)}</option>`).join("");
   const as=A.assets.map(a=>`<option value="${E(a.id)}" ${a.id==pre?"selected":""}>${E(a.name)}</option>`).join("");
