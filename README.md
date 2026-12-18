@@ -52,6 +52,7 @@ Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, cl�
 
 - **Allocation** : tu fixes tes pourcentages cibles par classe d'actifs. Une classe sans cible (un livret de précaution, par exemple) est laissée de côté. Cairn affiche l'écart en euros et répartit le prochain versement (par défaut, l'épargne mensuelle programmée) sans rien vendre : les classes les plus en retard sont remplies d'abord, puis l'argent suit les cibles.
 - **Projection** : simulation mois par mois et par classe, à rendement annuel constant (hypothèses modifiables). Elle prend en compte les versements récurrents actifs jusqu'à leur date de fin et un éventuel versement mensuel en plus, réparti selon la cible. Elle affiche une fourchette de ± N points sur les classes non garanties, le résultat en euros d'aujourd'hui (inflation au choix) et la date à laquelle un objectif serait atteint. Ce n'est pas une prévision.
+  Les supports et comptes à durée limitée sont suivis à part : à leur échéance, leur capital est réinvesti selon la cible (ou la répartition actuelle), ou laissé en liquidités, au choix. Une marque sur le graphique signale chaque échéance.
 - **Fiscalité** : ce que rapporterait la clôture de chaque compte aujourd'hui, impôts déduits. Barème 2026 : prélèvements sociaux 18,6 % (17,2 % sur l'assurance-vie et l'immobilier), flat tax 31,4 %.
   - PEA : prélèvements sociaux seuls après 5 ans.
   - Assurance-vie : après 8 ans, abattement de 4 600 € (9 200 € en couple) réparti entre les contrats, puis 7,5 % d'impôt (12,8 % sur la part des versements au-delà de 150 000 €).
@@ -60,6 +61,12 @@ Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, cl�
   - Livrets : exonérés.
 
   Estimation simplifiée : gain = valeur − versements nets, pas de report de moins-values, prélèvements sociaux déjà payés sur le fonds euros non déduits, surtaxe immobilière ignorée. Les taux sont modifiables dans l'onglet.
+
+## Échéances
+
+- **Échéances** : date facultative sur un support (« Actifs et cours », par exemple l'échéance maximale d'un produit structuré) ou sur un compte (fiche du compte : dénouement d'une tontine, départ à la retraite pour un PER). Pour un PER, la date marque seulement le déblocage possible : la projection garde l'argent investi.
+
+Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` ajoutées aux tables `accounts` et `assets`). Dans un seed, `maturity` est facultatif sur un compte ou un actif.
 
 ## Règles de calcul
 - Versé = somme des versements datés. Plus-value = valeur − versé.

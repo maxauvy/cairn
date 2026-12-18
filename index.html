@@ -224,6 +224,9 @@ dialog .row:last-of-type{margin:20px 0 0}
   <div class="card block panel"><h2>Hypothèses</h2><div class="row" id="pForm"></div>
       <h3>Rendement annuel supposé par classe (%)</h3><div class="row" id="pRet"></div>
       <p class="note">Simulation à rendement constant, avant impôts et frais non inclus dans les cours. La fourchette applique ± l'écart choisi aux classes non garanties (pas aux livrets, espèces ni fonds euros). Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div>
+  <div class="card scroll block" id="pMatCard"><h2>Échéances prises en compte</h2>
+    <p class="sub">Supports et comptes à durée limitée (produits structurés, tontine…). À leur échéance, la projection réinvestit leur capital selon le réglage « À l'échéance » ci-dessus. Saisis les dates dans « Actifs et cours » (par support) ou dans la fiche du compte.</p>
+    <table id="tMat"></table></div>
   <div class="card scroll"><h2>Étapes</h2><table id="tProj"></table></div>
 </section>
 
@@ -382,6 +385,7 @@ function accDetail(){
   if(!a.positions.length)h+=`<tr><td colspan="8" class="mut" style="text-align:left">Aucune position. Utilise « Mettre à jour d'après un relevé ».</td></tr>`;
   h+=`</table><div class="row" style="margin:18px 0 0"><button class="btn p" id="bStmt">Mettre à jour d'après un relevé</button>
   <label>Statut<select id="selSt"><option value="ok" ${a.status=="ok"?"selected":""}>ok (suivi complet)</option><option value="incomplete" ${a.status!="ok"?"selected":""}>à compléter (exclu des plus-values)</option></select></label>
+  <label>${a.kind=="PER"?"Départ à la retraite prévu":"Échéance du compte"}<input type="date" id="selMat" value="${a.maturity||""}" title="${a.kind=="Tontine"?"date de dénouement":"laisser vide si le compte n'a pas d'échéance"}"></label>
   <label>Suivi de performance<select id="selTp"><option value="1" ${a.track_perf?"selected":""}>oui</option><option value="0" ${!a.track_perf?"selected":""}>non (livret, espèces)</option></select></label></div></div>`;
   h+=`<div class="card scroll"><h2>Historique des versements</h2><table><tr><th>Date</th><th style="text-align:left">Libellé</th><th>Montant</th><th></th></tr>`;
   a.flows.slice().reverse().forEach(f=>h+=`<tr><td>${fdate(f.date)}</td><td style="text-align:left">${E(f.label)}</td><td class="${f.amount<0?"neg":""}">${eur(f.amount)}</td><td><button class="btn x" data-del="${f.id}" title="Supprimer ce versement" aria-label="Supprimer ce versement">×</button></td></tr>`);
@@ -390,6 +394,7 @@ function accDetail(){
   $("#accDetail").innerHTML=h;
   $("#selSt").onchange=e=>op({type:"editaccount",account:a.id,status:e.target.value});
   $("#selTp").onchange=e=>op({type:"editaccount",account:a.id,track_perf:+e.target.value});
+  $("#selMat").onchange=e=>op({type:"editaccount",account:a.id,maturity:e.target.value},"Échéance enregistrée");
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce versement de l'historique ? (les positions ne sont pas modifiées)"))op({type:"deleteflow",id:+b.dataset.del})});
   $("#bStmt").onclick=()=>stmtMode(a);
 }
@@ -422,13 +427,14 @@ function addPosition(a){
 }
 function assets(){
   const cl=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Produits structurés","Tontine"];
-  let h="<tr><th>Actif</th><th>ISIN</th><th>Classe</th><th>Source</th><th>Cours</th><th>Date</th><th>État</th><th></th></tr>";
+  let h="<tr><th>Actif</th><th>ISIN</th><th>Classe</th><th>Source</th><th>Échéance</th><th>Cours</th><th>Date</th><th>État</th><th></th></tr>";
   A.assets.forEach(a=>{h+=`<tr><td>${E(a.name)}</td><td class="mut">${E(a.isin)}</td>
   <td><select data-ea="${E(a.id)}" data-k="cls">${cl.map(c=>`<option ${c==a.cls?"selected":""}>${c}</option>`).join("")}</select></td>
   <td><select data-ea="${E(a.id)}" data-k="source"><option ${a.source=="auto"?"selected":""}>auto</option><option value="manual" ${a.source!="auto"?"selected":""}>manuel</option></select></td>
+  <td><input type="date" data-ea="${E(a.id)}" data-k="maturity" value="${a.maturity||""}" style="width:148px" aria-label="Échéance de ${E(a.name)}" title="date d'échéance maximale (produit structuré…)"></td>
   <td>${nb(a.price,4)}</td><td class="mut">${E(a.price_date||"")}</td><td class="${/échec/.test(a.last_status)?"warn":"mut"}" style="white-space:normal;max-width:260px;text-align:left">${E(a.last_status||(a.source=="auto"?"pas encore actualisé":""))}</td>
   <td><button class="btn" data-sp="${E(a.id)}">Saisir un cours</button></td></tr>`});
-  if(!A.assets.length)h+=`<tr><td colspan="8" class="mut">Aucun actif. Ajoute-en un avec « + Opération », type « Nouvel actif ».</td></tr>`;
+  if(!A.assets.length)h+=`<tr><td colspan="9" class="mut">Aucun actif. Ajoute-en un avec « + Opération », type « Nouvel actif ».</td></tr>`;
   $("#tAssets").innerHTML=h;
   document.querySelectorAll("[data-ea]").forEach(s=>s.onchange=()=>op({type:"editasset",asset:s.dataset.ea,[s.dataset.k]:s.value}));
   document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>opDialog("setprice",b.dataset.sp));
@@ -489,18 +495,23 @@ function projTab(){
       P.goal?`${eur(P.goal,0)} ${P.goal_real?"en euros d'aujourd'hui":"courants"}${P.goal_reached?"":` en ${P.years} ans`}`:"saisis un montant dans les hypothèses",P.goal&&P.goal_reached?"pos":"");
   $("#pForm").innerHTML=`<label>Horizon (ans)<input id="pY" value="${S.years}" style="width:64px" inputmode="numeric"></label><label>Inflation (%)<input id="pI" value="${fr(S.inflation)}" style="width:64px" inputmode="decimal"></label>
   <label>Fourchette (± points)<input id="pS" value="${fr(S.spread)}" style="width:64px" inputmode="decimal"></label><label>Versement mensuel en plus (€)<input id="pE" value="${fr(S.extra)}" style="width:100px" inputmode="decimal"></label>
-  <label>Objectif (€)<input id="pG" value="${S.goal?fr(S.goal):""}" placeholder="aucun" style="width:110px" inputmode="decimal"></label><label class="chk"><input type="checkbox" id="pGR" ${S.goal_real?"checked":""}> en euros d'aujourd'hui</label>`;
+  <label>Objectif (€)<input id="pG" value="${S.goal?fr(S.goal):""}" placeholder="aucun" style="width:110px" inputmode="decimal"></label><label class="chk"><input type="checkbox" id="pGR" ${S.goal_real?"checked":""}> en euros d'aujourd'hui</label>
+  <label>À l'échéance d'un support<select id="pRI"><option value="target" ${S.reinvest!="cash"?"selected":""}>réinvesti selon la cible (ou la répartition actuelle)</option><option value="cash" ${S.reinvest=="cash"?"selected":""}>laissé en liquidités (0 %)</option></select></label>`;
   const used=CLASSES.filter(c=>(O.by_class[c]||0)>0.5||(P.final_by_class[c]||0)>0.5);
   $("#pRet").innerHTML=used.map(c=>`<label>${E(c)}<input data-ret="${E(c)}" value="${fr(S.returns[c])}" style="width:64px" inputmode="decimal"></label>`).join("")+
     `<span style="flex-basis:100%;height:0"></span><p class="note" style="margin:0">Le versement en plus suit ton allocation cible si tu en as une, sinon la répartition actuelle. Les versements récurrents suivent leur propre répartition et s'arrêtent à leur date de fin.</p>`;
   const sv=(k,v)=>saveSetting("projection",{[k]:v});
   $("#pY").onchange=e=>sv("years",e.target.value);$("#pI").onchange=e=>sv("inflation",e.target.value);$("#pS").onchange=e=>sv("spread",e.target.value);
-  $("#pE").onchange=e=>sv("extra",e.target.value);$("#pG").onchange=e=>sv("goal",e.target.value);$("#pGR").onchange=e=>sv("goal_real",e.target.checked);
+  $("#pE").onchange=e=>sv("extra",e.target.value);$("#pG").onchange=e=>sv("goal",e.target.value);$("#pGR").onchange=e=>sv("goal_real",e.target.checked);$("#pRI").onchange=e=>sv("reinvest",e.target.value);
   document.querySelectorAll("[data-ret]").forEach(i=>i.onchange=()=>sv("returns",Object.assign({},S.returns,{[i.dataset.ret]:i.value})));
   let h="<tr><th>Année</th><th>Apporté</th><th>Projection</th><th>Euros d'aujourd'hui</th><th>Bas</th><th>Haut</th></tr>";
   P.points.forEach((p,i)=>{if(i%5&&i!=P.points.length-1)return;h+=`<tr><td>${p.year}</td><td class="mut">${eur(p.contributed,0)}</td><td><b>${eur(p.nominal,0)}</b></td><td>${eur(p.real,0)}</td><td class="mut">${eur(p.low,0)}</td><td class="mut">${eur(p.high,0)}</td></tr>`});
   $("#tProj").innerHTML=h;
-  $("#lP").innerHTML=`<span><i></i>projection</span><span><i class="b"></i>fourchette</span><span><i style="border-top-style:dashed"></i>euros d'aujourd'hui</span><span><i class="d" style="border-top-style:dotted"></i>total apporté</span>`+(P.goal?'<span><i class="g" style="border-top-style:dashed"></i>objectif</span>':"");
+  const M=P.maturities||[];$("#pMatCard").classList.toggle("hide",!M.length);
+  $("#tMat").innerHTML="<tr><th>Support</th><th style=\"text-align:left\">Compte</th><th>Échéance</th><th>Valeur aujourd'hui</th><th>Valeur estimée à l'échéance</th><th style=\"text-align:left\">Ensuite</th></tr>"+
+    M.map(m=>`<tr><td><b>${E(m.name)}</b></td><td style="text-align:left" class="mut">${E(m.account)}</td><td>${fdate(m.end)}</td><td>${eur(m.value_now,0)}</td><td>${m.value==null?'<span class="mut">au-delà de l\'horizon</span>':eur(m.value,0)}</td>
+    <td style="text-align:left" class="sub">${m.value==null?"":P.reinvest=="cash"?"à réinvestir : laissé en liquidités dans la projection":"à réinvestir : réparti selon la cible dans la projection"}</td></tr>`).join("");
+  $("#lP").innerHTML=`<span><i></i>projection</span><span><i class="b"></i>fourchette</span><span><i style="border-top-style:dashed"></i>euros d'aujourd'hui</span><span><i class="d" style="border-top-style:dotted"></i>total apporté</span>`+(P.goal?'<span><i class="g" style="border-top-style:dashed"></i>objectif</span>':"")+((P.maturities||[]).some(m=>m.month)?'<span style="color:var(--warn)">▲ échéance à réinvestir</span>':"");
   projChart();
 }
 function projChart(){
@@ -520,6 +531,9 @@ function projChart(){
     for(let i=pts.length-1;i>=0;i--)x.lineTo(X(i),Y(pts[i].low));x.closePath();x.fill();
     const path=(k,col,w,dash)=>{x.strokeStyle=col;x.lineWidth=w;x.lineJoin="round";x.setLineDash(dash||[]);x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(i),Y(p[k])):x.moveTo(X(i),Y(p[k])));x.stroke();x.setLineDash([])};
     path("contributed",mut,1.5,[2,3]);path("real",acc,1.5,[6,4]);path("nominal",acc,2.5);
+    (P.maturities||[]).filter(m=>m.month).forEach(m=>{const[yy,mm]=m.month.split("-").map(Number),i=(yy*12+mm-(pts[0].year*12+(+pts[0].month.slice(5))))/12,px=X(i);
+      x.fillStyle=warn;x.beginPath();x.moveTo(px,Hh-pb);x.lineTo(px-5,Hh-pb+7);x.lineTo(px+5,Hh-pb+7);x.closePath();x.fill();
+      x.strokeStyle=warn;x.globalAlpha=.35;x.setLineDash([2,3]);x.beginPath();x.moveTo(px,pt);x.lineTo(px,Hh-pb);x.stroke();x.setLineDash([]);x.globalAlpha=1});
     if(P.goal){const y=Y(P.goal);x.strokeStyle=warn;x.lineWidth=1.5;x.setLineDash([4,4]);x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();x.setLineDash([])}
     if(hov!=null){const p=pts[hov],px=X(hov),py=Y(p.nominal);x.strokeStyle=mut;x.lineWidth=1;x.beginPath();x.moveTo(px,pt);x.lineTo(px,Hh-pb);x.stroke();
       x.beginPath();x.arc(px,py,4.5,0,7);x.fillStyle=acc;x.fill();x.lineWidth=2;x.strokeStyle=css("--bg");x.stroke();
@@ -542,6 +556,7 @@ function taxTab(){
     <td class="${sg(r.gain)}">${r.gain==null?"—":eur(r.gain,0)}</td><td>${r.tax?eur(r.tax,0):'<span class="mut">0 €</span>'}</td><td><b>${eur(r.net,0)}</b></td>
     <td style="white-space:normal;text-align:left;min-width:280px" class="sub">${E(r.rule)}${r.warnings.map(w=>`<div class="warn">${E(w)}</div>`).join("")}</td></tr>`);
   $("#tTax").innerHTML=h;
+
   $("#xForm").innerHTML=`<label>Tranche marginale d'imposition (%)<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
   <label>Versements PER déduits du revenu<select id="xD"><option value="1" ${S.per_deducted?"selected":""}>oui</option><option value="0" ${S.per_deducted?"":"selected"}>non</option></select></label>
   <label class="chk"><input type="checkbox" id="xC" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>`;
@@ -564,17 +579,17 @@ function opDialog(kind,pre){
     else if(t=="income")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant (€)<input id="oM" inputmode="decimal"></label></div>`;
     else if(t=="setprice")h=`<div class="row"><label>Actif<select id="oAs">${as}</select></label><label>Cours (€)<input id="oP" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}"></label></div>`;
     else if(t=="addasset")h=`<div class="row"><label>Nom<input id="nN"></label><label>ISIN<input id="nI"></label><label>Classe<select id="nC"><option>Actions</option><option>Obligations</option><option>Immobilier</option><option>Non coté</option><option>Fonds euros</option><option>Livrets</option><option>Produits structurés</option></select></label>
-      <label>Source du cours<select id="nS"><option value="auto">auto (par ISIN)</option><option value="manual">manuel</option></select></label><label>Parts entières (SCPI)<select id="nW"><option value="0">non</option><option value="1">oui</option></select></label></div>`;
+      <label>Source du cours<select id="nS"><option value="auto">auto (par ISIN)</option><option value="manual">manuel</option></select></label><label>Parts entières (SCPI)<select id="nW"><option value="0">non</option><option value="1">oui</option></select></label><label>Échéance (facultatif)<input type="date" id="nM"></label></div>`;
     else if(t=="addaccount")h=`<div class="row"><label>Nom<input id="aN"></label><label>Type<select id="aK"><option>PEA</option><option>AV</option><option>PER</option><option>SCPI</option><option>Livret</option><option>Espèces</option><option>Tontine</option></select></label>
-      <label>Disponibilité<select id="aV"><option>Immédiat</option><option>Disponible</option><option>Peu liquide</option><option>Bloqué</option></select></label><label>Ouverture<input type="date" id="aO"></label></div>`;
+      <label>Disponibilité<select id="aV"><option>Immédiat</option><option>Disponible</option><option>Peu liquide</option><option>Bloqué</option></select></label><label>Ouverture<input type="date" id="aO"></label><label>Échéance (facultatif)<input type="date" id="aM" title="tontine : date de dénouement ; PER : départ à la retraite"></label></div>`;
     $("#oBody").innerHTML=h;const m=$("#oMode");if(m)m.onchange=()=>$("#oAsL").classList.toggle("hide",m.value!="asset");};
   $("#oT").onchange=body;body();$("#dlg").showModal();
   $("#oOk").onclick=async ev=>{ev.preventDefault();const t=$("#oT").value;let d={type:t};
     if(t=="deposit"||t=="withdrawal"){d.account=$("#oA").value;d.amount=$("#oM").value;d.date=$("#oD").value;const m=$("#oMode").value;d.mode=m=="asset"?"asset:"+$("#oAs").value:m}
     else if(t=="income"){d.account=$("#oA").value;d.amount=$("#oM").value}
     else if(t=="setprice"){d.asset=$("#oAs").value;d.price=$("#oP").value;d.date=$("#oD").value}
-    else if(t=="addasset"){d.name=$("#nN").value;d.isin=$("#nI").value.trim();d.cls=$("#nC").value;d.source=$("#nS").value;d.whole_units=$("#nW").value}
-    else if(t=="addaccount"){d.name=$("#aN").value;d.kind=$("#aK").value;d.avail=$("#aV").value;d.opened=$("#aO").value;d.track_perf=["Livret","Espèces"].includes(d.kind)?0:1}
+    else if(t=="addasset"){d.name=$("#nN").value;d.isin=$("#nI").value.trim();d.cls=$("#nC").value;d.source=$("#nS").value;d.whole_units=$("#nW").value;d.maturity=$("#nM").value}
+    else if(t=="addaccount"){d.name=$("#aN").value;d.kind=$("#aK").value;d.avail=$("#aV").value;d.opened=$("#aO").value;d.maturity=$("#aM").value;d.track_perf=["Livret","Espèces"].includes(d.kind)?0:1}
     $("#dlg").close();await op(d)};
 }
 function tab(t){document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hide",s.id!="t_"+t));
