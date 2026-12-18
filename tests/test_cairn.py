@@ -277,5 +277,31 @@ class Cours(unittest.TestCase):
         self.assertEqual(sum("yahoo.com" in u for u in self.calls), 1)
         self.assertIn("non essayé", res["details"][1])
 
+
+class Actualisation(unittest.TestCase):
+    def test_background_job_logs_steps_and_keeps_db_writable(self):
+        d = tempfile.mkdtemp(); db = os.path.join(d, "p.db")
+        run(db, "init", EX)
+        # cours simulés lents : pendant l'attente du 2e cours, après l'écriture du 1er, une autre connexion doit pouvoir écrire
+        code = ("import cairn,json,sqlite3,time;"
+                "k=cairn.connect();k.execute(\"INSERT INTO assets(id,name,isin,cls,source) VALUES('zz','ZZ','FR0000000000','Actions','auto')\");"
+                "k.execute(\"INSERT INTO positions VALUES('pea','zz',1,NULL)\");k.commit();k.close();"
+                "assert cairn.start_refresh();second=cairn.start_refresh();"
+                "time.sleep(0.45);c=sqlite3.connect(cairn.DB,timeout=0.05);"
+                "c.execute(\"INSERT OR REPLACE INTO meta VALUES('probe','1')\");c.commit();"
+                "[time.sleep(0.05) for _ in range(100) if cairn.job_status()['running']];"
+                "j=cairn.job_status();print(json.dumps([second,j['running'],j['done'],j['total'],j['result']['prices']['ok'],"
+                "[l['msg'] for l in j['log'] if l['level']=='step'],j['log'][-1]['level']]))")
+        e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_MOCK_DELAY="0.3", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        second, running, done, total, ok, steps, last = json.loads(r.stdout)
+        self.assertFalse(second)  # une seule actualisation à la fois
+        self.assertFalse(running)
+        self.assertEqual((done, total, ok), (2, 2, 2))
+        self.assertEqual(steps, ["Versements récurrents", "Cours", "Photo du jour"])
+        self.assertEqual(last, "done")
+
+
 if __name__ == "__main__":
     unittest.main()
