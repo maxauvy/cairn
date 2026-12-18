@@ -41,6 +41,7 @@ canvas{width:100%;height:auto}
 .bar{position:relative;height:8px;background:var(--bg);border-radius:4px;min-width:120px}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}
 .bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--txt)}
 td input.s{width:64px}.note{color:var(--mut);font-size:12px;margin:8px 0 0}
+.chk{flex-direction:row!important;align-items:center;gap:6px!important}
 </style>
 </head>
 <body>
@@ -48,7 +49,7 @@ td input.s{width:64px}.note{color:var(--mut);font-size:12px;margin:8px 0 0}
   <div><h1>Cairn</h1><div class="sub" id="status"></div></div>
   <nav id="nav">
     <button data-t="over" class="on">Vue d'ensemble</button><button data-t="acc">Comptes</button>
-    <button data-t="alloc">Allocation</button>
+    <button data-t="alloc">Allocation</button><button data-t="proj">Projection</button>
     <button data-t="assets">Actifs et cours</button><button data-t="rec">Versements récurrents</button>
   </nav>
   <div><button class="btn" id="bRefresh">Actualiser les cours</button> <button class="btn p" id="bAdd">+ Opération</button></div>
@@ -78,6 +79,15 @@ td input.s{width:64px}.note{color:var(--mut);font-size:12px;margin:8px 0 0}
     <p class="sub">Fixe tes propres pourcentages. Une classe sans cible (un livret gardé en épargne de précaution, par exemple) est laissée de côté : les pourcentages se calculent sur les seules classes ciblées.</p>
     <div class="row"><label>Versement à répartir (€)<input id="aAmt" inputmode="decimal" style="width:110px"></label><span class="sub" id="aAmtNote"></span></div>
     <table id="tAlloc"></table><p class="note" id="aNote"></p></div>
+</section>
+
+<section id="t_proj" class="hide">
+  <div class="kpis" id="pKpis"></div>
+  <div class="card" style="margin-bottom:16px"><h2>Projection</h2><canvas id="cP" width="1000" height="300"></canvas><div class="legend" id="lP" style="flex-direction:row;gap:16px;flex-wrap:wrap"></div></div>
+  <div class="card" style="margin-bottom:16px"><h2>Hypothèses</h2><div class="row" id="pForm"></div>
+      <h2 style="margin-top:12px">Rendement annuel supposé par classe (%)</h2><div class="row" id="pRet"></div>
+      <p class="note">Simulation à rendement constant, avant impôts et frais non inclus dans les cours. La fourchette applique ± l'écart choisi aux classes non garanties (pas aux livrets, espèces ni fonds euros). Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div>
+  <div class="card scroll"><h2>Étapes</h2><table id="tProj"></table></div>
 </section>
 
 <section id="t_assets" class="hide"><div class="card scroll"><h2>Actifs suivis</h2>
@@ -117,7 +127,7 @@ function render(){
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
   if(stale.length)b+=`<div class="banner">${stale.length} cours automatique(s) ont plus de 7 jours : actualise, ou vérifie les actifs signalés dans l'onglet « Actifs et cours ».</div>`;
   $("#banners").innerHTML=b;
-  kpis();pies();tableAcc();hist();selectAcc();assets();rec();allocTab();
+  kpis();pies();tableAcc();hist();selectAcc();assets();rec();allocTab();projTab();
 }
 function kpis(){
   const g=O.tracked_gain;
@@ -266,6 +276,42 @@ function allocTab(){
   $("#aAmtNote").textContent=S.contrib==null||S.contrib===""?`vide : ton épargne mensuelle programmée (${eur(O.monthly,0)})`:"";
   $("#aAmt").onchange=e=>saveSetting("targets",{contrib:e.target.value.trim()||null});
   document.querySelectorAll("[data-tg]").forEach(i=>i.onchange=()=>{const t={};document.querySelectorAll("[data-tg]").forEach(j=>{const v=j.value.trim();if(v)t[j.dataset.tg]=v});saveSetting("targets",{targets:t},"Cibles enregistrées")});
+}
+
+function projTab(){
+  const P=O.projection,S=O.settings.projection,last=P.points[P.points.length-1];
+  $("#pKpis").innerHTML=`<div class="card kpi"><div class="l">Dans ${P.years} ans (${last.year})</div><div class="v">${eur(P.final,0)}</div><div class="s">fourchette ${eur(last.low,0)} – ${eur(last.high,0)}</div></div>
+  <div class="card kpi"><div class="l">En euros d'aujourd'hui</div><div class="v">${eur(P.final_real,0)}</div><div class="s">inflation ${fr(S.inflation)} % par an</div></div>
+  <div class="card kpi"><div class="l">Total apporté</div><div class="v">${eur(P.contributed,0)}</div><div class="s">patrimoine actuel + ${eur(P.monthly_contrib,0)}/mois</div></div>
+  <div class="card kpi"><div class="l">Objectif</div><div class="v">${P.goal?(P.goal_reached?P.goal_reached.split("-").reverse().join("/"):"non atteint"):"—"}</div>
+    <div class="s">${P.goal?`${eur(P.goal,0)} ${P.goal_real?"en euros d'aujourd'hui":"courants"}${P.goal_reached?"":` en ${P.years} ans`}`:"saisis un montant dans les hypothèses"}</div></div>`;
+  $("#pForm").innerHTML=`<label>Horizon (ans)<input id="pY" value="${S.years}" style="width:60px"></label><label>Inflation (%)<input id="pI" value="${fr(S.inflation)}" style="width:60px"></label>
+  <label>Fourchette (± points)<input id="pS" value="${fr(S.spread)}" style="width:60px"></label><label>Versement mensuel en plus (€)<input id="pE" value="${fr(S.extra)}" style="width:90px"></label>
+  <label>Objectif (€)<input id="pG" value="${S.goal?fr(S.goal):""}" placeholder="aucun" style="width:100px"></label><label class="chk"><input type="checkbox" id="pGR" ${S.goal_real?"checked":""}> en euros d'aujourd'hui</label>`;
+  const used=CLASSES.filter(c=>(O.by_class[c]||0)>0.5||(P.final_by_class[c]||0)>0.5);
+  $("#pRet").innerHTML=used.map(c=>`<label>${E(c)}<input data-ret="${E(c)}" value="${fr(S.returns[c])}" style="width:60px"></label>`).join("")+
+    `<p class="note" style="width:100%">Le versement en plus suit ton allocation cible si tu en as une, sinon la répartition actuelle. Les versements récurrents suivent leur propre répartition et s'arrêtent à leur date de fin.</p>`;
+  const sv=(k,v)=>saveSetting("projection",{[k]:v});
+  $("#pY").onchange=e=>sv("years",e.target.value);$("#pI").onchange=e=>sv("inflation",e.target.value);$("#pS").onchange=e=>sv("spread",e.target.value);
+  $("#pE").onchange=e=>sv("extra",e.target.value);$("#pG").onchange=e=>sv("goal",e.target.value);$("#pGR").onchange=e=>sv("goal_real",e.target.checked);
+  document.querySelectorAll("[data-ret]").forEach(i=>i.onchange=()=>sv("returns",Object.assign({},S.returns,{[i.dataset.ret]:i.value})));
+  let h="<tr><th>Année</th><th>Apporté</th><th>Projection</th><th>Euros d'aujourd'hui</th><th>Bas</th><th>Haut</th></tr>";
+  P.points.forEach((p,i)=>{if(i%5&&i!=P.points.length-1)return;h+=`<tr><td>${p.year}</td><td class="mut">${eur(p.contributed,0)}</td><td><b>${eur(p.nominal,0)}</b></td><td>${eur(p.real,0)}</td><td class="mut">${eur(p.low,0)}</td><td class="mut">${eur(p.high,0)}</td></tr>`});
+  $("#tProj").innerHTML=h;projChart();
+}
+function projChart(){
+  const P=O.projection,pts=P.points,c=$("#cP"),x=c.getContext("2d"),W=c.width,Hh=c.height,pl=70,pb=26,pt=10;x.clearRect(0,0,W,Hh);
+  const cs=getComputedStyle(document.body),line=cs.getPropertyValue("--line"),mut=cs.getPropertyValue("--mut"),acc=cs.getPropertyValue("--acc").trim();
+  const raw=Math.max(...pts.map(p=>p.high),P.goal||0)/4||1,mag=10**Math.floor(Math.log10(raw)),mx=4*[1,2,2.5,5,10].map(k=>k*mag).find(v=>v>=raw),X=i=>pl+(W-pl-10)*i/(pts.length-1),Y=v=>pt+(Hh-pb-pt)*(1-v/mx);
+  x.font="12px sans-serif";x.strokeStyle=line;x.fillStyle=mut;x.lineWidth=1;
+  for(let i=0;i<=4;i++){const v=mx*i/4,y=Y(v);x.beginPath();x.moveTo(pl,y);x.lineTo(W-10,y);x.stroke();x.fillText(Math.round(v).toLocaleString("fr-FR"),4,y+4)}
+  const step=Math.ceil(pts.length/10);pts.forEach((p,i)=>{if(i%step==0||i==pts.length-1)x.fillText(p.year,Math.min(X(i)-14,W-40),Hh-6)});
+  x.globalAlpha=.15;x.fillStyle=acc;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(i),Y(p.high)):x.moveTo(X(i),Y(p.high)));
+  for(let i=pts.length-1;i>=0;i--)x.lineTo(X(i),Y(pts[i].low));x.closePath();x.fill();x.globalAlpha=1;
+  const path=(k,col,w,dash)=>{x.strokeStyle=col;x.lineWidth=w;x.setLineDash(dash||[]);x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(i),Y(p[k])):x.moveTo(X(i),Y(p[k])));x.stroke();x.setLineDash([])};
+  path("contributed",mut,1.5,[2,3]);path("real",acc,1.5,[6,4]);path("nominal",acc,2.5);
+  if(P.goal){x.strokeStyle="#e0a030";x.lineWidth=1.5;x.setLineDash([4,4]);x.beginPath();x.moveTo(pl,Y(P.goal));x.lineTo(W-10,Y(P.goal));x.stroke();x.setLineDash([])}
+  $("#lP").innerHTML=`<span><i style="background:${acc}"></i>projection</span><span><i style="background:${acc};opacity:.35"></i>fourchette</span><span><i style="background:${acc};opacity:.6"></i>en euros d'aujourd'hui (tirets)</span><span><i style="background:${mut}"></i>total apporté (pointillés)</span>`+(P.goal?'<span><i style="background:#e0a030"></i>objectif</span>':"");
 }
 
 function opDialog(kind,pre){

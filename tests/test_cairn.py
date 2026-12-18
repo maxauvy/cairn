@@ -40,7 +40,7 @@ class T(unittest.TestCase):
 
 
 class Objectifs(unittest.TestCase):
-    """Allocation cible : fonctions pures, appelées en direct."""
+    """Allocation cible, projection : fonctions pures, appelées en direct."""
 
     @classmethod
     def setUpClass(cls):
@@ -76,12 +76,14 @@ class ObjectifsBase(unittest.TestCase):
         run(db, "init", EX)
         code = ("import cairn,json;c=cairn.connect();"
                 "cairn.do_op(c,{'type':'settings','key':'targets','value':{'targets':{'Actions':100}}});"
-                "o=cairn.build(c);print(json.dumps([o['allocation']['rows'][0]['cls'],o['allocation']['rows'][0]['plan']]))")
+                "cairn.do_op(c,{'type':'settings','key':'projection','value':{'years':10,'returns':{'Actions':0}}});"
+                "o=cairn.build(c);print(json.dumps([o['allocation']['rows'][0]['cls'],len(o['projection']['points']),"
+                "o['settings']['projection']['returns']['Immobilier'],o['projection']['final_by_class']['Actions']]))")
         e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
-        cls, plan = json.loads(r.stdout)
-        self.assertEqual(cls, "Actions")
-        self.assertAlmostEqual(plan, 200)  # épargne mensuelle programmée de l'exemple
+        cls, npts, immo, actions = json.loads(r.stdout)
+        self.assertEqual((cls, npts, immo), ("Actions", 11, 3.5))
+        self.assertAlmostEqual(actions, 850)  # rendement 0 %, aucun versement sur le PEA
         a = os.path.join(d, "a.json"); run(db, "export", a)
         self.assertIn("settings:targets", [m["key"] for m in json.load(open(a))["meta"]])
         bad = subprocess.run([sys.executable, "-c", "import cairn;cairn.do_op(cairn.connect(),{'type':'settings','key':'x','value':{}})"],

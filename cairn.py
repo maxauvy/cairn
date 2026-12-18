@@ -325,14 +325,19 @@ def build(conn):
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
-                settings=cfg, allocation=alloc)
+                settings=cfg, allocation=alloc,
+                projection=projection(conn, by_cls, cfg["projection"], cfg["targets"]))
 
 
 # ---------------------------------------------------------------- objectifs : réglages
+GUARANTEED = ("Livrets", "Espèces", "Fonds euros")  # pas de fourchette haute/basse en projection
 
-# Valeurs par défaut, modifiables dans l'interface.
+# Hypothèses par défaut, modifiables dans l'interface.
 DEFAULTS = {
     "targets": {"targets": {}, "contrib": None},
+    "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True,
+                   "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
+                               "Livrets": 1.5, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0}},
 }
 
 
@@ -346,6 +351,8 @@ def settings(conn):
         except ValueError:
             stored = {}
         c = dict(dflt, **{kk: v for kk, v in stored.items() if kk in dflt})
+        if k == "projection":
+            c["returns"] = dict(dflt["returns"], **(stored.get("returns") or {}))
         out[k] = c
     return out
 
@@ -399,6 +406,71 @@ def allocation(by_cls, cfg, monthly):
             rows.append(dict(cls=c, value=v, pct=None, target=None, gap=None, plan=None, after_pct=None))
     return dict(target_sum=tsum, base=base, amount=amount, rows=rows,
                 drift=sum(abs(r["gap"]) for r in rows if r["gap"] is not None) / 2)
+
+
+# ---------------------------------------------------------------- projection
+def month_key(d, k):
+    m = d.year * 12 + d.month - 1 + k
+    return "%04d-%02d" % (m // 12, m % 12 + 1)
+
+
+def projection(conn, by_cls, cfg, targets_cfg):
+    """Projection mois par mois, par classe d'actifs : rendement annuel supposé, versements
+    récurrents actifs (jusqu'à leur date de fin) et un versement mensuel supplémentaire optionnel."""
+    years = max(1, min(50, int(fnum(cfg.get("years"), 20))))
+    infl = fnum(cfg.get("inflation")) / 100
+    spread = fnum(cfg.get("spread")) / 100
+    rets = {c: fnum(v) / 100 for c, v in cfg["returns"].items()}
+    t0 = D(today())
+    contribs = []  # (mois de début, mois de fin|None, {classe: montant})
+    for r in conn.execute("SELECT * FROM recurring WHERE active=1").fetchall():
+        parts = {}
+        for asset, e in split(conn, r["account"], r["amount"], r["alloc"]):
+            a = conn.execute("SELECT cls FROM assets WHERE id=?", (asset,)).fetchone() if asset else None
+            cls = a["cls"] if a else "Espèces"
+            parts[cls] = parts.get(cls, 0.0) + e
+        contribs.append((r["next_due"][:7], r["end"][:7] if r["end"] else None, parts))
+    extra = fnum(cfg.get("extra"))
+    if extra > 0:
+        tg = {c: fnum(v) for c, v in (targets_cfg.get("targets") or {}).items() if fnum(v) > 0}
+        if not tg:
+            tg = {c: v for c, v in by_cls.items() if v > 0} or {"Espèces": 1.0}
+        s = sum(tg.values())
+        contribs.append((month_key(t0, 1), None, {c: extra * v / s for c, v in tg.items()}))
+
+    def run(delta):
+        vals = {c: v for c, v in by_cls.items() if v}
+        put = sum(vals.values())
+        pts = [(0, sum(vals.values()), put, dict(vals))]
+        for m in range(1, years * 12 + 1):
+            for c in vals:
+                r = rets.get(c, 0.0) + (0 if c in GUARANTEED else delta)
+                vals[c] *= (1 + max(r, -0.99)) ** (1 / 12.0)
+            key = month_key(t0, m)
+            for start, end, parts in contribs:
+                if start <= key and (end is None or key <= end):
+                    for c, e in parts.items():
+                        vals[c] = vals.get(c, 0.0) + e
+                        put += e
+            pts.append((m, sum(vals.values()), put, dict(vals)))
+        return pts
+
+    mid, low, high = run(0.0), run(-spread), run(spread)
+    points = []
+    for m in range(0, years * 12 + 1, 12):
+        defl = (1 + infl) ** (m / 12.0)
+        points.append(dict(year=t0.year + m // 12, month=month_key(t0, m), nominal=mid[m][1], real=mid[m][1] / defl,
+                           low=low[m][1], high=high[m][1], contributed=mid[m][2]))
+    goal, goal_real, reached = fnum(cfg.get("goal")), bool(cfg.get("goal_real")), None
+    if goal > 0:
+        for m, v, _, _ in mid:
+            if (v / (1 + infl) ** (m / 12.0) if goal_real else v) >= goal:
+                reached = month_key(t0, m)
+                break
+    end = mid[-1]
+    return dict(years=years, points=points, goal=goal, goal_real=goal_real, goal_reached=reached,
+                monthly_contrib=sum(sum(p.values()) for s, e, p in contribs if s <= month_key(t0, 1) and (e is None or month_key(t0, 1) <= e)),
+                final_by_class=end[3], final=end[1], final_real=end[1] / (1 + infl) ** years, contributed=end[2])
 
 
 def snapshot(conn):
@@ -466,7 +538,7 @@ def do_op(conn, d):
         conn.execute("DELETE FROM flows WHERE id=?", (d["id"],))
     elif t == "deleterecurring":
         conn.execute("DELETE FROM recurring WHERE id=?", (d["id"],))
-    elif t == "settings":  # réglages : allocation cible
+    elif t == "settings":  # réglages : allocation cible, hypothèses de projection
         if d.get("key") not in DEFAULTS or not isinstance(d.get("value"), dict):
             raise ValueError("réglage inconnu : %s" % d.get("key"))
         conn.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("settings:" + d["key"], json.dumps(d["value"], ensure_ascii=False)))

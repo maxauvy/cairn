@@ -46,11 +46,12 @@ La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ail
 
 `python3 cairn.py update` fait tout sans interface (cours, récurrents, photo du jour). Exemple cron : `0 19 * * 1-5 cd /chemin/repo && python3 cairn.py update`.
 
-## Allocation cible
+## Objectifs : allocation, projection
 
-Onglet Allocation. Ses réglages sont enregistrés dans la base (table `meta`, clés `settings:*`), donc inclus dans les exports.
+Deux onglets. Leurs réglages sont enregistrés dans la base (table `meta`, clés `settings:*`), donc inclus dans les exports.
 
 - **Allocation** : tu fixes tes pourcentages cibles par classe d'actifs. Une classe sans cible (un livret de précaution, par exemple) est laissée de côté. Cairn affiche l'écart en euros et répartit le prochain versement (par défaut, l'épargne mensuelle programmée) sans rien vendre : les classes les plus en retard sont remplies d'abord, puis l'argent suit les cibles.
+- **Projection** : simulation mois par mois et par classe, à rendement annuel constant (hypothèses modifiables). Elle prend en compte les versements récurrents actifs jusqu'à leur date de fin et un éventuel versement mensuel en plus, réparti selon la cible. Elle affiche une fourchette de ± N points sur les classes non garanties, le résultat en euros d'aujourd'hui (inflation au choix) et la date à laquelle un objectif serait atteint. Ce n'est pas une prévision.
 
 ## Règles de calcul
 - Versé = somme des versements datés. Plus-value = valeur − versé.
