@@ -12,7 +12,7 @@ Commandes :
   python3 cairn.py export [fichier]   exporte toute la base en JSON (restaurable par import)
 """
 import argparse, calendar, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
-import threading, urllib.parse, urllib.request, webbrowser
+import threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -99,8 +99,16 @@ def latest_price(conn, asset):
 
 
 # ---------------------------------------------------------------- cours par ISIN
-UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
-      "Accept": "application/json,text/html,*/*"}
+# Source principale : Financial Times (recherche par ISIN, puis page de cotation).
+# Secours : Yahoo Finance, qui refuse souvent les requêtes automatiques (HTTP 429).
+UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+      "Accept": "text/html,application/json,*/*", "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"}
+FT = "https://markets.ft.com/data/"
+PAUSE = 0.4  # secondes entre deux actifs, pour ne pas solliciter les sites trop vite
+
+
+class YahooBlocked(RuntimeError):
+    """Yahoo répond 429 : inutile d'insister pendant cette actualisation."""
 
 
 def http_get(url, timeout=15):
@@ -108,83 +116,183 @@ def http_get(url, timeout=15):
         return r.read().decode("utf-8", "replace")
 
 
+def isin_ok(isin):
+    """Format et clé de contrôle d'un ISIN (lettres converties en nombres, puis algorithme de Luhn)."""
+    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin or ""):
+        return False
+    digits = "".join(str(int(c, 36)) for c in isin)
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        n = int(ch) * (2 if i % 2 else 1)
+        total += n - 9 if n > 9 else n
+    return total % 10 == 0
+
+
+_fx = {}  # taux de change de l'actualisation en cours
+
+
+def ft_quote(path):
+    """Cours, devise, ISIN cités et nom affichés sur une page de cotation FT (ex. 'etfs/tearsheet/summary?s=IWDA:AEX:EUR')."""
+    html = http_get(FT + path)
+    m = re.search(r'Price \(([A-Za-z]{3})\)</span><span class="mod-ui-data-list__value">([0-9][0-9,]*(?:\.[0-9]+)?)<', html)
+    if not m:
+        raise RuntimeError("pas de cours sur la page FT")
+    name = re.search(r'class="mod-tearsheet-overview__header__name[^"]*">([^<]+)<', html)
+    return (float(m.group(2).replace(",", "")), m.group(1), set(re.findall(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b", html)),
+            name.group(1).strip() if name else "")
+
+
+def fx_to_eur(cur):
+    """Valeur d'une unité de `cur` en euros (GBX/GBp : pence)."""
+    if cur == "EUR":
+        return 1.0
+    if cur in ("GBX", "GBp"):
+        return fx_to_eur("GBP") / 100
+    if cur not in _fx:
+        _fx[cur] = ft_quote("currencies/tearsheet/summary?s=%sEUR" % cur)[0]
+    return _fx[cur]
+
+
+# Places de cotation FT plausibles pour le pays d'un ISIN : seul garde-fou pour les actions,
+# dont la page FT ne cite pas l'ISIN.
+EXCHANGES = {"FR": ("PAR",), "NL": ("AEX",), "BE": ("BRU",), "PT": ("LIS",), "IE": ("ISE", "LSE"), "LU": ("LUX",),
+             "DE": ("GER", "FRA", "STU", "MUN", "DUS", "HAM", "BER"), "IT": ("MIL",), "ES": ("MAD", "MCE"),
+             "AT": ("VIE",), "FI": ("HEL",), "SE": ("STO",), "DK": ("CPH",), "NO": ("OSL",), "GB": ("LSE",),
+             "CH": ("SWX", "VTX"), "US": ("NYQ", "NSQ", "ASQ", "PCQ"), "CA": ("TOR",), "JP": ("TYO",)}
+
+
+def ft_candidates(isin):
+    """Pages de cotation FT trouvées pour un ISIN : cotations en euros d'abord, puis la cotation principale."""
+    j = json.loads(http_get(FT + "searchapi/searchsecurities?query=" + urllib.parse.quote(isin)))
+    secs = [s for s in (j.get("data") or {}).get("security") or [] if s.get("url")]
+    secs.sort(key=lambda s: (not s.get("symbol", "").endswith(":EUR"), not s.get("isPrimary")))
+    return [s["url"].lstrip("~/") for s in secs]
+
+
+def fetch_ft(asset):
+    """ISIN -> page de cotation FT (mise en cache dans `ticker`, préfixe 'ft:') -> cours en euros.
+
+    Pour un ETF ou un fonds, la page doit citer l'ISIN, sinon elle est écartée : la recherche FT renvoie
+    un titre approchant quand elle ne trouve pas. Les pages d'actions ne citent pas l'ISIN : une action
+    n'est retenue que si sa place de cotation correspond au pays de l'ISIN, et son nom est indiqué.
+    Une page déjà retenue (ou saisie à la main dans `ticker`) est réutilisée telle quelle."""
+    isin = asset["isin"]
+    if not isin_ok(isin):
+        raise RuntimeError("ISIN invalide (clé de contrôle incorrecte)")
+    tk = asset["ticker"] or ""
+    cached = tk[3:] if tk.startswith("ft:") else None
+    def equity_ok(path):
+        exch = (path.split("s=")[-1].split(":") + [""])[1]
+        return exch in EXCHANGES.get(isin[:2], ())
+    found = []
+    def search():  # une seule recherche par actif
+        if not found:
+            found.append(ft_candidates(isin)[:6])
+        return found[0]
+    tried, errs = set(), []
+    for paths in (lambda: [cached] if cached else [],
+                  lambda: ["funds/tearsheet/summary?s=%s:EUR" % isin],  # un fonds est souvent introuvable par la recherche
+                  lambda: [p for p in search() if not p.startswith("equities/")],
+                  lambda: [p for p in search() if p.startswith("equities/") and equity_ok(p)][:2]):
+        for path in paths():
+            if path in tried:
+                continue
+            tried.add(path)
+            try:
+                price, cur, isins, name = ft_quote(path)
+                equity = path.startswith("equities/")
+                if not equity and isin not in isins:
+                    raise RuntimeError("page d'un autre titre")
+                sym = path.split("s=")[-1]
+                src = "ft:" + sym + ("" if cur == "EUR" else " (%s→EUR)" % cur)
+                if equity:  # FT n'affiche pas l'ISIN des actions : le nom permet de repérer une erreur
+                    src += " · %s (action : vérifie le nom)" % (name or "?")
+                return price * fx_to_eur(cur), "ft:" + path, src
+            except Exception as e:
+                errs.append(str(e)[:60])
+    raise RuntimeError("titre introuvable sur FT, ou impossible à vérifier : s'il n'est coté nulle part, passe-le en source « manuel »")
+
+
 def yahoo_chart(sym):
-    j = json.loads(http_get("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=5d&interval=1d" % urllib.parse.quote(sym)))
+    try:
+        j = json.loads(http_get("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=5d&interval=1d" % urllib.parse.quote(sym)))
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            raise YahooBlocked("refuse les requêtes automatiques (HTTP 429)")
+        raise
     meta = j["chart"]["result"][0]["meta"]
     return float(meta["regularMarketPrice"]), meta.get("currency", "EUR")
 
 
-def to_eur(price, cur):
-    if cur == "EUR":
-        return price
-    if cur == "GBp":
-        price, cur = price / 100.0, "GBP"
-    fx, _ = yahoo_chart("%sEUR=X" % cur)
-    return price * fx
-
-
 def fetch_yahoo(asset):
-    """ISIN -> symbole Yahoo (mis en cache) -> cours en euros."""
-    syms = [asset["ticker"]] if asset["ticker"] else []
+    """Secours : ISIN -> symbole Yahoo -> cours en euros."""
+    tk = asset["ticker"] or ""
+    syms = [tk] if tk and not tk.startswith("ft:") else []
     if not syms:
-        j = json.loads(http_get("https://query2.finance.yahoo.com/v1/finance/search?q=%s&quotesCount=8&newsCount=0" % asset["isin"]))
+        try:
+            j = json.loads(http_get("https://query2.finance.yahoo.com/v1/finance/search?q=%s&quotesCount=8&newsCount=0" % asset["isin"]))
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                raise YahooBlocked("refuse les requêtes automatiques (HTTP 429)")
+            raise
         syms = [q["symbol"] for q in j.get("quotes", []) if q.get("symbol")][:4]
     best = None
     for s in syms:
         try:
             p, cur = yahoo_chart(s)
+        except YahooBlocked:
+            raise
         except Exception:
             continue
         if cur == "EUR":
             return p, s, "yahoo:" + s
         if best is None:
-            best = (to_eur(p, cur), s, "yahoo:%s (%s→EUR)" % (s, cur))
+            best = (p * fx_to_eur(cur), s, "yahoo:%s (%s→EUR)" % (s, cur))
     if best:
         return best
     raise RuntimeError("aucun symbole Yahoo pour cet ISIN")
 
 
-def fetch_ft(asset):
-    """Secours : Financial Times (fonds et ETF), lecture de la page publique."""
-    for kind in ("funds", "etfs"):
-        try:
-            html = http_get("https://markets.ft.com/data/%s/tearsheet/summary?s=%s:EUR" % (kind, asset["isin"]))
-        except Exception:
-            continue
-        m = re.search(r'Price \(EUR\)[^<]*</span><span class="mod-ui-data-list__value">([0-9][0-9,\.]*)<', html)
-        if m:
-            return float(m.group(1).replace(",", "")), None, "ft:" + kind
-    raise RuntimeError("introuvable sur FT")
-
-
-def fetch_one(conn, a):
+def fetch_one(conn, a, state=None):
+    state = state if state is not None else {}
     if MOCK:
         last = latest_price(conn, a["id"])
         base = last[0] if last else 100.0
         return round(base * (1 + random.uniform(-0.01, 0.012)), 4), None, "simulé"
     errs = []
-    for fn in (fetch_yahoo, fetch_ft):
+    for label, fn in (("FT", fetch_ft), ("Yahoo", fetch_yahoo)):
+        if label == "Yahoo" and state.get("yahoo_blocked"):
+            errs.append("Yahoo : non essayé, il refuse les requêtes automatiques depuis le début de l'actualisation")
+            continue
         try:
             return fn(a)
+        except YahooBlocked as e:
+            state["yahoo_blocked"] = True
+            errs.append("Yahoo : %s" % e)
         except Exception as e:
-            errs.append("%s: %s" % (fn.__name__, str(e)[:80]))
+            errs.append("%s : %s" % (label, str(e)[:120]))
     raise RuntimeError(" | ".join(errs))
 
 
 def update_prices(conn):
     res = {"ok": 0, "fail": 0, "details": []}
+    _fx.clear()
+    state, first = {}, True
     for a in conn.execute("SELECT * FROM assets WHERE source='auto' AND isin IS NOT NULL AND isin<>''").fetchall():
         used = conn.execute("SELECT 1 FROM positions WHERE asset=? AND qty>0", (a["id"],)).fetchone()
         recur = conn.execute("SELECT 1 FROM recurring WHERE alloc LIKE ?", ("%" + a["id"] + "%",)).fetchone()
         if not used and not recur:
             continue
+        if not MOCK and not first:
+            time.sleep(PAUSE)
+        first = False
         try:
-            price, sym, src = fetch_one(conn, a)
+            price, sym, src = fetch_one(conn, a, state)
             conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (a["id"], today(), price, src))
             conn.execute("UPDATE assets SET last_status=?, ticker=COALESCE(?,ticker) WHERE id=?", ("ok " + today() + " " + src, sym, a["id"]))
             res["ok"] += 1
         except Exception as e:
-            conn.execute("UPDATE assets SET last_status=? WHERE id=?", ("échec " + today() + " : " + str(e)[:120], a["id"]))
+            conn.execute("UPDATE assets SET last_status=? WHERE id=?", ("échec " + today() + " : " + str(e)[:300], a["id"]))
             res["fail"] += 1
             res["details"].append("%s (%s) : %s" % (a["name"], a["isin"], e))
     conn.execute("INSERT OR REPLACE INTO meta VALUES('last_price_update',?)", (dt.datetime.now().strftime("%Y-%m-%d %H:%M"),))

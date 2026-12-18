@@ -188,5 +188,94 @@ class Echeances(unittest.TestCase):
         self.assertEqual(json.loads(r.stdout), ["Tontine : dénouement"], r.stderr)
 
 
+def ft_page(cur, price, isin="", name="Titre"):
+    return ('<h1 class="mod-tearsheet-overview__header__name mod-tearsheet-overview__header__name--large">%s</h1>'
+            '<span>Price (%s)</span><span class="mod-ui-data-list__value">%s</span><td>%s</td>' % (name, cur, price, isin))
+
+
+class Cours(unittest.TestCase):
+    """Récupération des cours, sans réseau : http_get est remplacé par des pages simulées."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, ROOT)
+        import cairn
+        cls.c = cairn
+
+    def setUp(self):
+        self.pages, self.calls = {}, []
+        self._orig = self.c.http_get
+        def fake(url, timeout=15):
+            self.calls.append(url)
+            for k, v in self.pages.items():
+                if k in url:
+                    if isinstance(v, Exception):
+                        raise v
+                    return v
+            raise RuntimeError("404 " + url)
+        self.c.http_get = fake
+        self.c._fx.clear()
+
+    def tearDown(self):
+        self.c.http_get = self._orig
+
+    def search(self, *secs):
+        return json.dumps({"data": {"security": [dict(symbol=s, url="~/%s/tearsheet/summary?s=%s" % (k, s), isPrimary=i == 0)
+                                                 for i, (k, s) in enumerate(secs)]}})
+
+    def test_isin_check(self):
+        self.assertTrue(self.c.isin_ok("IE00B4L5Y983"))
+        self.assertTrue(self.c.isin_ok("FR0000120271"))
+        self.assertFalse(self.c.isin_ok("IE00B4L5Y984"))
+        self.assertFalse(self.c.isin_ok("ABC"))
+
+    def test_etf_in_euros_preferred_and_isin_checked(self):
+        self.pages = {"searchsecurities": self.search(("etfs", "SWDA:LSE:GBX"), ("etfs", "IWDA:AEX:EUR")),
+                      "s=IWDA:AEX:EUR": ft_page("EUR", "128.62", "IE00B4L5Y983")}
+        price, ticker, src = self.c.fetch_ft({"isin": "IE00B4L5Y983", "ticker": None})
+        self.assertEqual((price, ticker, src), (128.62, "ft:etfs/tearsheet/summary?s=IWDA:AEX:EUR", "ft:IWDA:AEX:EUR"))
+
+    def test_page_of_another_security_is_rejected(self):
+        self.pages = {"searchsecurities": self.search(("etfs", "XXX:PAR:EUR"), ("etfs", "SWDA:LSE:GBX")),
+                      "s=XXX:PAR:EUR": ft_page("EUR", "50", "FR0000000000"),
+                      "s=SWDA:LSE:GBX": ft_page("GBX", "10,784.00", "IE00B4L5Y983"),
+                      "s=GBPEUR": ft_page("EUR", "1.2")}
+        price, _, src = self.c.fetch_ft({"isin": "IE00B4L5Y983", "ticker": None})
+        self.assertAlmostEqual(price, 10784 / 100 * 1.2)  # pence -> livres -> euros
+        self.assertEqual(src, "ft:SWDA:LSE:GBX (GBX→EUR)")
+
+    def test_stock_needs_matching_exchange(self):
+        self.pages = {"searchsecurities": self.search(("equities", "FAR:LSE"), ("equities", "TTE:PAR")),
+                      "s=FAR:LSE": ft_page("GBX", "1.5", name="Mauvais titre"), "s=TTE:PAR": ft_page("EUR", "76.5", name="TotalEnergies SE")}
+        price, _, src = self.c.fetch_ft({"isin": "FR0000120271", "ticker": None})
+        self.assertEqual(price, 76.5)
+        self.assertIn("TotalEnergies SE", src)
+        self.assertFalse(any("FAR:LSE" in u for u in self.calls))  # place de Londres écartée pour un ISIN français
+        self.pages = {"searchsecurities": self.search(("equities", "FAR:LSE")), "s=FAR:LSE": ft_page("GBX", "1.5")}
+        with self.assertRaises(RuntimeError):
+            self.c.fetch_ft({"isin": "FR0010135103", "ticker": None})
+
+    def test_cached_page_skips_search(self):
+        self.pages = {"s=IWDA:AEX:EUR": ft_page("EUR", "128.62", "IE00B4L5Y983")}
+        self.c.fetch_ft({"isin": "IE00B4L5Y983", "ticker": "ft:etfs/tearsheet/summary?s=IWDA:AEX:EUR"})
+        self.assertEqual(len(self.calls), 1)
+
+    def test_yahoo_429_stops_after_first(self):
+        import sqlite3, urllib.error
+        conn = sqlite3.connect(":memory:"); conn.row_factory = sqlite3.Row; conn.executescript(self.c.SCHEMA)
+        for i, isin in enumerate(("IE00B4L5Y983", "FR0000120271")):
+            conn.execute("INSERT INTO assets(id,name,isin,cls,source) VALUES(?,?,?,'Actions','auto')", ("a%d" % i, "A%d" % i, isin))
+            conn.execute("INSERT INTO positions VALUES('pea',?,1,NULL)", ("a%d" % i,))
+        self.pages = {"yahoo.com": urllib.error.HTTPError("u", 429, "Too Many Requests", {}, None)}
+        mock, pause = self.c.MOCK, self.c.PAUSE
+        self.c.MOCK, self.c.PAUSE = False, 0
+        try:
+            res = self.c.update_prices(conn)
+        finally:
+            self.c.MOCK, self.c.PAUSE = mock, pause
+        self.assertEqual(res["fail"], 2)
+        self.assertEqual(sum("yahoo.com" in u for u in self.calls), 1)
+        self.assertIn("non essayé", res["details"][1])
+
 if __name__ == "__main__":
     unittest.main()
