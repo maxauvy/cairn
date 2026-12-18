@@ -51,6 +51,14 @@ La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ail
   - Yahoo refuse souvent les requêtes automatiques (HTTP 429) : après un premier refus, il n'est plus interrogé jusqu'à la fin de l'actualisation. De même pour Boursorama s'il répond 403 ou 429.
 - **Actualisation** : « Actualiser les cours » lance la tâche en arrière-plan et ouvre un panneau qui suit chaque étape (versements récurrents, cours actif par actif, photo du jour) avec son journal. La base reste utilisable pendant ce temps : chaque cours est enregistré dès sa réception. À la fin, un récapitulatif « À vérifier » liste les actifs sans cours (avec la raison donnée par chaque site), ceux dont le cours n'a été obtenu qu'après le rejet d'une page ou d'un cours, et les sites qui ont refusé les requêtes. `update` affiche le même journal et le même récapitulatif dans le terminal.
 
+Quand un cours est écarté parce qu'il a plus que doublé ou été divisé par plus de deux depuis la veille, le récapitulatif propose de trancher :
+
+- **division (ou regroupement) d'actions** : proposée quand le rapport est proche d'un facteur usuel (2, 3, 4, 5, 8, 10, 20, 25, 50, 100) ; le cours est enregistré, les parts multipliées et le PRU divisé d'autant ;
+- **le cours précédent était faux** : le cours est enregistré et les cours précédents incohérents avec lui sont retirés de l'historique, jusqu'au premier cours cohérent ;
+- **le cours a vraiment changé** : le cours est enregistré, sans rien modifier d'autre.
+
+Sans décision, rien n'est modifié et le cours est vérifié de nouveau à la prochaine actualisation. Les photos du patrimoine déjà prises ne sont pas recalculées.
+
 `python3 cairn.py update` fait tout sans interface (cours, récurrents, photo du jour). Exemple cron : `0 19 * * 1-5 cd /chemin/repo && python3 cairn.py update`.
 
 ## Objectifs : allocation, projection, fiscalité

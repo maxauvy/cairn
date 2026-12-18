@@ -222,6 +222,14 @@ dialog .row:last-of-type{margin:20px 0 0}
 .recap ul ul li{margin:2px 0}
 .recap .blk{margin:12px 0 0;font-size:12.5px;color:var(--mut)}
 .recap .go{margin-top:12px}
+.decide{margin:10px 0 2px;padding:12px 14px;background:var(--surf);border:1px solid var(--line);border-radius:var(--r-s);font-size:13px}
+.decide p{margin:0 0 8px}
+.decide .opts{display:flex;flex-direction:column;gap:7px;margin:10px 0 12px}
+.decide label{display:flex;gap:8px;align-items:flex-start;cursor:pointer;line-height:1.4}
+.decide label input{margin-top:2px;accent-color:var(--acc)}
+.decide label small{display:block;color:var(--mut);font-size:12px}
+.decide .act{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.decide.done{color:var(--pos);border-color:color-mix(in srgb,var(--pos) 40%,transparent)}
 .spin{display:inline-block;width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;margin-right:8px;vertical-align:-1px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .link{border:0;background:none;padding:0;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font:inherit}
@@ -405,7 +413,7 @@ let O=null,A=null,cur=null;
 async function api(path,body){const r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
   const j=await r.json();if(j.ok===false)throw new Error(j.error);return j}
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",4500)}
-async function load(){O=await api("/api/overview");A=await api("/api/assets");render()}
+async function load(){O=await api("/api/overview");A=await api("/api/assets");render();if(J&&J.result)renderJob()}
 async function op(d,msg){try{await api("/api/op",d);toast(msg||"Enregistré");await load()}catch(e){toast("Erreur : "+e.message)}}
 
 function render(){
@@ -799,13 +807,40 @@ function recap(P){
   const I=P.issues||[],B=P.blocked||[];
   if(!I.length&&!B.length)return `<div class="recap clean">✓ Rien à vérifier : chaque cours a été obtenu sans rejet.</div>`;
   const nf=I.filter(x=>!x.ok).length;
-  return `<div class="recap"><h3>À vérifier</h3><ul>${I.map(x=>`<li class="${x.ok?"":"fail"}"><b>${E(x.name)}</b> <span class="mut">${E(x.isin)}</span>
-    <span class="what">${x.ok?`Cours retenu après rejet : ${E(x.kept)}`:"Aucun cours obtenu : le dernier cours connu reste affiché"}</span>
-    <ul>${x.reasons.map(r=>`<li>${E(r)}</li>`).join("")}</ul></li>`).join("")}</ul>
+  return `<div class="recap"><h3>À vérifier</h3><ul>${I.map(x=>`<li class="${x.ok||x.resolved?"":"fail"}"><b>${E(x.name)}</b> <span class="mut">${E(x.isin)}</span>
+    <span class="what">${x.ok?`Cours retenu après rejet : ${E(x.kept)}`:x.resolved?"Cours validé à la main":"Aucun cours obtenu : le dernier cours connu reste affiché"}</span>
+    <ul>${x.reasons.map(r=>`<li>${E(x.decision?r.replace(/ \(dans ce cas, saisis le nouveau cours à la main\)/,""):r)}</li>`).join("")}</ul>${x.decision?decide(x):""}</li>`).join("")}</ul>
     ${B.length?`<p class="blk">${B.length>1?"Sites ayant":"Site ayant"} refusé les requêtes pendant l'actualisation : ${B.map(E).join(" ; ")}.</p>`:""}
     ${nf?`<p class="blk">Pour un actif sans cours : vérifie son ISIN, ou passe-le en source « manuel » et saisis son cours.</p>`:""}
     ${I.length?`<div class="go"><button class="btn" onclick="jobClose();tab('assets')">Ouvrir « Actifs et cours »</button></div>`:""}</div>`;
 }
+/* Cours écarté par le garde-fou de saut : l'utilisateur tranche (division d'actions, historique faux, vraie variation). */
+function decide(x){
+  const d=x.decision,id="dc-"+x.asset.replace(/\W/g,"_");
+  if(x.resolved)return `<div class="decide done">✓ ${E(x.resolved)}.</div>`;
+  const pos=(O?O.accounts:[]).flatMap(a=>a.positions.filter(p=>p.asset==x.asset).map(p=>({acc:a.name,qty:p.qty,pru:p.avg_cost})));
+  const k=d.split,n=k?(k>1?k:Math.round(1/k)):0,fx=v=>nb(v,4);
+  const who=d.sources.length>1?`${d.sources.slice(0,-1).join(", ")} et ${d.sources.slice(-1)} donnent`:`${d.sources[0]} donne`;
+  const qty=pos.map(p=>`${E(p.acc)} : ${fx(p.qty)} → ${fx(p.qty*k)} parts${p.pru?`, PRU ${fx(p.pru)} → ${fx(p.pru/k)} €`:""}`).join(" ; ");
+  return `<div class="decide" id="${id}">
+    <p>${who} <b>${eur(d.price)}</b>, contre ${eur(d.prev.price)} le ${fdate(d.prev.date)} : ${d.ratio>1?`÷ ${nb(d.ratio,2)}`:`× ${nb(1/d.ratio,2)}`}.
+    ${k?`<b>${k>1?`Probablement une division d'actions par ${n}`:`Probablement un regroupement de ${n} parts en 1`}.</b>`:""} Vérifie sur ton relevé ou le site du gérant, puis choisis :</p>
+    <div class="opts">
+      ${k?`<label><input type="radio" name="${id}" value="split" checked><span>${k>1?`Division par ${n}`:`Regroupement de ${n} en 1`} : enregistrer ${eur(d.price)} et ${k>1?`multiplier les parts par ${n}`:`diviser les parts par ${n}`}${pos.length?`<small>${qty}</small>`:""}</span></label>`:""}
+      <label><input type="radio" name="${id}" value="wrong"><span>Le cours précédent était faux : enregistrer ${eur(d.price)} et retirer de l'historique les cours incohérents (${eur(d.prev.price)} le ${fdate(d.prev.date)}…)</span></label>
+      <label><input type="radio" name="${id}" value="real"><span>Le cours a vraiment changé : enregistrer ${eur(d.price)} sans rien modifier d'autre</span></label>
+    </div>
+    <div class="act"><button class="btn p" data-dc="${E(x.asset)}">Valider</button><span class="sub">ou ne rien faire : le cours sera vérifié de nouveau à la prochaine actualisation.</span></div></div>`;
+}
+async function decideGo(asset){
+  const x=J.result.prices.issues.find(i=>i.asset==asset),d=x.decision,id="dc-"+asset.replace(/\W/g,"_");
+  const c=(document.querySelector(`input[name="${id}"]:checked`)||{}).value;
+  if(!c){toast("Choisis d'abord une des propositions");return}
+  await op({type:"acceptprice",asset,price:d.price,date:d.date,source:d.source,ticker:d.ticker,split:c=="split"?d.split:1,drop_wrong:c=="wrong"},
+    c=="split"?"Cours et parts mis à jour":"Cours enregistré");
+  J=await api("/api/refresh");renderJob();
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-dc]");if(b)decideGo(b.dataset.dc)});
 async function poll(){
   clearTimeout(jobT);
   try{const was=J&&J.running;J=await api("/api/refresh");renderJob();
