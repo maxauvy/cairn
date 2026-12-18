@@ -109,6 +109,8 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 FT = "https://markets.ft.com/data/"
 BOURSO = "https://www.boursorama.com/"
 PAUSE = 0.4  # secondes entre deux actifs, pour ne pas solliciter les sites trop vite
+STALE_DAYS = 45  # une cotation plus ancienne est celle d'une place abandonnée : page écartée
+JUMP = 2.0  # un cours plus de 2 fois plus haut ou plus bas que le précédent est écarté (erreur d'unité ou de place)
 
 
 class Blocked(RuntimeError):
@@ -229,8 +231,13 @@ def fetch_ft(asset, log=_nolog):
     raise RuntimeError("titre introuvable sur FT, ou impossible à vérifier : s'il n'est coté nulle part, passe-le en source « manuel »")
 
 
+def num_fr(txt):
+    return float(re.sub(r"[\s\u00a0\u202f]", "", txt).replace(",", "."))
+
+
 def bourso_quote(page):
-    """Cours, devise, ISIN affiché, nom, symbole Boursorama et date du cours (AAAA-MM-JJ ou None) d'une page de cotation."""
+    """Cours, devise, ISIN affiché, nom, symbole Boursorama, date du cours (AAAA-MM-JJ ou None) et, pour une
+    cotation en devise, sa « valeur indicative » en euros calculée par Boursorama (ou None)."""
     isin = re.search(r'class="c-faceplate__isin">\s*([A-Z]{2}[A-Z0-9]{9}[0-9])', page)
     if not isin:
         raise RuntimeError("aucune page de cotation pour cet ISIN")
@@ -256,9 +263,10 @@ def bourso_quote(page):
             date = "%s-%s-%s" % (m.group(3), m.group(2), m.group(1))
     if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         date = None
-    value = float(re.sub(r"[\s\u00a0\u202f]", "", price.group(1)).replace(",", "."))
+    value = num_fr(price.group(1))
+    ind = re.search(r'c-faceplate__indicative-value">\s*([0-9][0-9\s\u00a0\u202f]*(?:,[0-9]+)?)\s*EUR', page)
     name = re.sub(r"\s+Cours\s.*$", "", html_unescape(name.group(1))).strip() if name else ""  # « TOTALENERGIES Cours Action TTE, … »
-    return value, cur.group(1), isin.group(1), name, sym, date
+    return value, cur.group(1), isin.group(1), name, sym, date, num_fr(ind.group(1)) if ind else None
 
 
 def fetch_bourso(asset, log=_nolog):
@@ -276,12 +284,18 @@ def fetch_bourso(asset, log=_nolog):
         if e.code in (403, 429):
             raise Blocked("refuse les requêtes automatiques (HTTP %d)" % e.code)
         raise
-    price, cur, shown, name, sym, date = bourso_quote(page)
+    price, cur, shown, name, sym, date, indicative = bourso_quote(page)
     if shown != isin:
         raise RuntimeError("page d'un autre titre (%s)" % shown)
-    log("Boursorama : %s, %s %s%s" % (name or sym, ("%g" % price).replace(".", ","), cur, " au %s" % date if date else ""))
+    log("Boursorama : %s (%s), %s %s%s" % (name or sym, sym, ("%g" % price).replace(".", ","), cur, " au %s" % date if date else ""))
+    # La recherche mène parfois à une place abandonnée (ex. une cotation londonienne arrêtée depuis des années).
+    if date and (D(today()) - D(date)).days > STALE_DAYS:
+        raise RuntimeError("place de cotation %s abandonnée : dernier cours le %s" % (sym, date))
+    eur = price * fx_to_eur(cur)
+    if indicative and abs(eur - indicative) > 0.05 * indicative:  # unité de cotation mal lue (pence, centimes…)
+        raise RuntimeError("conversion incohérente sur %s : %s calculés, %s affichés par Boursorama" % (sym, fmt_eur(eur), fmt_eur(indicative)))
     src = "boursorama:%s%s%s" % (sym or isin, "" if cur == "EUR" else " (%s→EUR)" % cur, " · %s" % name if name else "")
-    return price * fx_to_eur(cur), "bourso:" + (sym or isin), src, date
+    return eur, "bourso:" + (sym or isin), src, date
 
 
 def yahoo_chart(sym):
@@ -341,6 +355,8 @@ def fetch_one(conn, a, state=None, log=_nolog):
     if (a["ticker"] or "").startswith("bourso:"):
         sources.insert(0, sources.pop(1))
     blocked = state.setdefault("blocked", set())
+    prev = conn.execute("SELECT price, date FROM prices WHERE asset=? AND date<? AND price>0 ORDER BY date DESC LIMIT 1",
+                        (a["id"], today())).fetchone()
     errs = []
     for i, (label, fn) in enumerate(sources):
         if label in blocked:
@@ -350,7 +366,11 @@ def fetch_one(conn, a, state=None, log=_nolog):
             continue
         try:
             r = tuple(fn(a, log))
-            return r + (None,) * (4 - len(r))
+            r += (None,) * (4 - len(r))
+            if prev and not (1 / JUMP <= r[0] / prev[0] <= JUMP):
+                raise RuntimeError("cours écarté : %s, contre %s le %s ; erreur d'unité ou de place de cotation, ou division "
+                                   "d'actions (dans ce cas, saisis le nouveau cours à la main)" % (fmt_eur(r[0]), fmt_eur(prev[0]), prev[1]))
+            return r
         except Blocked as e:
             blocked.add(label)
             errs.append("%s : %s" % (label, e))

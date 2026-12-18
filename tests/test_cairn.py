@@ -193,13 +193,14 @@ def ft_page(cur, price, isin="", name="Titre"):
             '<span>Price (%s)</span><span class="mod-ui-data-list__value">%s</span><td>%s</td>' % (name, cur, price, isin))
 
 
-def bourso_page(isin, price, cur="EUR", sym="MP-1", name="Titre", trade=None, nav=None):
+def bourso_page(isin, price, cur="EUR", sym="MP-1", name="Titre", trade=None, nav=None, indicative=None):
     """Page de cotation Boursorama réduite à ce que lit Cairn. Le bandeau du site (Dow Jones) porte aussi une date."""
     init = lambda sy, d: '<div data-ist-init="%s"></div>' % json.dumps({"symbol": sy, "tradeDate": d}).replace('"', "&quot;")
     return ('<title>%s - %s - Cours - Boursorama</title>' % (name, isin) + init("$INDU", "2001-01-01 00:00:00") +
             '<div data-ist="%s"><span class="c-instrument c-instrument--last" data-ist-last>%s</span>'
             '<span class="c-faceplate__price-currency"> %s</span></div><h2 class="c-faceplate__isin">%s - Gérant</h2>' % (sym, price, cur, isin) +
-            (init(sym, trade) if trade else "") + ("OPCVM dernier cours connu au %s" % nav if nav else ""))
+            (init(sym, trade) if trade else "") + ("OPCVM dernier cours connu au %s" % nav if nav else "") +
+            ('<span class="c-faceplate__indicative-value">%s EUR</span>' % indicative if indicative else ""))
 
 
 class Cours(unittest.TestCase):
@@ -224,9 +225,15 @@ class Cours(unittest.TestCase):
             raise RuntimeError("404 " + url)
         self.c.http_get = fake
         self.c._fx.clear()
+        self._today = os.environ.get("CAIRN_TODAY")
+        os.environ["CAIRN_TODAY"] = "2026-06-15"
 
     def tearDown(self):
         self.c.http_get = self._orig
+        if self._today is None:
+            os.environ.pop("CAIRN_TODAY", None)
+        else:
+            os.environ["CAIRN_TODAY"] = self._today
 
     def search(self, *secs):
         return json.dumps({"data": {"security": [dict(symbol=s, url="~/%s/tearsheet/summary?s=%s" % (k, s), isPrimary=i == 0)
@@ -305,23 +312,23 @@ class Cours(unittest.TestCase):
 
     def test_bourso_fund_after_ft_with_nav_date(self):
         # FT ne trouve pas le fonds : Boursorama le trouve, et le cours est daté de la dernière valeur liquidative
-        self.pages = {"boursorama.com/recherche/?query=FR0010135103": bourso_page("FR0010135103", "1\u00a0234,56", nav="02/01/2020")}
+        self.pages = {"boursorama.com/recherche/?query=FR0010135103": bourso_page("FR0010135103", "1\u00a0234,56", nav="12/06/2026")}
         conn = self.db(("FR0010135103", None))
         res = self.update(conn)
         self.assertEqual(res["ok"], 1, res["details"])
-        self.assertEqual(tuple(conn.execute("SELECT date, price FROM prices").fetchone()), ("2020-01-02", 1234.56))
+        self.assertEqual(tuple(conn.execute("SELECT date, price FROM prices").fetchone()), ("2026-06-12", 1234.56))
         a = conn.execute("SELECT ticker, last_status FROM assets").fetchone()
         self.assertEqual(a["ticker"], "bourso:MP-1")
-        self.assertIn("(cours du 2020-01-02)", a["last_status"])
+        self.assertIn("(cours du 2026-06-12)", a["last_status"])
         self.assertFalse(any("yahoo.com" in u for u in self.calls))
 
     def test_bourso_stock_trade_date_and_currency(self):
         self.pages = {"query=US0378331005": bourso_page("US0378331005", "331,19", "USD", "AAPL", "APPLE Cours Action AAPL, Cotation Bourse NASDAQ",
-                                                        trade="2026-12-18 16:03:40"),
+                                                        trade="2026-06-15 16:03:40"),
                       "s=USDEUR": ft_page("EUR", "0.9")}
         price, ticker, src, date = self.c.fetch_bourso({"isin": "US0378331005", "ticker": None})
         self.assertAlmostEqual(price, 331.19 * 0.9)
-        self.assertEqual((ticker, src, date), ("bourso:AAPL", "boursorama:AAPL (USD→EUR) · APPLE", "2026-12-18"))
+        self.assertEqual((ticker, src, date), ("bourso:AAPL", "boursorama:AAPL (USD→EUR) · APPLE", "2026-06-15"))
 
     def test_bourso_page_of_another_security_or_no_result_rejected(self):
         self.pages = {"query=FR0010135103": bourso_page("FR0000120271", "76,5")}
@@ -332,7 +339,7 @@ class Cours(unittest.TestCase):
             self.c.fetch_bourso({"isin": "FR0010135103", "ticker": None})
 
     def test_bourso_tried_first_when_it_gave_last_price_and_ignored_by_yahoo(self):
-        self.pages = {"query=FR0010135103": bourso_page("FR0010135103", "840,28", nav="02/01/2020")}
+        self.pages = {"query=FR0010135103": bourso_page("FR0010135103", "840,28", nav="12/06/2026")}
         conn = self.db(("FR0010135103", "bourso:MP-1"))
         self.assertEqual(self.update(conn)["ok"], 1)
         self.assertEqual(len(self.calls), 1)  # ni FT ni Yahoo
@@ -350,6 +357,34 @@ class Cours(unittest.TestCase):
         self.assertEqual(res["fail"], 2)
         self.assertEqual(sum("boursorama.com" in u for u in self.calls), 1)
         self.assertIn("Boursorama : non essayé", res["details"][1])
+
+
+    def test_bourso_abandoned_listing_rejected(self):
+        # Coloplast : la recherche mène parfois à une cotation londonienne arrêtée en 2022
+        self.pages = {"query=DK0060448595": bourso_page("DK0060448595", "15,88", "GBP", "1u0QBO.L", "COLOPLAST -B-", trade="2022-10-13 14:51:00"),
+                      "s=GBPEUR": ft_page("EUR", "1.2")}
+        with self.assertRaisesRegex(RuntimeError, "abandonnée : dernier cours le 2022-10-13"):
+            self.c.fetch_bourso({"isin": "DK0060448595", "ticker": None})
+
+    def test_bourso_conversion_checked_against_indicative_value(self):
+        self.pages = {"query=DK0060448595": bourso_page("DK0060448595", "8 116,40", "GBP", "1u0QBO.L", trade="2026-06-15 10:00:00",
+                                                        indicative="97,40"),  # cours affiché en pence sous l'étiquette GBP
+                      "s=GBPEUR": ft_page("EUR", "1.2")}
+        with self.assertRaisesRegex(RuntimeError, "conversion incohérente"):
+            self.c.fetch_bourso({"isin": "DK0060448595", "ticker": None})
+        self.pages["query=DK0060448595"] = bourso_page("DK0060448595", "81,164", "GBP", "1u0QBO.L", trade="2026-06-15 10:00:00", indicative="97,40")
+        self.assertAlmostEqual(self.c.fetch_bourso({"isin": "DK0060448595", "ticker": None})[0], 81.164 * 1.2)
+
+    def test_price_jump_rejected_for_any_source(self):
+        self.pages = {"query=DK0060448595": bourso_page("DK0060448595", "9 739,68", trade="2026-06-15 10:00:00")}
+        conn = self.db(("DK0060448595", None))
+        conn.execute("INSERT INTO prices VALUES('a0','2026-06-10',62.28,'ft')")
+        res = self.update(conn)
+        self.assertEqual(res["fail"], 1)
+        self.assertIn("cours écarté", res["details"][0])
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM prices").fetchone()[0], 1)  # rien d'enregistré
+        self.pages = {"query=DK0060448595": bourso_page("DK0060448595", "64,10", trade="2026-06-15 10:00:00")}
+        self.assertEqual(self.update(conn)["ok"], 1)  # variation normale : acceptée
 
 
 class Actualisation(unittest.TestCase):
