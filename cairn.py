@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.environ.get("CAIRN_DB", os.path.join(HERE, "data", "cairn.db"))
 MOCK = os.environ.get("CAIRN_MOCK") == "1"  # cours simulés, pour tester sans réseau
+MOCK_DELAY = float(os.environ.get("CAIRN_MOCK_DELAY", "0"))  # délai simulé par cours (s), pour voir la progression
 NO_PERF_CLASSES = ("Produits structurés", "Tontine")  # jamais achetés par un versement automatique
 
 SCHEMA = """
@@ -169,7 +170,11 @@ def ft_candidates(isin):
     return [s["url"].lstrip("~/") for s in secs]
 
 
-def fetch_ft(asset):
+def _nolog(msg, level="info", **kw):
+    """Journal par défaut : muet. L'actualisation en passe un qui alimente le panneau ou le terminal."""
+
+
+def fetch_ft(asset, log=_nolog):
     """ISIN -> page de cotation FT (mise en cache dans `ticker`, préfixe 'ft:') -> cours en euros.
 
     Pour un ETF ou un fonds, la page doit citer l'ISIN, sinon elle est écartée : la recherche FT renvoie
@@ -181,6 +186,7 @@ def fetch_ft(asset):
         raise RuntimeError("ISIN invalide (clé de contrôle incorrecte)")
     tk = asset["ticker"] or ""
     cached = tk[3:] if tk.startswith("ft:") else None
+    log("FT : page mémorisée %s" % cached.split("s=")[-1] if cached else "FT : aucune page mémorisée")
     def equity_ok(path):
         exch = (path.split("s=")[-1].split(":") + [""])[1]
         return exch in EXCHANGES.get(isin[:2], ())
@@ -188,6 +194,8 @@ def fetch_ft(asset):
     def search():  # une seule recherche par actif
         if not found:
             found.append(ft_candidates(isin)[:6])
+            log("FT : recherche par ISIN, %s" % ("%d page(s) : %s" % (len(found[0]), ", ".join(p.split("s=")[-1] for p in found[0]))
+                                                 if found[0] else "aucun résultat"))
         return found[0]
     tried, errs = set(), []
     for paths in (lambda: [cached] if cached else [],
@@ -198,18 +206,19 @@ def fetch_ft(asset):
             if path in tried:
                 continue
             tried.add(path)
+            sym = path.split("s=")[-1]
             try:
                 price, cur, isins, name = ft_quote(path)
                 equity = path.startswith("equities/")
                 if not equity and isin not in isins:
                     raise RuntimeError("page d'un autre titre")
-                sym = path.split("s=")[-1]
                 src = "ft:" + sym + ("" if cur == "EUR" else " (%s→EUR)" % cur)
                 if equity:  # FT n'affiche pas l'ISIN des actions : le nom permet de repérer une erreur
                     src += " · %s (action : vérifie le nom)" % (name or "?")
                 return price * fx_to_eur(cur), "ft:" + path, src
             except Exception as e:
                 errs.append(str(e)[:60])
+                log("FT : %s écartée (%s)" % (sym, str(e)[:80]), "warn")
     raise RuntimeError("titre introuvable sur FT, ou impossible à vérifier : s'il n'est coté nulle part, passe-le en source « manuel »")
 
 
@@ -224,10 +233,11 @@ def yahoo_chart(sym):
     return float(meta["regularMarketPrice"]), meta.get("currency", "EUR")
 
 
-def fetch_yahoo(asset):
+def fetch_yahoo(asset, log=_nolog):
     """Secours : ISIN -> symbole Yahoo -> cours en euros."""
     tk = asset["ticker"] or ""
     syms = [tk] if tk and not tk.startswith("ft:") else []
+    log("Yahoo : symbole mémorisé %s" % syms[0] if syms else "Yahoo : recherche du symbole par ISIN")
     if not syms:
         try:
             j = json.loads(http_get("https://query2.finance.yahoo.com/v1/finance/search?q=%s&quotesCount=8&newsCount=0" % asset["isin"]))
@@ -236,13 +246,15 @@ def fetch_yahoo(asset):
                 raise YahooBlocked("refuse les requêtes automatiques (HTTP 429)")
             raise
         syms = [q["symbol"] for q in j.get("quotes", []) if q.get("symbol")][:4]
+        log("Yahoo : %s" % ("symboles candidats " + ", ".join(syms) if syms else "aucun symbole trouvé"))
     best = None
     for s in syms:
         try:
             p, cur = yahoo_chart(s)
         except YahooBlocked:
             raise
-        except Exception:
+        except Exception as e:
+            log("Yahoo : %s sans cours (%s)" % (s, str(e)[:60]), "warn")
             continue
         if cur == "EUR":
             return p, s, "yahoo:" + s
@@ -253,9 +265,10 @@ def fetch_yahoo(asset):
     raise RuntimeError("aucun symbole Yahoo pour cet ISIN")
 
 
-def fetch_one(conn, a, state=None):
+def fetch_one(conn, a, state=None, log=_nolog):
     state = state if state is not None else {}
     if MOCK:
+        time.sleep(MOCK_DELAY)
         last = latest_price(conn, a["id"])
         base = last[0] if last else 100.0
         return round(base * (1 + random.uniform(-0.01, 0.012)), 4), None, "simulé"
@@ -263,38 +276,62 @@ def fetch_one(conn, a, state=None):
     for label, fn in (("FT", fetch_ft), ("Yahoo", fetch_yahoo)):
         if label == "Yahoo" and state.get("yahoo_blocked"):
             errs.append("Yahoo : non essayé, il refuse les requêtes automatiques depuis le début de l'actualisation")
+            log("Yahoo : non essayé, il refuse les requêtes automatiques depuis le début de l'actualisation", "warn")
             continue
         try:
-            return fn(a)
+            return fn(a, log)
         except YahooBlocked as e:
             state["yahoo_blocked"] = True
             errs.append("Yahoo : %s" % e)
+            log("Yahoo %s : il ne sera plus interrogé pendant cette actualisation" % e, "warn")
         except Exception as e:
             errs.append("%s : %s" % (label, str(e)[:120]))
+            if label == "FT":
+                log("FT : échec (%s), essai sur Yahoo en secours" % str(e)[:120], "warn")
     raise RuntimeError(" | ".join(errs))
 
 
-def update_prices(conn):
+def fmt_eur(x):
+    return "{:,.2f}".format(x).replace(",", "\u202f").replace(".", ",") + " €"
+
+
+def fmt_s(x):
+    return ("%.1f s" % x).replace(".", ",")
+
+
+def update_prices(conn, log=_nolog):
+    """Cherche les cours en ligne. Aucune écriture n'est en cours pendant les requêtes réseau :
+    chaque cours est enregistré (et la base libérée) dès qu'il est reçu."""
     res = {"ok": 0, "fail": 0, "details": []}
     _fx.clear()
-    state, first = {}, True
-    for a in conn.execute("SELECT * FROM assets WHERE source='auto' AND isin IS NOT NULL AND isin<>''").fetchall():
+    state, todo, skipped = {}, [], 0
+    for a in conn.execute("SELECT * FROM assets WHERE source='auto' AND isin IS NOT NULL AND isin<>'' ORDER BY name").fetchall():
         used = conn.execute("SELECT 1 FROM positions WHERE asset=? AND qty>0", (a["id"],)).fetchone()
         recur = conn.execute("SELECT 1 FROM recurring WHERE alloc LIKE ?", ("%" + a["id"] + "%",)).fetchone()
-        if not used and not recur:
-            continue
-        if not MOCK and not first:
+        if used or recur:
+            todo.append(a)
+        else:
+            skipped += 1
+    log("%d actif(s) à coter%s" % (len(todo), ", %d ignoré(s) car sans position ni versement récurrent" % skipped if skipped else ""),
+        done=0, total=len(todo))
+    for i, a in enumerate(todo):
+        if not MOCK and i:
             time.sleep(PAUSE)
-        first = False
+        log("%s (%s)" % (a["name"], a["isin"]), "asset", current=a["name"])
+        t0 = time.time()
         try:
-            price, sym, src = fetch_one(conn, a, state)
+            price, sym, src = fetch_one(conn, a, state, log)
             conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (a["id"], today(), price, src))
             conn.execute("UPDATE assets SET last_status=?, ticker=COALESCE(?,ticker) WHERE id=?", ("ok " + today() + " " + src, sym, a["id"]))
+            conn.commit()
             res["ok"] += 1
+            log("%s : %s (%s, %s)" % (a["name"], fmt_eur(price), src, fmt_s(time.time() - t0)), "ok", done=i + 1)
         except Exception as e:
             conn.execute("UPDATE assets SET last_status=? WHERE id=?", ("échec " + today() + " : " + str(e)[:300], a["id"]))
+            conn.commit()
             res["fail"] += 1
             res["details"].append("%s (%s) : %s" % (a["name"], a["isin"], e))
+            log("%s : échec après %s (%s)" % (a["name"], fmt_s(time.time() - t0), str(e)[:300]), "fail", done=i + 1)
     conn.execute("INSERT OR REPLACE INTO meta VALUES('last_price_update',?)", (dt.datetime.now().strftime("%Y-%m-%d %H:%M"),))
     conn.commit()
     return res
@@ -361,7 +398,7 @@ def apply_buy(conn, acct, asset, euro):
         conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (acct, asset, qty0 - dq, cost0))
 
 
-def process_recurring(conn, upto=None):
+def process_recurring(conn, upto=None, log=_nolog):
     upto = D(upto or today())
     n = 0
     for r in conn.execute("SELECT * FROM recurring WHERE active=1").fetchall():
@@ -372,6 +409,8 @@ def process_recurring(conn, upto=None):
             if acct["status"] == "ok":
                 for asset, e in split(conn, r["account"], r["amount"], r["alloc"]):
                     apply_buy(conn, r["account"], asset, e)
+            log("%s : %s au %s%s" % (acct["name"], fmt_eur(r["amount"]), due.isoformat(),
+                                     "" if acct["status"] == "ok" else " (compte à compléter : versé, pas d'achat)"), "ok")
             due = add_month(due, r["day"])
             n += 1
         conn.execute("UPDATE recurring SET next_due=? WHERE id=?", (due.isoformat(), r["id"]))
@@ -764,10 +803,11 @@ def milestones(accounts):
     return sorted(keep, key=lambda m: m["date"])
 
 
-def snapshot(conn):
+def snapshot(conn, log=_nolog):
     o = build(conn)
     conn.execute("INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?)", (today(), o["total"], o["tracked_value"], o["tracked_invested"]))
     conn.commit()
+    log("Patrimoine du %s : %s" % (today(), fmt_eur(o["total"])), "ok")
 
 
 # ---------------------------------------------------------------- opérations
@@ -920,12 +960,65 @@ def export_json(path):
     print("Export écrit :", path)
 
 
-def update_all():
+def update_all(log=_nolog):
     conn = connect()
-    n = process_recurring(conn)
-    res = update_prices(conn)
-    snapshot(conn)
+    try:
+        log("Versements récurrents", "step")
+        n = process_recurring(conn, log=log)
+        if not n:
+            log("Aucun versement dû")
+        log("Cours", "step")
+        res = update_prices(conn, log)
+        log("Photo du jour", "step")
+        snapshot(conn, log)
+    finally:
+        conn.close()
     return dict(recurring_added=n, prices=res)
+
+
+# ---------------------------------------------------------------- actualisation en arrière-plan
+# Une seule à la fois ; l'interface suit sa progression via GET /api/refresh.
+JOB = dict(id=0, running=False, started=None, finished=None, step=None, done=0, total=0, current=None, log=[], result=None, error=None)
+JOB_LOCK = threading.Lock()
+
+
+def job_status():
+    with JOB_LOCK:
+        return json.loads(json.dumps(JOB))
+
+
+def _job_log(msg, level="info", **kw):
+    with JOB_LOCK:
+        JOB["log"].append(dict(t=dt.datetime.now().strftime("%H:%M:%S"), level=level, msg=msg))
+        del JOB["log"][:-500]
+        if level == "step":
+            JOB["step"] = msg
+        for k in ("done", "total", "current"):
+            if k in kw:
+                JOB[k] = kw[k]
+
+
+def _run_job():
+    t0 = time.time()
+    try:
+        r, err = update_all(_job_log), None
+        _job_log("Terminé en %s" % fmt_s(time.time() - t0), "done")
+    except Exception as e:
+        r, err = None, str(e)
+        _job_log("Interrompu : %s" % e, "fail")
+    with JOB_LOCK:
+        JOB.update(running=False, finished=dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), current=None, result=r, error=err)
+
+
+def start_refresh():
+    """Lance une actualisation si aucune n'est en cours. Retourne True si elle vient d'être lancée."""
+    with JOB_LOCK:
+        if JOB["running"]:
+            return False
+        JOB.update(id=JOB["id"] + 1, running=True, started=dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), finished=None,
+                   step=None, done=0, total=0, current=None, log=[], result=None, error=None)
+    threading.Thread(target=_run_job, daemon=True).start()
+    return True
 
 
 # ---------------------------------------------------------------- serveur web
@@ -950,6 +1043,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, json.dumps(build(conn)))
             finally:
                 conn.close()
+        if self.path == "/api/refresh":
+            return self._send(200, json.dumps(job_status()))
         if self.path == "/api/assets":
             conn = connect()
             rows = []
@@ -970,7 +1065,8 @@ class H(BaseHTTPRequestHandler):
                     do_op(conn, d)
                     return self._send(200, json.dumps({"ok": True}))
                 if self.path == "/api/refresh":
-                    return self._send(200, json.dumps(dict(ok=True, **update_all())))
+                    launched = start_refresh()
+                    return self._send(200, json.dumps(dict(job_status(), ok=True, launched=launched)))
                 self._send(404, "{}")
             finally:
                 conn.close()
@@ -1013,8 +1109,11 @@ if __name__ == "__main__":
     elif a.cmd == "serve":
         serve(a.port, not a.no_browser)
     elif a.cmd == "update":
-        r = update_all()
-        print("Versements ajoutés : %d | cours mis à jour : %d | échecs : %d" % (r["recurring_added"], r["prices"]["ok"], r["prices"]["fail"]))
+        def cli_log(msg, level="info", **kw):
+            mark = {"step": "\n== ", "asset": "\n  ", "ok": "    ok  ", "fail": "    !!  ", "warn": "    ..  "}.get(level, "    ")
+            print(mark + msg, flush=True)
+        r = update_all(cli_log)
+        print("\nVersements ajoutés : %d | cours mis à jour : %d | échecs : %d" % (r["recurring_added"], r["prices"]["ok"], r["prices"]["fail"]))
         for line in r["prices"]["details"]:
             print("  -", line)
     elif a.cmd == "export":

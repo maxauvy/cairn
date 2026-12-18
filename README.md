@@ -47,6 +47,7 @@ La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ail
   - Un ETF ou un fonds n'est retenu que si sa page FT cite l'ISIN : la recherche FT renvoie un titre approchant quand elle ne trouve pas. FT n'affiche pas l'ISIN des actions : une action n'est retenue que si sa place de cotation correspond au pays de l'ISIN, et son nom est affiché dans « Actifs et cours » pour vérification.
   - Les cotations en euros sont préférées ; sinon le cours est converti au taux de change FT.
   - Yahoo refuse souvent les requêtes automatiques (HTTP 429) : après un premier refus, il n'est plus interrogé jusqu'à la fin de l'actualisation.
+- **Actualisation** : « Actualiser les cours » lance la tâche en arrière-plan et ouvre un panneau qui suit chaque étape (versements récurrents, cours actif par actif, photo du jour) avec son journal. La base reste utilisable pendant ce temps : chaque cours est enregistré dès sa réception. `update` affiche le même journal dans le terminal.
 
 `python3 cairn.py update` fait tout sans interface (cours, récurrents, photo du jour). Exemple cron : `0 19 * * 1-5 cd /chemin/repo && python3 cairn.py update`.
 

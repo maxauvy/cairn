@@ -179,6 +179,41 @@ dialog .row:last-of-type{margin:20px 0 0}
   .bar{gap:10px;padding:10px 16px}
   main,#status{padding-left:16px;padding-right:16px}
 }
+/* ---------- panneau d'actualisation ---------- */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--surf);border-left:1px solid var(--line);box-shadow:-24px 0 60px rgba(10,20,20,.18);z-index:15;display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
+.drawer.open{transform:none;visibility:visible;transition:transform .22s ease}
+.dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 22px 16px;border-bottom:1px solid var(--line)}
+.dhead h2{margin:0 0 3px}
+.dbody{flex:1;overflow:auto;padding:18px 22px}
+.dfoot{padding:14px 22px 18px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mut);display:flex;flex-direction:column;gap:10px}
+.dfoot .sum{color:var(--ink);font-size:13.5px}
+.steps{list-style:none;margin:0 0 18px;padding:0;display:flex;flex-direction:column;gap:10px}
+.steps li{display:flex;gap:11px;align-items:center;font-size:14px;color:var(--mut)}
+.steps li.run,.steps li.ok{color:var(--ink)}.steps li.run{font-weight:600}.steps li.fail{color:var(--neg);font-weight:600}
+.steps .dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:10px;font-weight:700;line-height:1}
+.steps li.ok .dot{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.steps li.fail .dot{background:var(--neg);border-color:var(--neg);color:#fff}
+.steps li.run .dot{border-color:var(--acc);border-right-color:transparent;animation:spin .8s linear infinite}
+.steps em{font-style:normal;font-weight:400;color:var(--mut);margin-left:auto}
+.prog{height:6px;background:var(--sunk);border-radius:3px;overflow:hidden;margin:0 0 6px}
+.prog i{display:block;height:100%;background:var(--acc);transition:width .3s ease}
+#jobProg{margin:-6px 0 18px 29px}
+#jobProg:empty{display:none}
+.log{list-style:none;margin:0;padding:12px 0 0;font-size:12.5px;border-top:1px solid var(--line)}
+.log li{display:grid;grid-template-columns:56px 1fr;gap:6px;padding:2px 0;color:var(--mut)}
+.log time{opacity:.75}
+.log li.step{margin-top:12px;color:var(--ink);font-weight:600}
+.log li:first-child{margin-top:0}
+.log li.asset{margin-top:6px;color:var(--ink)}
+.log li.ok span{color:var(--ink)}.log li.ok span::before{content:"✓ ";color:var(--pos);font-weight:700}
+.log li.warn span{color:var(--warn)}
+.log li.fail span{color:var(--neg)}.log li.fail span::before{content:"✕ ";font-weight:700}
+.log li.done{margin-top:12px;color:var(--pos);font-weight:600}
+.spin{display:inline-block;width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;margin-right:8px;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.link{border:0;background:none;padding:0;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font:inherit}
+.link:hover{color:var(--ink)}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -305,6 +340,11 @@ dialog .row:last-of-type{margin:20px 0 0}
 
 <dialog id="dlg"><form method="dialog" id="opForm"></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
+<aside id="job" class="drawer" aria-labelledby="jobT">
+  <div class="dhead"><div><h2 id="jobT">Actualisation</h2><div class="sub" id="jobSub" aria-live="polite"></div></div><button class="btn x" id="jobX" aria-label="Fermer le panneau">×</button></div>
+  <div class="dbody"><ol class="steps" id="jobSteps"></ol><div id="jobProg"></div><ol class="log" id="jobLog"></ol></div>
+  <div class="dfoot" id="jobFoot"></div>
+</aside>
 
 <script>
 const $=s=>document.querySelector(s);
@@ -327,7 +367,8 @@ async function op(d,msg){try{await api("/api/op",d);toast(msg||"Enregistré");aw
 
 function render(){
   const lu=O.meta.last_price_update;
-  $("#status").textContent=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu)}`:", cours jamais actualisés : utilise « Actualiser les cours »");
+  $("#status").innerHTML=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu.slice(0,10))} à ${E(lu.slice(11))}`:", cours jamais actualisés : utilise « Actualiser les cours »")+
+    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>`;
   let b="";
   if(O.incomplete.length)b+=`<div class="banner">Comptes à compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.</div>`;
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
@@ -662,9 +703,49 @@ function tab(t){document.querySelectorAll("main>section").forEach(s=>s.classList
 document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>tab(b.dataset.t));
 $(".brand").onclick=e=>{e.preventDefault();tab("over")};
 $("#bAdd").onclick=()=>opDialog("deposit");
-$("#bRefresh").onclick=async()=>{const b=$("#bRefresh");b.disabled=true;b.textContent="Actualisation…";
-  try{const r=await api("/api/refresh",{});toast(`Cours : ${r.prices.ok} ok, ${r.prices.fail} échec(s). Versements ajoutés : ${r.recurring_added}`);await load()}catch(e){toast("Erreur : "+e.message)}
-  b.disabled=false;b.textContent="Actualiser les cours"};
+/* ---------- actualisation : tâche de fond côté serveur, suivie ici ---------- */
+let J=null,jobT=null;
+const STEPS=["Versements récurrents","Cours","Photo du jour"];
+const tdate=s=>new Date(s.replace(" ","T"));
+const dur=(a,b)=>{const n=Math.max(0,Math.round(((b?tdate(b):new Date())-tdate(a))/1000));return n<60?n+" s":Math.floor(n/60)+" min "+String(n%60).padStart(2,"0")+" s"};
+function jobOpen(){const d=$("#job");d.classList.add("open");renderJob();if(!J)poll();$("#jobX").focus()}
+function jobClose(){$("#job").classList.remove("open");$("#bRefresh").focus()}
+function summary(r){return `${r.prices.ok} cours à jour, ${r.prices.fail} échec${r.prices.fail>1?"s":""}, ${r.recurring_added} versement${r.recurring_added>1?"s":""} récurrent${r.recurring_added>1?"s":""} ajouté${r.recurring_added>1?"s":""}`}
+function renderJob(){
+  const b=$("#bRefresh"),run=J&&J.running;
+  b.innerHTML=run?`<span class="spin" aria-hidden="true"></span>Actualisation${J.step=="Cours"&&J.total?` ${J.done}/${J.total}`:"…"}`:"Actualiser les cours";
+  b.title=run?"Voir la progression":"";
+  if(!$("#job").classList.contains("open"))return;
+  const foot=$("#jobFoot");
+  if(!J||!J.id){
+    $("#jobSub").textContent="Aucune actualisation depuis le lancement du serveur.";
+    $("#jobSteps").innerHTML=STEPS.map(s=>`<li><span class="dot"></span>${s}</li>`).join("");$("#jobProg").innerHTML="";
+    $("#jobLog").innerHTML=`<li style="display:block">L'actualisation ajoute les versements récurrents dus, cherche le cours de chaque actif automatique par son ISIN (Yahoo Finance, puis FT Markets en secours), puis enregistre la photo du jour. Le serveur garde le journal de la dernière actualisation jusqu'à son arrêt.</li>`;
+    foot.innerHTML=`<div><button class="btn p" onclick="startJob()">Lancer l'actualisation</button></div>`;return}
+  $("#jobSub").textContent=run?`En cours depuis ${dur(J.started)}`:J.error?`Interrompue le ${fdate(J.finished.slice(0,10))} à ${J.finished.slice(11)}`:`Terminée le ${fdate(J.finished.slice(0,10))} à ${J.finished.slice(11)}, en ${dur(J.started,J.finished)}`;
+  const idx=STEPS.indexOf(J.step);
+  $("#jobSteps").innerHTML=STEPS.map((s,i)=>{const st=!run&&!J.error?"ok":i<idx?"ok":i==idx?(run?"run":"fail"):"";
+    const extra=s=="Cours"&&J.total&&i<=idx?`<em>${J.done} / ${J.total}</em>`:"";
+    return `<li class="${st}"><span class="dot">${st=="ok"?"✓":st=="fail"?"!":""}</span>${s}${extra}</li>`}).join("");
+  $("#jobProg").innerHTML=run&&J.step=="Cours"&&J.total?`<div class="prog"><i style="width:${J.done/J.total*100}%"></i></div><div class="sub">${J.current?"En cours : "+E(J.current):""}</div>`:"";
+  const lg=$("#jobLog"),box=lg.parentNode,atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<40;
+  lg.innerHTML=J.log.map(l=>`<li class="${l.level}"><time>${l.t}</time><span>${E(l.msg)}</span></li>`).join("");
+  if(atEnd)box.scrollTop=box.scrollHeight;
+  foot.innerHTML=run?`<span>La base reste utilisable pendant l'actualisation : chaque cours est enregistré dès qu'il est reçu. Tu peux fermer ce panneau.</span>`
+    :`${J.result?`<span class="sum">${summary(J.result)}.</span>`:""}${J.result&&J.result.prices.fail?`<span>Pour un actif en échec, vérifie son ISIN ou passe-le en source manuelle dans « Actifs et cours ».</span>`:""}<div><button class="btn" onclick="startJob()">Relancer l'actualisation</button></div>`;
+}
+async function poll(){
+  clearTimeout(jobT);
+  try{const was=J&&J.running;J=await api("/api/refresh");renderJob();
+    if(J.running)jobT=setTimeout(poll,600);
+    else if(was){toast(J.error?"Actualisation interrompue : "+J.error:"Actualisation terminée : "+summary(J.result));await load()}}
+  catch(e){jobT=setTimeout(poll,2000)}
+}
+async function startJob(){$("#job").classList.add("open");try{J=await api("/api/refresh",{});renderJob();poll()}catch(e){toast("Erreur : "+e.message)}}
+$("#bRefresh").onclick=()=>J&&J.running?jobOpen():startJob();
+$("#jobX").onclick=jobClose;
+addEventListener("keydown",e=>{if(e.key=="Escape"&&$("#job").classList.contains("open")&&!$("#dlg").open)jobClose()});
+poll();
 load().then(()=>{const h=location.hash.slice(1).split(":");if(h[0]){if(h[1])cur=h[1];tab(h[0]);selectAcc()}}).catch(e=>toast("Erreur de chargement : "+e.message));
 </script>
 </body>
