@@ -1,0 +1,29 @@
+{
+  "accounts": [
+    {"id": "pea", "name": "PEA exemple", "kind": "PEA", "avail": "Disponible", "opened": "2024-03-01"},
+    {"id": "per", "name": "PER exemple", "kind": "PER", "avail": "Bloqué", "opened": "2024-03-01"},
+    {"id": "scpi", "name": "SCPI exemple", "kind": "SCPI", "avail": "Peu liquide", "opened": "2024-06-01"},
+    {"id": "livret", "name": "Livret exemple", "kind": "Livret", "avail": "Immédiat", "opened": "2020-01-01", "track_perf": 0}
+  ],
+  "assets": [
+    {"id": "etf_world", "name": "ETF Monde (exemple)", "isin": "IE00B4L5Y983", "cls": "Actions", "source": "auto"},
+    {"id": "fe", "name": "Fonds euro (exemple)", "isin": "", "cls": "Fonds euros", "source": "manual"},
+    {"id": "scpi_part", "name": "SCPI exemple (part)", "isin": "", "cls": "Immobilier", "source": "manual", "whole_units": 1},
+    {"id": "livret_cash", "name": "Livret", "isin": "", "cls": "Livrets", "source": "manual"}
+  ],
+  "positions": [
+    {"account": "pea", "asset": "etf_world", "qty": 10, "avg_cost": 80, "price": 85, "price_date": "2026-01-02"},
+    {"account": "per", "asset": "fe", "qty": 1000, "avg_cost": 1, "price": 1.04, "price_date": "2026-01-02"},
+    {"account": "scpi", "asset": "scpi_part", "qty": 5, "avg_cost": 200, "price": 200, "price_date": "2026-01-02"},
+    {"account": "livret", "asset": "livret_cash", "qty": 3000, "avg_cost": 1, "price": 1, "price_date": "2026-01-02"}
+  ],
+  "flows": [
+    {"account": "pea", "date": "2024-03-01", "amount": 800, "label": "versement initial"},
+    {"account": "per", "date": "2024-03-01", "amount": 1000, "label": "versement initial"},
+    {"account": "scpi", "date": "2024-06-01", "amount": 1000, "label": "souscription"}
+  ],
+  "recurring": [
+    {"account": "per", "amount": 100, "day": 5, "next_due": "2026-02-05", "alloc": "prorata"},
+    {"account": "scpi", "amount": 100, "day": 10, "next_due": "2026-02-10", "alloc": "asset:scpi_part"}
+  ]
+}

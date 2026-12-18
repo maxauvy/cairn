@@ -1,0 +1,576 @@
+#!/usr/bin/env python3
+"""Suivi de patrimoine local : base SQLite, cours par ISIN, versements récurrents.
+
+Aucune dépendance (bibliothèque standard Python 3.8+). Aucune donnée ne quitte
+ton ordinateur, sauf les requêtes de cours (ISIN -> prix) vers des sites publics.
+
+Commandes :
+  python3 patrimoine.py init [fichier]     crée la base (vide, ou chargée depuis un export / seed)
+  python3 patrimoine.py import fichier     charge un export ou un seed (--replace : remplace la base)
+  python3 patrimoine.py serve [--port N]   ouvre le tableau de bord (http://127.0.0.1:8765)
+  python3 patrimoine.py update             cours + versements récurrents + photo du jour
+  python3 patrimoine.py export [fichier]   exporte toute la base en JSON (restaurable par import)
+"""
+import argparse, calendar, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
+import threading, urllib.parse, urllib.request, webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DB = os.environ.get("PATRIMOINE_DB", os.path.join(HERE, "data", "patrimoine.db"))
+MOCK = os.environ.get("PATRIMOINE_MOCK") == "1"  # cours simulés, pour tester sans réseau
+NO_PERF_CLASSES = ("Produits structurés", "Tontine")  # jamais achetés par un versement automatique
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts(
+  id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
+  track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS assets(
+  id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
+  ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS positions(
+  account TEXT, asset TEXT, qty REAL, avg_cost REAL, PRIMARY KEY(account, asset));
+CREATE TABLE IF NOT EXISTS prices(
+  asset TEXT, date TEXT, price REAL, source TEXT, PRIMARY KEY(asset, date));
+CREATE TABLE IF NOT EXISTS flows(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, date TEXT, amount REAL, label TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS recurring(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, amount REAL, day INTEGER,
+  next_due TEXT, end TEXT, alloc TEXT DEFAULT 'prorata', active INTEGER DEFAULT 1, note TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS snapshots(date TEXT PRIMARY KEY, total REAL, tracked_value REAL, tracked_invested REAL);
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+"""
+
+
+# ---------------------------------------------------------------- utilitaires
+def today():
+    return os.environ.get("PATRIMOINE_TODAY") or dt.date.today().isoformat()
+
+
+def D(s):
+    return dt.date.fromisoformat(s[:10])
+
+
+def connect():
+    os.makedirs(os.path.dirname(DB), exist_ok=True)
+    conn = sqlite3.connect(DB)
+    conn.row_factory = sqlite3.Row
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def add_month(d, day):
+    y, m = (d.year + (d.month // 12), d.month % 12 + 1)
+    return dt.date(y, m, min(day, calendar.monthrange(y, m)[1]))
+
+
+def xirr(flows):
+    """flows : liste de (date, montant) ; versements négatifs, valeur finale positive."""
+    if len(flows) < 2:
+        return None
+    flows = sorted(flows)
+    d0 = flows[0][0]
+    if (flows[-1][0] - d0).days < 365:
+        return None  # moins d'un an : annualiser extrapole une période trop courte
+    def f(r):
+        return sum(a / (1 + r) ** ((d - d0).days / 365.0) for d, a in flows)
+    lo, hi = -0.95, 10.0
+    try:
+        flo, fhi = f(lo), f(hi)
+    except (OverflowError, ZeroDivisionError):
+        return None
+    if flo * fhi > 0:
+        return None
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        fm = f(mid)
+        if flo * fm <= 0:
+            hi = mid
+        else:
+            lo, flo = mid, fm
+    return (lo + hi) / 2
+
+
+def latest_price(conn, asset):
+    r = conn.execute("SELECT price,date,source FROM prices WHERE asset=? ORDER BY date DESC LIMIT 1", (asset,)).fetchone()
+    return (r["price"], r["date"], r["source"]) if r else None
+
+
+# ---------------------------------------------------------------- cours par ISIN
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
+      "Accept": "application/json,text/html,*/*"}
+
+
+def http_get(url, timeout=15):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def yahoo_chart(sym):
+    j = json.loads(http_get("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=5d&interval=1d" % urllib.parse.quote(sym)))
+    meta = j["chart"]["result"][0]["meta"]
+    return float(meta["regularMarketPrice"]), meta.get("currency", "EUR")
+
+
+def to_eur(price, cur):
+    if cur == "EUR":
+        return price
+    if cur == "GBp":
+        price, cur = price / 100.0, "GBP"
+    fx, _ = yahoo_chart("%sEUR=X" % cur)
+    return price * fx
+
+
+def fetch_yahoo(asset):
+    """ISIN -> symbole Yahoo (mis en cache) -> cours en euros."""
+    syms = [asset["ticker"]] if asset["ticker"] else []
+    if not syms:
+        j = json.loads(http_get("https://query2.finance.yahoo.com/v1/finance/search?q=%s&quotesCount=8&newsCount=0" % asset["isin"]))
+        syms = [q["symbol"] for q in j.get("quotes", []) if q.get("symbol")][:4]
+    best = None
+    for s in syms:
+        try:
+            p, cur = yahoo_chart(s)
+        except Exception:
+            continue
+        if cur == "EUR":
+            return p, s, "yahoo:" + s
+        if best is None:
+            best = (to_eur(p, cur), s, "yahoo:%s (%s→EUR)" % (s, cur))
+    if best:
+        return best
+    raise RuntimeError("aucun symbole Yahoo pour cet ISIN")
+
+
+def fetch_ft(asset):
+    """Secours : Financial Times (fonds et ETF), lecture de la page publique."""
+    for kind in ("funds", "etfs"):
+        try:
+            html = http_get("https://markets.ft.com/data/%s/tearsheet/summary?s=%s:EUR" % (kind, asset["isin"]))
+        except Exception:
+            continue
+        m = re.search(r'Price \(EUR\)[^<]*</span><span class="mod-ui-data-list__value">([0-9][0-9,\.]*)<', html)
+        if m:
+            return float(m.group(1).replace(",", "")), None, "ft:" + kind
+    raise RuntimeError("introuvable sur FT")
+
+
+def fetch_one(conn, a):
+    if MOCK:
+        last = latest_price(conn, a["id"])
+        base = last[0] if last else 100.0
+        return round(base * (1 + random.uniform(-0.01, 0.012)), 4), None, "simulé"
+    errs = []
+    for fn in (fetch_yahoo, fetch_ft):
+        try:
+            return fn(a)
+        except Exception as e:
+            errs.append("%s: %s" % (fn.__name__, str(e)[:80]))
+    raise RuntimeError(" | ".join(errs))
+
+
+def update_prices(conn):
+    res = {"ok": 0, "fail": 0, "details": []}
+    for a in conn.execute("SELECT * FROM assets WHERE source='auto' AND isin IS NOT NULL AND isin<>''").fetchall():
+        used = conn.execute("SELECT 1 FROM positions WHERE asset=? AND qty>0", (a["id"],)).fetchone()
+        recur = conn.execute("SELECT 1 FROM recurring WHERE alloc LIKE ?", ("%" + a["id"] + "%",)).fetchone()
+        if not used and not recur:
+            continue
+        try:
+            price, sym, src = fetch_one(conn, a)
+            conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (a["id"], today(), price, src))
+            conn.execute("UPDATE assets SET last_status=?, ticker=COALESCE(?,ticker) WHERE id=?", ("ok " + today() + " " + src, sym, a["id"]))
+            res["ok"] += 1
+        except Exception as e:
+            conn.execute("UPDATE assets SET last_status=? WHERE id=?", ("échec " + today() + " : " + str(e)[:120], a["id"]))
+            res["fail"] += 1
+            res["details"].append("%s (%s) : %s" % (a["name"], a["isin"], e))
+    conn.execute("INSERT OR REPLACE INTO meta VALUES('last_price_update',?)", (dt.datetime.now().strftime("%Y-%m-%d %H:%M"),))
+    conn.commit()
+    return res
+
+
+# ---------------------------------------------------------------- répartition des versements
+def eligible_weights(conn, acct):
+    rows = conn.execute("SELECT p.asset, p.qty, a.cls FROM positions p JOIN assets a ON a.id=p.asset WHERE p.account=? AND p.qty>0", (acct,)).fetchall()
+    w = {}
+    for r in rows:
+        if r["cls"] in NO_PERF_CLASSES:
+            continue
+        lp = latest_price(conn, r["asset"])
+        if lp:
+            w[r["asset"]] = r["qty"] * lp[0]
+    tot = sum(w.values())
+    return {k: v / tot for k, v in w.items()} if tot > 0 else {}
+
+
+def split(conn, acct, amount, mode):
+    """Retourne [(asset_id|None, montant)] ; None = liquidités du compte."""
+    if mode in (None, "", "prorata"):
+        w = eligible_weights(conn, acct)
+        return [(k, amount * v) for k, v in w.items()] if w else [(None, amount)]
+    if mode == "cash":
+        return [(None, amount)]
+    if mode.startswith("asset:"):
+        return [(mode[6:], amount)]
+    try:
+        pcts = json.loads(mode)  # [{"asset": id, "pct": 10}, ...]
+        tot = sum(float(p["pct"]) for p in pcts)
+        return [(p["asset"], amount * float(p["pct"]) / tot) for p in pcts]
+    except Exception:
+        return [(None, amount)]
+
+
+def apply_buy(conn, acct, asset, euro):
+    if asset is None:
+        conn.execute("UPDATE accounts SET cash=MAX(0,cash+?) WHERE id=?", (euro, acct))
+        return
+    a = conn.execute("SELECT * FROM assets WHERE id=?", (asset,)).fetchone()
+    lp = latest_price(conn, asset)
+    if not a or not lp or lp[0] <= 0:
+        conn.execute("UPDATE accounts SET cash=MAX(0,cash+?) WHERE id=?", (euro, acct))  # pas de cours : on garde en liquidités
+        return
+    price = lp[0]
+    pos = conn.execute("SELECT * FROM positions WHERE account=? AND asset=?", (acct, asset)).fetchone()
+    qty0, cost0 = (pos["qty"], pos["avg_cost"]) if pos else (0.0, None)
+    if euro >= 0:
+        if a["whole_units"]:
+            cash = conn.execute("SELECT cash FROM accounts WHERE id=?", (acct,)).fetchone()["cash"] + euro
+            n = math.floor(cash / price + 1e-9)
+            conn.execute("UPDATE accounts SET cash=? WHERE id=?", (round(cash - n * price, 6), acct))
+            dq = float(n)
+        else:
+            dq = euro / price
+        if dq <= 0:
+            return
+        newq = qty0 + dq
+        newc = ((cost0 or price) * qty0 + price * dq) / newq
+        conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (acct, asset, newq, newc if (cost0 is not None or not pos) else None))
+    else:
+        dq = min(qty0, -euro / price)
+        conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (acct, asset, qty0 - dq, cost0))
+
+
+def process_recurring(conn, upto=None):
+    upto = D(upto or today())
+    n = 0
+    for r in conn.execute("SELECT * FROM recurring WHERE active=1").fetchall():
+        acct = conn.execute("SELECT * FROM accounts WHERE id=?", (r["account"],)).fetchone()
+        due = D(r["next_due"])
+        while due <= upto and (not r["end"] or due <= D(r["end"])):
+            conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (r["account"], due.isoformat(), r["amount"], "versement mensuel (auto)"))
+            if acct["status"] == "ok":
+                for asset, e in split(conn, r["account"], r["amount"], r["alloc"]):
+                    apply_buy(conn, r["account"], asset, e)
+            due = add_month(due, r["day"])
+            n += 1
+        conn.execute("UPDATE recurring SET next_due=? WHERE id=?", (due.isoformat(), r["id"]))
+    conn.commit()
+    return n
+
+
+# ---------------------------------------------------------------- calculs
+def build(conn):
+    t = today()
+    accounts, by_cls, by_kind, by_avail = [], {}, {}, {}
+    glob_flows, tv, ti = [], 0.0, 0.0
+    total = 0.0
+    for a in conn.execute("SELECT * FROM accounts ORDER BY CASE kind WHEN 'PEA' THEN 1 WHEN 'AV' THEN 2 WHEN 'PER' THEN 3 WHEN 'SCPI' THEN 4 ELSE 5 END, name").fetchall():
+        pos = []
+        val = a["cash"] or 0.0
+        if a["cash"]:
+            by_cls["Espèces"] = by_cls.get("Espèces", 0) + a["cash"]
+        for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
+            lp = latest_price(conn, p["asset"]) or (0, None, None)
+            v = p["qty"] * lp[0]
+            val += v
+            by_cls[p["cls"]] = by_cls.get(p["cls"], 0) + v
+            age = (D(t) - D(lp[1])).days if lp[1] else None
+            gain = (lp[0] - p["avg_cost"]) * p["qty"] if p["avg_cost"] else None
+            pos.append(dict(asset=p["aid"], name=p["name"], isin=p["isin"], cls=p["cls"], source=p["source"], qty=p["qty"],
+                            price=lp[0], price_date=lp[1], price_src=lp[2], value=v, avg_cost=p["avg_cost"], gain=gain,
+                            stale=bool(p["source"] == "auto" and age is not None and age > 7), status=p["last_status"]))
+        pos.sort(key=lambda x: -x["value"])
+        fl = conn.execute("SELECT date,amount,label,id FROM flows WHERE account=? ORDER BY date", (a["id"],)).fetchall()
+        invested = sum(f["amount"] for f in fl)
+        tracked = bool(a["track_perf"]) and a["status"] == "ok"
+        if not a["track_perf"]:
+            invested = val
+        gain = val - invested if (tracked or not a["track_perf"]) else None
+        irr = None
+        if tracked and fl:
+            irr = xirr([(D(f["date"]), -f["amount"]) for f in fl] + [(D(t), val)])
+        if tracked:
+            tv += val
+            ti += invested
+            glob_flows += [(D(f["date"]), -f["amount"]) for f in fl]
+        total += val
+        by_kind[a["kind"]] = by_kind.get(a["kind"], 0) + val
+        by_avail[a["avail"]] = by_avail.get(a["avail"], 0) + val
+        rec = conn.execute("SELECT * FROM recurring WHERE account=? AND active=1", (a["id"],)).fetchall()
+        accounts.append(dict(id=a["id"], name=a["name"], kind=a["kind"], avail=a["avail"], opened=a["opened"], status=a["status"],
+                             track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
+                             gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
+                             flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec)))
+    old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
+    allf = sum(-a for d, a in glob_flows)
+    # performance globale annualisée : seulement si la moitié du capital a plus d'un an
+    g_irr = xirr(glob_flows + [(D(t), tv)]) if glob_flows and allf > 0 and old / allf >= 0.5 else None
+    hist = [dict(r) for r in conn.execute("SELECT * FROM snapshots ORDER BY date").fetchall()]
+    meta = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM meta").fetchall()}
+    return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tv - ti,
+                tracked_gain_pct=(tv - ti) / ti if ti else None, irr=g_irr, accounts=accounts,
+                by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
+                monthly=sum(a["monthly"] for a in accounts), meta=meta,
+                incomplete=[a["name"] for a in accounts if a["status"] != "ok"])
+
+
+def snapshot(conn):
+    o = build(conn)
+    conn.execute("INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?)", (today(), o["total"], o["tracked_value"], o["tracked_invested"]))
+    conn.commit()
+
+
+# ---------------------------------------------------------------- opérations
+def num(x):
+    return float(str(x).replace(",", ".").replace(" ", ""))
+
+
+def do_op(conn, d):
+    t = d["type"]
+    acct = d.get("account")
+    date = d.get("date") or today()
+    if t in ("deposit", "withdrawal"):
+        amt = abs(num(d["amount"])) * (1 if t == "deposit" else -1)
+        conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (acct, date, amt, d.get("label") or ("versement" if amt > 0 else "retrait")))
+        if conn.execute("SELECT status FROM accounts WHERE id=?", (acct,)).fetchone()["status"] == "ok":
+            for asset, e in split(conn, acct, amt, d.get("mode") or "prorata"):
+                apply_buy(conn, acct, asset, e)
+    elif t == "income":  # dividendes, intérêts : augmentent la valeur sans compter comme versement
+        conn.execute("UPDATE accounts SET cash=cash+? WHERE id=?", (num(d["amount"]), acct))
+    elif t == "setprice":
+        conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (d["asset"], date, num(d["price"]), "manuel"))
+    elif t == "statement":  # recalage sur un relevé : écrase quantités, cours, PRU
+        keep = []
+        for p in d["positions"]:
+            q = num(p["qty"])
+            keep.append(p["asset"])
+            ac = p.get("avg_cost")
+            conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (acct, p["asset"], q, num(ac) if ac not in (None, "") else None))
+            if p.get("price") not in (None, ""):
+                conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (p["asset"], date, num(p["price"]), "relevé"))
+        for r in conn.execute("SELECT asset FROM positions WHERE account=?", (acct,)).fetchall():
+            if r["asset"] not in keep:
+                conn.execute("DELETE FROM positions WHERE account=? AND asset=?", (acct, r["asset"]))
+        if d.get("cash") not in (None, ""):
+            conn.execute("UPDATE accounts SET cash=? WHERE id=?", (num(d["cash"]), acct))
+    elif t == "editaccount":
+        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened"):
+            if k in d:
+                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, (d[k], acct))
+    elif t == "addaccount":
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note) VALUES(?,?,?,?,?,?,?,0,?)",
+                     (re.sub(r"\W+", "_", d["name"].lower()), d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", ""))
+    elif t == "addasset":
+        aid = d.get("isin") or re.sub(r"\W+", "_", d["name"].lower())
+        conn.execute("INSERT OR REPLACE INTO assets(id,name,isin,cls,source,ticker,whole_units,note,last_status) VALUES(?,?,?,?,?,?,?,?,'')",
+                     (aid, d["name"], d.get("isin") or "", d["cls"], d.get("source", "auto"), d.get("ticker") or None, int(d.get("whole_units", 0)), d.get("note", "")))
+    elif t == "editasset":
+        for k in ("name", "cls", "source", "ticker", "whole_units", "isin"):
+            if k in d:
+                conn.execute("UPDATE assets SET %s=? WHERE id=?" % k, (d[k] or None if k == "ticker" else d[k], d["asset"]))
+    elif t == "addrecurring":
+        conn.execute("INSERT INTO recurring(account,amount,day,next_due,end,alloc,active,note) VALUES(?,?,?,?,?,?,1,?)",
+                     (acct, num(d["amount"]), int(d["day"]), d["next_due"], d.get("end") or None, d.get("alloc") or "prorata", d.get("note", "")))
+    elif t == "editrecurring":
+        for k in ("amount", "day", "next_due", "end", "alloc", "active"):
+            if k in d:
+                conn.execute("UPDATE recurring SET %s=? WHERE id=?" % k, (d[k] or None if k == "end" else d[k], d["id"]))
+    elif t == "deleteflow":
+        conn.execute("DELETE FROM flows WHERE id=?", (d["id"],))
+    elif t == "deleterecurring":
+        conn.execute("DELETE FROM recurring WHERE id=?", (d["id"],))
+    else:
+        raise ValueError("opération inconnue : %s" % t)
+    conn.commit()
+    snapshot(conn)
+
+
+# ---------------------------------------------------------------- initialisation
+TABLES = ("accounts", "assets", "positions", "prices", "flows", "recurring", "snapshots", "meta")
+FORMAT = "patrimoine-export"
+FORMAT_VERSION = 1
+
+
+def _db_empty(conn):
+    return not conn.execute("SELECT COUNT(*) c FROM accounts").fetchone()["c"]
+
+
+def _load_seed(conn, s):
+    """Format 'seed' : saisie simplifiée (voir examples/exemple.json)."""
+    for a in s["accounts"]:
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note) VALUES(?,?,?,?,?,?,?,?,?)",
+                     (a["id"], a["name"], a["kind"], a["avail"], a.get("opened"), a.get("track_perf", 1), a.get("status", "ok"), a.get("cash", 0), a.get("note", "")))
+    for a in s["assets"]:
+        conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note) VALUES(?,?,?,?,?,?,?,?)",
+                     (a["id"], a["name"], a.get("isin", ""), a["cls"], a.get("source", "auto"), a.get("ticker"), a.get("whole_units", 0), a.get("note", "")))
+    for p in s.get("positions", []):
+        conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (p["account"], p["asset"], p["qty"], p.get("avg_cost")))
+        conn.execute("INSERT OR IGNORE INTO prices VALUES(?,?,?,?)", (p["asset"], p["price_date"], p["price"], "relevé"))
+    for f in s.get("flows", []):
+        conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (f["account"], f["date"], f["amount"], f.get("label", "")))
+    for r in s.get("recurring", []):
+        conn.execute("INSERT INTO recurring(account,amount,day,next_due,end,alloc,active,note) VALUES(?,?,?,?,?,?,1,?)",
+                     (r["account"], r["amount"], r["day"], r["next_due"], r.get("end"), r.get("alloc", "prorata"), r.get("note", "")))
+
+
+def _load_full(conn, s):
+    """Format 'export' : restauration fidèle de toutes les tables (ids compris)."""
+    cols = {t: [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % t)] for t in TABLES}
+    for t in TABLES:
+        for row in s.get(t, []):
+            ks = [k for k in row if k in cols[t]]  # colonnes inconnues ignorées : tolérant aux versions
+            conn.execute("INSERT OR REPLACE INTO %s(%s) VALUES(%s)" % (t, ",".join(ks), ",".join("?" * len(ks))),
+                         [row[k] for k in ks])
+
+
+def import_json(path, replace=False):
+    """Charge un export complet ou un seed. Base non vide : refuse, sauf --replace (sauvegarde .bak d'abord)."""
+    s = json.load(open(path, encoding="utf-8"))
+    if "accounts" not in s:
+        sys.exit("Fichier non reconnu : clé 'accounts' absente.")
+    conn = connect()
+    if not _db_empty(conn):
+        if not replace:
+            sys.exit("La base contient déjà des données (%s).\n"
+                     "Ajoute --replace pour la remplacer (une copie .bak est faite avant)." % DB)
+        conn.close()
+        bak = DB + ".bak-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        shutil.copy2(DB, bak)
+        print("Copie de sécurité :", bak)
+        os.remove(DB)
+        conn = connect()
+    if s.get("format") == FORMAT:
+        if s.get("version", 0) > FORMAT_VERSION:
+            sys.exit("Export créé par une version plus récente de l'outil : mets l'outil à jour.")
+        _load_full(conn, s)
+        kind = "export complet"
+    else:
+        _load_seed(conn, s)
+        kind = "seed"
+    conn.commit()
+    snapshot(conn)
+    n = {t: conn.execute("SELECT COUNT(*) c FROM %s" % t).fetchone()["c"] for t in ("accounts", "assets", "positions", "flows", "recurring")}
+    print("Import (%s) dans %s : %s" % (kind, DB, ", ".join("%d %s" % (v, k) for k, v in n.items())))
+
+
+def export_json(path):
+    conn = connect()
+    out = {"format": FORMAT, "version": FORMAT_VERSION, "exported": today()}
+    for t in TABLES:
+        out[t] = [dict(r) for r in conn.execute("SELECT * FROM %s" % t).fetchall()]
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    json.dump(out, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("Export écrit :", path)
+
+
+def update_all():
+    conn = connect()
+    n = process_recurring(conn)
+    res = update_prices(conn)
+    snapshot(conn)
+    return dict(recurring_added=n, prices=res)
+
+
+# ---------------------------------------------------------------- serveur web
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+        b = body if isinstance(body, bytes) else body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            return self._send(200, open(os.path.join(HERE, "index.html"), "rb").read(), "text/html; charset=utf-8")
+        if self.path == "/api/overview":
+            conn = connect()
+            try:
+                return self._send(200, json.dumps(build(conn)))
+            finally:
+                conn.close()
+        if self.path == "/api/assets":
+            conn = connect()
+            rows = []
+            for a in conn.execute("SELECT * FROM assets ORDER BY cls, name").fetchall():
+                lp = latest_price(conn, a["id"])
+                rows.append(dict(dict(a), price=lp[0] if lp else None, price_date=lp[1] if lp else None, price_src=lp[2] if lp else None))
+            rec = [dict(r) for r in conn.execute("SELECT r.*, a.name AS account_name FROM recurring r JOIN accounts a ON a.id=r.account ORDER BY a.name").fetchall()]
+            return self._send(200, json.dumps(dict(assets=rows, recurring=rec)))
+        self._send(404, "{}")
+
+    def do_POST(self):
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            d = json.loads(self.rfile.read(n) or b"{}")
+            conn = connect()
+            try:
+                if self.path == "/api/op":
+                    do_op(conn, d)
+                    return self._send(200, json.dumps({"ok": True}))
+                if self.path == "/api/refresh":
+                    return self._send(200, json.dumps(dict(ok=True, **update_all())))
+                self._send(404, "{}")
+            finally:
+                conn.close()
+        except Exception as e:
+            self._send(400, json.dumps({"ok": False, "error": str(e)}))
+
+
+def serve(port, open_browser=True):
+    conn = connect()
+    process_recurring(conn)  # rattrape les versements dus à l'ouverture
+    snapshot(conn)
+    conn.close()
+    srv = ThreadingHTTPServer(("127.0.0.1", port), H)  # écoute uniquement en local
+    url = "http://127.0.0.1:%d" % port
+    print("Tableau de bord : %s   (Ctrl+C pour arrêter)" % url)
+    if open_browser:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd")
+    p = sub.add_parser("init"); p.add_argument("fichier", nargs="?")
+    p = sub.add_parser("import"); p.add_argument("fichier"); p.add_argument("--replace", action="store_true")
+    p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8765); p.add_argument("--no-browser", action="store_true")
+    sub.add_parser("update")
+    p = sub.add_parser("export"); p.add_argument("path", nargs="?", default=os.path.join(HERE, "data", "export-%s.json" % today()))
+    a = ap.parse_args()
+    if a.cmd == "init":
+        if a.fichier:
+            import_json(a.fichier)
+        else:
+            connect(); print("Base vide créée :", DB)
+    elif a.cmd == "import":
+        import_json(a.fichier, a.replace)
+    elif a.cmd == "serve":
+        serve(a.port, not a.no_browser)
+    elif a.cmd == "update":
+        r = update_all()
+        print("Versements ajoutés : %d | cours mis à jour : %d | échecs : %d" % (r["recurring_added"], r["prices"]["ok"], r["prices"]["fail"]))
+        for line in r["prices"]["details"]:
+            print("  -", line)
+    elif a.cmd == "export":
+        export_json(a.path)
+    else:
+        ap.print_help()

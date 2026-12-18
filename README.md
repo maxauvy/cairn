@@ -1,0 +1,61 @@
+# Suivi de patrimoine local
+
+Suivi de placements (PEA, PER, assurance-vie, SCPI, livrets…) sans identifiants bancaires : base SQLite locale, cours récupérés par ISIN, versements mensuels automatiques, tableau de bord web sur `127.0.0.1`. Python 3.8+, aucune dépendance.
+
+**Le code et les données sont séparés** : ce dépôt ne contient aucune donnée personnelle. Ta base vit dans `data/` (ignoré par git) et se transporte par import/export JSON.
+
+## Démarrage
+
+```
+python3 patrimoine.py init                       # base vide
+python3 patrimoine.py init examples/exemple.json # ou : base d'exemple
+python3 patrimoine.py serve                      # http://127.0.0.1:8765
+```
+
+Pour tes propres données : `python3 patrimoine.py import mon-patrimoine.json` (fichier gardé hors du dépôt, voir ci-dessous), ou saisie directe dans l'interface (« + Opération », « Mettre à jour d'après un relevé »).
+
+## Import / export
+
+| Commande | Effet |
+|---|---|
+| `export [fichier]` | écrit toute la base en JSON (par défaut `data/export-AAAA-MM-JJ.json`) |
+| `import fichier` | charge un export ou un seed dans une base **vide** ; refuse sinon |
+| `import fichier --replace` | remplace la base ; copie `.bak-<date>` faite avant |
+
+Deux formats acceptés par `import` :
+- **export** (`"format": "patrimoine-export"`) : restauration fidèle de toutes les tables, historique et cours compris. À utiliser pour sauvegarder, changer d'ordinateur, migrer entre versions (champs inconnus ignorés, version vérifiée).
+- **seed** : saisie simplifiée à la main (comptes, actifs, positions, versements, récurrents). Voir `examples/exemple.json`.
+
+La base peut aussi se copier telle quelle (`data/patrimoine.db`) ou être placée ailleurs avec `PATRIMOINE_DB=/chemin/patrimoine.db`, par exemple dans un dossier synchronisé et chiffré.
+
+### Où mettre ses données ?
+- Jamais dans le dépôt public. Le `.gitignore` exclut `data/`, `*.db`, `export-*.json`, `mon-*.json` et `private/`.
+- Pour les versionner quand même : un **dépôt privé séparé** pour les exports, de préférence chiffrés (`age`, `gpg`). Un export est du JSON lisible, donc diffable.
+- Sauvegarde type : `python3 patrimoine.py export ~/Sync/patrimoine-$(date +%F).json` dans un cron.
+
+## Utilisation courante
+
+- **Opérations** : bouton « + Opération » (versement, retrait, dividendes/intérêts, cours manuel, nouvel actif, nouveau compte).
+- **Relevé** : onglet Comptes → « Mettre à jour d'après un relevé » (parts, cours, PRU).
+- **Versements récurrents** : onglet dédié ; ajoutés seuls à chaque `serve`/`update`, au dernier cours connu, selon une répartition : `prorata`, `cash`, `asset:<id>` ou cible en %. Les SCPI (`whole_units`) accumulent un « latent » converti en parts entières.
+- **Cours** : actifs `auto` avec ISIN → Yahoo Finance, puis FT Markets en secours. Actifs `manual` (produits structurés, fonds euro, SCPI, livrets) : cours saisi à chaque relevé.
+
+`python3 patrimoine.py update` fait tout sans interface (cours, récurrents, photo du jour). Exemple cron : `0 19 * * 1-5 cd /chemin/repo && python3 patrimoine.py update`.
+
+## Règles de calcul
+- Versé = somme des versements datés. Plus-value = valeur − versé.
+- Performance annualisée (XIRR) seulement avec ≥ 1 an d'historique par compte ; global si la moitié du capital a plus d'un an.
+- Livrets/espèces : dans le patrimoine, hors plus-values (`track_perf: 0`).
+- Compte `status != "ok"` : versements comptés, pas d'achats automatiques, exclu des plus-values.
+
+## Limites
+Les cours Yahoo/FT n'ont pas été testés en conditions réelles lors de l'écriture (mode simulé uniquement) : en cas d'échec sur un ISIN, passer l'actif en source `manual` ou ajuster `fetch_yahoo`/`fetch_ft`.
+
+## Tests
+```
+python3 -m unittest discover -s tests     # sans réseau (cours simulés)
+```
+`PATRIMOINE_MOCK=1` simule les cours ; `PATRIMOINE_TODAY=AAAA-MM-JJ` force la date.
+
+## Sécurité
+Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Seules sorties réseau : requêtes de cours (ISIN) vers Yahoo/FT.

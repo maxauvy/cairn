@@ -1,0 +1,9 @@
+# Données personnelles : ne jamais versionner
+data/*
+!data/.gitkeep
+*.db
+*.db.bak-*
+private/
+export-*.json
+mon-*.json
+__pycache__/
