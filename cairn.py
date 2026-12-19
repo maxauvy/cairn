@@ -21,6 +21,13 @@ DB = os.environ.get("CAIRN_DB", os.path.join(HERE, "data", "cairn.db"))
 MOCK = os.environ.get("CAIRN_MOCK") == "1"  # cours simulés, pour tester sans réseau
 MOCK_DELAY = float(os.environ.get("CAIRN_MOCK_DELAY", "0"))  # délai simulé par cours (s), pour voir la progression
 NO_PERF_CLASSES = ("Produits structurés", "Tontine")  # jamais achetés par un versement automatique
+NO_TRACK_KINDS = ("Tontine",)  # valeur connue au seul dénouement : hors performance globale
+CASH_CLASS = {"Tontine": "Tontine"}  # classe des liquidités d'un compte selon son type (défaut : Espèces)
+
+
+def cash_class(kind):
+    """Une tontine n'a pas de support : son capital est saisi en liquidités mais reste une tontine."""
+    return CASH_CLASS.get(kind, "Espèces")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
@@ -602,7 +609,8 @@ def build(conn):
         pos = []
         val = a["cash"] or 0.0
         if a["cash"]:
-            by_cls["Espèces"] = by_cls.get("Espèces", 0) + a["cash"]
+            cc = cash_class(a["kind"])
+            by_cls[cc] = by_cls.get(cc, 0) + a["cash"]
         for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.maturity, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
             lp = latest_price(conn, p["asset"]) or (0, None, None)
             v = p["qty"] * lp[0]
@@ -616,7 +624,7 @@ def build(conn):
         pos.sort(key=lambda x: -x["value"])
         fl = conn.execute("SELECT date,amount,label,id FROM flows WHERE account=? ORDER BY date", (a["id"],)).fetchall()
         invested = sum(f["amount"] for f in fl)
-        tracked = bool(a["track_perf"]) and a["status"] == "ok"
+        tracked = bool(a["track_perf"]) and a["status"] == "ok" and a["kind"] not in NO_TRACK_KINDS
         if not a["track_perf"]:
             invested = val
         gain = val - invested if (tracked or not a["track_perf"]) else None
@@ -780,6 +788,11 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
             if end and end > t0.isoformat() and p["value"] > 0:
                 tranches.append(dict(name=p["name"], account=a["name"], cls=p["cls"], end=end, value=p["value"]))
                 base[p["cls"]] = max(0.0, base.get(p["cls"], 0.0) - p["value"])
+        end, cash = (a.get("maturity") if a["kind"] != "PER" else None), a.get("cash") or 0.0
+        if end and end > t0.isoformat() and cash > 0:  # capital d'un compte à échéance saisi sans support (tontine)
+            cc = cash_class(a["kind"])
+            tranches.append(dict(name=a["name"], account=a["name"], cls=cc, end=end, value=cash))
+            base[cc] = max(0.0, base.get(cc, 0.0) - cash)
 
     def rate(c, delta):
         return max(rets.get(c, 0.0) + (0 if c in GUARANTEED else delta), -0.99)
