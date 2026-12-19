@@ -1,0 +1,25 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Tests Python (sans réseau)
+        run: python3 -m unittest discover -s tests
+      - name: Syntaxe JavaScript de index.html
+        run: |
+          python3 -c "import re, sys; js = re.findall(r'<script>(.*?)</script>', open('index.html', encoding='utf-8').read(), re.S); js or sys.exit('aucun script trouvé dans index.html'); open('/tmp/page.js', 'w', encoding='utf-8').write('\n'.join(js))"
+          node --check /tmp/page.js
