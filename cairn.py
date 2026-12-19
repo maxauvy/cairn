@@ -849,7 +849,9 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
                 reached = month_key(t0, m)
                 break
     end = mid[-1]
-    return dict(years=years, points=points, goal=goal, goal_real=goal_real, goal_reached=reached,
+    # courbe mensuelle (mois, médiane, bas, haut) pour le profil de la vue d'ensemble
+    curve = [[month_key(t0, m), round(mid[m][1]), round(low[m][1]), round(high[m][1])] for m in range(len(mid))]
+    return dict(years=years, points=points, curve=curve, goal=goal, goal_real=goal_real, goal_reached=reached,
                 maturities=sorted(maturities, key=lambda e: e["end"]), reinvest="cash" if to_cash else "target",
                 monthly_contrib=sum(sum(p.values()) for s, e, p in contribs if s <= month_key(t0, 1) and (e is None or month_key(t0, 1) <= e)),
                 final_by_class=end[3], final=end[1], final_real=end[1] / (1 + infl) ** years, contributed=end[2])
