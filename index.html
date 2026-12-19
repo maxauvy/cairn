@@ -146,6 +146,7 @@ td select{padding:5px 7px}
 .settings{display:flex;flex-direction:column;gap:14px}
 .settings label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}
 .settings select,.settings input{width:100%}
+.settings label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13.5px}.settings label.chk input{width:auto}
 .hint{padding:12px 16px;border-radius:var(--r-m);background:var(--warn-bg);color:var(--warn);font-size:13.5px}
 #tPos td small{display:block;font-size:12px;color:var(--mut)}
 .viz{display:flex;flex-wrap:wrap;gap:28px;align-items:stretch}
@@ -157,6 +158,20 @@ td select{padding:5px 7px}
 .viz .nx ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .viz .nx li{display:flex;justify-content:space-between;gap:12px}
 .viz .nx label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}
+.key i.sw{width:12px;height:8px;border:0;border-radius:2px;background:var(--acc);vertical-align:0}.key i.sw.t{background:var(--neg)}
+.split{display:flex;gap:2px;height:8px;min-width:120px;border-radius:4px;overflow:hidden}.split i{background:var(--acc)}.split i.t{background:var(--neg)}
+#tTax td small,#tProj td small{display:block;font-size:12px;color:var(--mut)}
+tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
+.tl{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:26px 24px;position:relative}
+.tl li{position:relative;padding-top:30px}
+.tl{overflow:hidden}.tl li::before{content:"";position:absolute;top:7px;left:0;right:-24px;border-top:2px solid var(--line)}
+.tl li::after{content:"";position:absolute;top:0;left:0;width:16px;height:16px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 5px var(--surf)}
+.tl.empty li::before,.tl.empty li::after{display:none}
+.tl li.w::after{background:var(--warn)}.tl li.late::after{background:var(--neg)}
+.tl .d{font-size:12.5px;color:var(--mut)}.tl .d b{font-weight:500;color:var(--warn)}
+.tl .t{font:600 16px/1.3 var(--serif);margin-top:4px}.tl .x{font-size:13px;color:var(--mut);margin-top:4px;line-height:1.45}
+.xr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.xr label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}.xr input{width:100%}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:9px;vertical-align:1px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:20px}
 .figs>div{background:var(--surf);border:1px solid var(--card-bd);border-radius:20px;padding:18px 22px;box-shadow:var(--shadow)}
@@ -170,6 +185,7 @@ td select{padding:5px 7px}
 .gauge b{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--ink);border-radius:1px}
 td input.s{width:64px}
 .row label.chk{flex-direction:row;align-items:center;gap:7px;color:var(--ink);font-size:13.5px;padding-bottom:8px}
+.panel .row label{max-width:100%}.panel select{max-width:100%;text-overflow:ellipsis}
 .panel h3{font:600 15px/1.3 var(--serif);margin:22px 0 10px}
 #cP{display:block;width:100%;height:300px}
 .key i.g{border-color:var(--warn)}.key i.b{border-top-width:8px;opacity:.3;vertical-align:1px}
@@ -220,7 +236,7 @@ dialog .row:last-of-type{margin:20px 0 0}
   header{position:static}
   .total{padding:24px 22px}.card{padding:20px}
   .stats{grid-template-columns:1fr}.stats div+div{padding-left:0;border-left:0}
-  .two{grid-template-columns:1fr}.viz .nx{padding-left:0;border-left:0;border-top:1px solid var(--line);padding-top:20px}
+  .two{grid-template-columns:minmax(0,1fr)}.viz .nx{padding-left:0;border-left:0;border-top:1px solid var(--line);padding-top:20px}
   .split{grid-template-columns:1fr;gap:28px}
   .bar{gap:10px;padding:10px 16px}
   main,#status{padding-left:16px;padding-right:16px}
@@ -372,26 +388,28 @@ dialog .row:last-of-type{margin:20px 0 0}
     <table id="tAlloc"></table><p class="note" id="aNote"></p></div>
 </section>
 
-<section id="t_proj" class="hide"><div class="acchead"><h2 style="margin:0">Projection du patrimoine</h2></div>
+<section id="t_proj" class="hide"><div class="acchead"><div><h2>Projection du patrimoine</h2>
+  <p class="sub">Simulation mois par mois, à rendement constant par classe. Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div></div>
   <div class="figs" id="pKpis"></div>
-  <div class="block"><h2>Trajectoire <span class="key" id="lP"></span></h2><div class="chart"><canvas id="cP"></canvas><div id="tipP" class="tip"></div></div></div>
-  <div class="card block panel"><h2>Hypothèses</h2><div class="row" id="pForm"></div>
+  <div class="card block"><div class="head"><h2 style="margin:0">Trajectoire</h2><span class="key" id="lP"></span></div><div class="chart"><canvas id="cP" role="img"></canvas><div id="tipP" class="tip"></div></div></div>
+  <div class="two block"><div class="card panel"><h2>Hypothèses</h2><div class="row" id="pForm"></div>
       <h3>Rendement annuel supposé par classe (%)</h3><div class="row" id="pRet"></div>
       <p class="note">Simulation à rendement constant, avant impôts et frais non inclus dans les cours. La fourchette applique ± l'écart choisi aux classes non garanties (pas aux livrets, espèces ni fonds euros). Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div>
-  <div class="card scroll block" id="pMatCard"><h2>Échéances prises en compte</h2>
+  <div class="card scroll"><h2>Étapes</h2><table id="tProj"></table></div></div>
+  <div class="card scroll" id="pMatCard"><h2>Échéances prises en compte</h2>
     <p class="sub">Supports et comptes à durée limitée (produits structurés, tontine…). À leur échéance, la projection réinvestit leur capital selon le réglage « À l'échéance » ci-dessus. Saisis les dates dans « Actifs et cours » (par support) ou dans la fiche du compte.</p>
     <table id="tMat"></table></div>
-  <div class="card scroll"><h2>Étapes</h2><table id="tProj"></table></div>
 </section>
 
-<section id="t_tax" class="hide"><div class="acchead"><h2 style="margin:0">Fiscalité</h2></div>
+<section id="t_tax" class="hide"><div class="acchead"><div><h2>Fiscalité</h2>
+  <p class="sub">Ce que rapporterait la clôture de chaque compte aujourd'hui, impôts déduits.</p></div></div>
   <div class="figs" id="xKpis"></div>
-  <div class="card scroll block"><h2>Si tu retirais tout aujourd'hui</h2><table id="tTax"></table>
+  <div class="card scroll block"><div class="head"><h2 style="margin:0">Si tu retirais tout aujourd'hui</h2><span class="key"><span><i class="sw"></i>net</span><span><i class="sw t"></i>impôt</span></span></div><table id="tTax"></table>
     <p class="note">Estimation simplifiée, fiscalité 2026 (loi de finances et LFSS 2026), sans report de moins-values ni situation personnelle détaillée. Ce n'est pas un conseil fiscal.</p></div>
-  <div class="card scroll block"><h2>Calendrier</h2>
+  <div class="card block"><h2>Calendrier</h2>
     <p class="sub">Les dates où la fiscalité de tes comptes devient plus douce, et les échéances à prévoir. Elles sont calculées depuis la date d'ouverture de chaque compte et les échéances que tu as saisies.</p>
-    <table id="tCal"></table></div>
-  <div class="card block guide" id="guide"><h2>Guide de la fiscalité par placement</h2>
+    <ol class="tl" id="tCal"></ol></div>
+  <div class="two"><div class="card guide" id="guide"><h2>Guide de la fiscalité par placement</h2>
     <p class="sub">Les règles principales en vigueur en 2026, pour un particulier résidant en France. Elles sont simplifiées : pour une décision importante, vérifie ta situation sur les sources citées en bas.</p>
     <details><summary>PEA (plan d'épargne en actions)<span>5 ans</span></summary><ul>
       <li>Tu peux y verser jusqu'à 150 000 €.</li>
@@ -434,7 +452,7 @@ dialog .row:last-of-type{margin:20px 0 0}
       <a href="https://www.lafinancepourtous.com/2026/01/20/csg-quels-sont-les-placements-concernes-par-la-hausse-de-la-contribution-sociale-generalisee/" target="_blank" rel="noopener">La finance pour tous, placements concernés par la hausse</a> ·
       <a href="https://www.info.gouv.fr/actualite/augmentation-du-taux-du-livret-a-a-compter-du-1er-aout-2026" target="_blank" rel="noopener">info.gouv.fr, taux du Livret A</a>. Règles vérifiées en décembre 2026.</p>
   </div>
-  <div class="card panel"><h2>Paramètres fiscaux</h2><div class="row" id="xForm"></div><h3>Taux et abattements</h3><div class="row" id="xRates"></div></div>
+  <div class="card panel settings"><h2 style="margin:0">Paramètres fiscaux</h2><div class="settings" id="xForm"></div><h3 style="margin:8px 0 0">Taux et abattements</h3><div class="xr" id="xRates"></div></div></div>
 </section>
 
 <section id="t_assets" class="hide"><div class="acchead"><h2 style="margin:0">Actifs suivis</h2></div>
@@ -860,14 +878,15 @@ function projTab(){
   $("#pY").onchange=e=>sv("years",e.target.value);$("#pI").onchange=e=>sv("inflation",e.target.value);$("#pS").onchange=e=>sv("spread",e.target.value);
   $("#pE").onchange=e=>sv("extra",e.target.value);$("#pG").onchange=e=>sv("goal",e.target.value);$("#pGR").onchange=e=>sv("goal_real",e.target.checked);$("#pRI").onchange=e=>sv("reinvest",e.target.value);
   document.querySelectorAll("[data-ret]").forEach(i=>i.onchange=()=>sv("returns",Object.assign({},S.returns,{[i.dataset.ret]:i.value})));
-  let h="<tr><th>Année</th><th>Apporté</th><th>Projection</th><th>Euros d'aujourd'hui</th><th>Bas</th><th>Haut</th></tr>";
-  P.points.forEach((p,i)=>{if(i%5&&i!=P.points.length-1)return;h+=`<tr><td>${p.year}</td><td class="mut">${eur(p.contributed,0)}</td><td><b>${eur(p.nominal,0)}</b></td><td>${eur(p.real,0)}</td><td class="mut">${eur(p.low,0)}</td><td class="mut">${eur(p.high,0)}</td></tr>`});
+  let h="<thead><tr><th>Année</th><th>Apporté</th><th>Projection</th><th>Euros d'auj.</th></tr></thead>";
+  P.points.forEach((p,i)=>{if(i%5&&i!=P.points.length-1)return;h+=`<tr><td>${p.year}</td><td class="mut">${eur(p.contributed,0)}</td><td><b>${eur(p.nominal,0)}</b><small>${kfmt(p.low)} – ${kfmt(p.high)}</small></td><td>${eur(p.real,0)}</td></tr>`});
   $("#tProj").innerHTML=h;
   const M=P.maturities||[];$("#pMatCard").classList.toggle("hide",!M.length);
   $("#tMat").innerHTML="<tr><th>Support</th><th style=\"text-align:left\">Compte</th><th>Échéance</th><th>Valeur aujourd'hui</th><th>Valeur estimée à l'échéance</th><th style=\"text-align:left\">Ensuite</th></tr>"+
     M.map(m=>`<tr><td><b>${E(m.name)}</b></td><td style="text-align:left" class="mut">${E(m.account)}</td><td>${fdate(m.end)}</td><td>${eur(m.value_now,0)}</td><td>${m.value==null?'<span class="mut">au-delà de l\'horizon</span>':eur(m.value,0)}</td>
     <td style="text-align:left" class="sub">${m.value==null?"":P.reinvest=="cash"?"à réinvestir : laissé en liquidités dans la projection":"à réinvestir : réparti selon la cible dans la projection"}</td></tr>`).join("");
   $("#lP").innerHTML=`<span><i></i>projection</span><span><i class="b"></i>fourchette</span><span><i style="border-top-style:dashed"></i>euros d'aujourd'hui</span><span><i class="d" style="border-top-style:dotted"></i>total apporté</span>`+(P.goal?'<span><i class="g" style="border-top-style:dashed"></i>objectif</span>':"")+((P.maturities||[]).some(m=>m.month)?'<span style="color:var(--warn)">▲ échéance à réinvestir</span>':"");
+  $("#cP").setAttribute("aria-label",`Projection sur ${P.years} ans : ${eur(P.final,0)} en ${last.year}, fourchette de ${eur(last.low,0)} à ${eur(last.high,0)}`+(P.goal?`, objectif ${eur(P.goal,0)} ${P.goal_reached?"atteint en "+fdate(P.goal_reached):"non atteint"}`:""));
   projChart();
 }
 function projChart(){
@@ -877,7 +896,6 @@ function projChart(){
   const pl=64,pr=8,pb=26,pt=12,acc=css("--acc"),line=css("--line"),mut=css("--mut"),warn=css("--warn");
   const raw=Math.max(...pts.map(p=>p.high),P.goal||0)/4||1,mag=10**Math.floor(Math.log10(raw)),mx=4*[1,2,2.5,5,10].map(k=>k*mag).find(v=>v>=raw);
   const X=i=>pl+(W-pl-pr)*i/(pts.length-1),Y=v=>pt+(Hh-pb-pt)*(1-v/mx);
-  const kfmt=v=>v>=1e6?(v/1e6).toLocaleString("fr-FR",{maximumFractionDigits:2})+" M€":Math.round(v/1000).toLocaleString("fr-FR")+" k€";
   const draw=hov=>{
     x.clearRect(0,0,W,Hh);x.font="12px "+css("--sans");x.lineWidth=1;
     for(let i=0;i<=4;i++){const v=mx*i/4,y=Math.round(Y(v))+.5;x.strokeStyle=line;x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();x.fillStyle=mut;x.textAlign="right";x.fillText(kfmt(v),pl-10,y+4)}
@@ -890,7 +908,8 @@ function projChart(){
     (P.maturities||[]).filter(m=>m.month).forEach(m=>{const[yy,mm]=m.month.split("-").map(Number),i=(yy*12+mm-(pts[0].year*12+(+pts[0].month.slice(5))))/12,px=X(i);
       x.fillStyle=warn;x.beginPath();x.moveTo(px,Hh-pb);x.lineTo(px-5,Hh-pb+7);x.lineTo(px+5,Hh-pb+7);x.closePath();x.fill();
       x.strokeStyle=warn;x.globalAlpha=.35;x.setLineDash([2,3]);x.beginPath();x.moveTo(px,pt);x.lineTo(px,Hh-pb);x.stroke();x.setLineDash([]);x.globalAlpha=1});
-    if(P.goal){const y=Y(P.goal);x.strokeStyle=warn;x.lineWidth=1.5;x.setLineDash([4,4]);x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();x.setLineDash([])}
+    if(P.goal){const y=Y(P.goal);x.strokeStyle=warn;x.lineWidth=1.5;x.setLineDash([4,4]);x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();x.setLineDash([]);
+      const gl=`objectif ${kfmt(P.goal)}`+(P.goal_reached?` · ${mlabel(mi(P.goal_reached))}`:"");x.font="500 12px "+css("--sans");x.textAlign="left";x.lineJoin="round";x.strokeStyle=css("--surf");x.lineWidth=4;x.strokeText(gl,pl+8,y-7);x.fillStyle=warn;x.fillText(gl,pl+8,y-7);x.font="12px "+css("--sans")}
     if(hov!=null){const p=pts[hov],px=X(hov),py=Y(p.nominal);x.strokeStyle=mut;x.lineWidth=1;x.beginPath();x.moveTo(px,pt);x.lineTo(px,Hh-pb);x.stroke();
       x.beginPath();x.arc(px,py,4.5,0,7);x.fillStyle=acc;x.fill();x.lineWidth=2;x.strokeStyle=css("--bg");x.stroke();
       tip.style.display="block";tip.style.left=Math.min(Math.max(px,90),W-90)+"px";tip.style.top=py+"px";
@@ -907,22 +926,25 @@ function taxTab(){
   $("#xKpis").innerHTML=fig("Valeur actuelle",eur(T.gross,0))+
     fig("Impôts et prélèvements estimés",eur(T.tax,0),`${pc0(T.gross?T.tax/T.gross:0)} de la valeur`,"neg")+
     fig("Net si tout retiré aujourd'hui",eur(T.net,0));
-  let h="<tr><th>Compte</th><th>Type</th><th>Ancienneté</th><th>Valeur</th><th>Gain</th><th>Impôt estimé</th><th>Net</th><th style=\"text-align:left\">Règle appliquée</th></tr>";
-  T.rows.forEach(r=>h+=`<tr><td><b>${E(r.name)}</b></td><td class="mut">${E(r.kind)}</td><td>${r.years==null?"—":r.years+" an"+(r.years>1?"s":"")}${r.next?`<span class="when" title="${E(r.next.detail)}">${E(r.next.title.replace(/^.*?(\d+) ans.*$/,"$1 ans"))} le ${fdate(r.next.date)}</span>`:""}</td><td>${eur(r.value,0)}</td>
-    <td class="${sg(r.gain)}">${r.gain==null?"—":eur(r.gain,0)}</td><td>${r.tax?eur(r.tax,0):'<span class="mut">0 €</span>'}</td><td><b>${eur(r.net,0)}</b></td>
+  let h="<thead><tr><th>Compte</th><th>Ancienneté</th><th>Valeur</th><th>Gain</th><th>Impôt</th><th>Net</th><th>Net / impôt</th><th style=\"text-align:left\">Règle appliquée</th></tr></thead><tbody>";
+  T.rows.forEach(r=>h+=`<tr><td><b>${E(r.name)}</b><small>${E(r.kind)}</small></td><td>${r.years==null?"—":r.years+" an"+(r.years>1?"s":"")}${r.next?`<span class="when" title="${E(r.next.detail)}">${E(r.next.title.replace(/^.*?(\d+) ans.*$/,"$1 ans"))} le ${fdate(r.next.date)}</span>`:""}</td><td>${eur(r.value,0)}</td>
+    <td class="${sg(r.gain)}">${r.gain==null?"—":eur(r.gain,0)}</td><td class="${r.tax?"neg":"mut"}">${eur(r.tax||0,0)}</td><td><b>${eur(r.net,0)}</b></td>
+    <td><div class="split" title="net ${pc0(r.value?r.net/r.value:1)}, impôt ${pc0(r.value?r.tax/r.value:0)}"><i style="flex:${Math.max(r.net,0)}"></i>${r.tax>0?`<i class="t" style="flex:${r.tax}"></i>`:""}</div></td>
     <td style="white-space:normal;text-align:left;min-width:280px" class="sub">${E(r.rule)}${r.warnings.map(w=>`<div class="warn">${E(w)}</div>`).join("")}</td></tr>`);
+  const tg=T.rows.reduce((t,r)=>t+(r.gain||0),0);
+  h+=`</tbody><tfoot><tr><td>Total</td><td></td><td>${eur(T.gross,0)}</td><td class="${sg(tg)}">${eur(tg,0)}</td><td class="neg">${eur(T.tax,0)}</td><td>${eur(T.net,0)}</td><td></td><td></td></tr></tfoot>`;
   $("#tTax").innerHTML=h;
   const ms=O.milestones||[];
-  $("#tCal").innerHTML="<tr><th>Date</th><th style=\"text-align:left\">Compte</th><th style=\"text-align:left\">Ce qui change</th><th>Dans</th></tr>"+
-    (ms.length?ms.map(m=>{const mo=Math.round(m.days/30.44);
-      return `<tr><td>${fdate(m.date)}</td><td style="text-align:left" class="mut">${E(m.account)}</td><td style="white-space:normal;text-align:left;min-width:320px"><b>${E(m.title)}</b>${m.kind=="echeance"?'<span class="tag w">échéance</span>':""}<div class="sub">${E(m.detail)}</div></td>
-      <td class="${m.overdue||m.days<=183?"warn":"mut"}">${m.overdue?"dépassée":m.days<60?m.days+" jours":mo<24?mo+" mois":Math.floor(m.days/365.25)+" ans"}</td></tr>`}).join("")
-    :`<tr><td colspan="4" class="mut">Aucune date à venir. Les seuils se calculent depuis la date d'ouverture des PEA, assurances-vie et SCPI ; ajoute les échéances dans « Actifs et cours » ou dans la fiche d'un compte.</td></tr>`);
+  $("#tCal").innerHTML=ms.length?ms.map(m=>{const mo=Math.round(m.days/30.44),dans=m.overdue?"<b>dépassée</b>":m.days<60?`dans ${m.days} jours`:mo<24?`dans ${mo} mois`:`dans ${Math.floor(m.days/365.25)} ans`;
+      return `<li class="${m.overdue?"late":m.kind=="echeance"?"w":""}"><div class="d">${fdate(m.date)} · ${m.days<=183&&!m.overdue?`<b>${dans}</b>`:dans}</div>
+      <div class="t">${E(m.title)}</div><div class="x">${E(m.account)}${m.kind=="echeance"?" · échéance":""}. ${E(m.detail)}</div></li>`}).join("")
+    :`<li class="mut" style="padding:0">Aucune date à venir. Les seuils se calculent depuis la date d'ouverture des PEA, assurances-vie et SCPI ; ajoute les échéances dans « Actifs et cours » ou dans la fiche d'un compte.</li>`;
+  $("#tCal").classList.toggle("empty",!ms.length);
   $("#xForm").innerHTML=`<label>Tranche marginale d'imposition (%)<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
   <label>Versements PER déduits du revenu<select id="xD"><option value="1" ${S.per_deducted?"selected":""}>oui</option><option value="0" ${S.per_deducted?"":"selected"}>non</option></select></label>
   <label class="chk"><input type="checkbox" id="xC" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>`;
   const rates={ps:"Prélèvements sociaux (%)",ps_av:"… sur assurance-vie (%)",ps_immo:"… sur immobilier (%)",pfu_ir:"Impôt flat tax (%)",av_ir_8y:"Impôt assurance-vie > 8 ans (%)",av_abatt:"Abattement assurance-vie (€)",immo_ir:"Impôt plus-value immobilière (%)"};
-  $("#xRates").innerHTML=Object.entries(rates).map(([k,l])=>`<label>${l}<input data-x="${k}" value="${fr(S[k])}" style="width:90px" inputmode="decimal"></label>`).join("");
+  $("#xRates").innerHTML=Object.entries(rates).map(([k,l])=>`<label>${l}<input data-x="${k}" value="${fr(S[k])}" inputmode="decimal"></label>`).join("");
   $("#xC").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
   $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"});
   document.querySelectorAll("[data-x]").forEach(i=>i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value}));
