@@ -172,6 +172,29 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .tl .t{font:600 16px/1.3 var(--serif);margin-top:4px}.tl .x{font-size:13px;color:var(--mut);margin-top:4px;line-height:1.45}
 .xr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .xr label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}.xr input{width:100%}
+.tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.fchips{display:flex;flex-wrap:wrap;gap:8px}
+.fchips button{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:var(--surf);color:var(--ink);font:500 14px var(--sans);cursor:pointer;box-shadow:var(--shadow);border:1px solid var(--card-bd)}
+.fchips button span{opacity:.6;margin-left:6px}.fchips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.search{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;border-radius:999px;background:var(--surf);box-shadow:var(--shadow);border:1px solid var(--card-bd);color:var(--mut);min-width:240px}
+.search input{border:0;background:none;padding:0;flex:1;min-width:0;color:var(--ink);font:14px var(--sans)}.search input:focus{outline:none}.search:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.cfoot{padding-top:16px;margin-top:4px}
+#tAssets td.n .dot{float:left;margin:6px 9px 0 0}
+#tRec td small{display:block;font-size:12px;color:var(--mut)}#tRec tr.off td{color:var(--mut)}
+input.sw{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;cursor:pointer;padding:0;border:0;vertical-align:middle;transition:background .15s}
+input.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
+.month{position:relative;height:130px;margin:22px 30px 0;border-top:0}
+.month::before{content:"";position:absolute;left:0;right:0;top:40px;border-top:2px solid var(--line)}
+.month .b0,.month .b1{position:absolute;top:50px;font-size:12px;color:var(--mut)}.month .b0{left:0}.month .b1{right:0}
+.month .pb{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;max-width:140px}
+.month .dy,.month .nm{font-size:12.5px;color:var(--mut)}.month .st{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:26px;justify-content:center}
+.month .st i{display:block;height:22px;border-radius:11px}.month b{font-size:14px}.month .dy,.month b{white-space:nowrap}
+#tRec td.rp{white-space:normal;text-align:left;min-width:170px}
+.nf{align-items:flex-end}
+@media (max-width:860px){.month{height:auto;margin:16px 0 0;display:flex;flex-direction:column;gap:12px}.month::before,.month .b0,.month .b1{display:none}
+  .month .pb{position:static;transform:none;flex-direction:row;max-width:none;gap:12px;text-align:left}.month .st{flex-direction:row}}
+@media (prefers-reduced-motion:reduce){input.sw,input.sw::after{transition:none}}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:9px;vertical-align:1px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:20px}
 .figs>div{background:var(--surf);border:1px solid var(--card-bd);border-radius:20px;padding:18px 22px;box-shadow:var(--shadow)}
@@ -455,14 +478,18 @@ dialog .row:last-of-type{margin:20px 0 0}
   <div class="card panel settings"><h2 style="margin:0">Paramètres fiscaux</h2><div class="settings" id="xForm"></div><h3 style="margin:8px 0 0">Taux et abattements</h3><div class="xr" id="xRates"></div></div></div>
 </section>
 
-<section id="t_assets" class="hide"><div class="acchead"><h2 style="margin:0">Actifs suivis</h2></div>
-  <p class="sub">Source « auto » : le cours est cherché par ISIN à chaque actualisation. Source « manuel » : tu saisis le cours quand tu reçois un relevé (structurés, fonds euros, SCPI, livrets).</p>
-  <div class="card scroll"><table id="tAssets"></table></div></section>
+<section id="t_assets" class="hide"><div class="acchead"><div><h2>Actifs et cours</h2>
+  <p class="sub">Source « auto » : le cours est cherché par ISIN à chaque actualisation. Source « manuel » : tu saisis le cours quand tu reçois un relevé (structurés, fonds euros, SCPI, livrets).</p></div></div>
+  <div class="tools"><div class="fchips" id="aFilt" role="group" aria-label="Filtrer les actifs"></div>
+    <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="aQ" type="search" placeholder="Nom ou ISIN" aria-label="Rechercher un actif"></label></div>
+  <div class="card scroll"><table id="tAssets"></table><div class="cfoot"><button class="btn" id="bNewAsset">+ Nouvel actif</button></div></div></section>
 
-<section id="t_rec" class="hide"><div class="acchead"><h2 style="margin:0">Versements récurrents</h2></div>
-  <p class="sub">Ajoutés automatiquement à chaque ouverture de l'outil et à chaque actualisation, jusqu'à la date du jour. Ils sont répartis selon la règle choisie, au dernier cours connu : l'écart avec la réalité se corrige à chaque relevé.</p>
-  <div class="card scroll block"><table id="tRec"></table></div>
-  <h2>Nouveau versement récurrent</h2><div class="row" id="recForm"></div></section>
+<section id="t_rec" class="hide"><div class="acchead"><div><h2>Versements récurrents</h2>
+  <p class="sub">Ajoutés automatiquement à chaque ouverture de l'outil et à chaque actualisation, jusqu'à la date du jour. Ils sont répartis selon la règle choisie, au dernier cours connu : l'écart avec la réalité se corrige à chaque relevé.</p></div></div>
+  <div class="figs" id="rKpis"></div>
+  <div class="card block" id="rMonth"><h2>Un mois type</h2><div class="month" id="rLine" role="img"></div></div>
+  <div class="card scroll block"><h2>Versements programmés</h2><table id="tRec"></table></div>
+  <div class="card"><h2>Nouveau versement récurrent</h2><div class="row nf" id="recForm"></div></div></section>
 </main>
 
 <dialog id="dlg"><form method="dialog" id="opForm"></form></dialog>
@@ -767,37 +794,65 @@ function assetState(a){
     return `<span class="tag ko">échec</span><span class="sub">${fdate(m[1])}</span><div class="why" title="${E(m[2])}">${E(m[2].split(" | ").join(" · "))}</div>`;
   return `<span class="mut">${st?E(st):"pas encore actualisé"}</span>`;
 }
+/* Filtre de l'onglet Actifs : tous, auto, manuel ou à vérifier, plus une recherche par nom ou ISIN. */
+let AF="all",AQ="";
+const ageD=d=>d?Math.round((new Date(O.today)-new Date(d))/864e5):null;
+const toCheck=a=>a.source=="auto"&&(/^échec/.test(a.last_status||"")||/vérifie le nom/.test(a.last_status||"")||a.price==null||ageD(a.price_date)>7);
 function assets(){
-  const cl=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Produits structurés","Tontine"];
+  const cl=CLASSES,all=A.assets,cnt={all:all.length,auto:all.filter(a=>a.source=="auto").length,manual:all.filter(a=>a.source!="auto").length,check:all.filter(toCheck).length};
+  const F={all:"Tous",auto:"Auto",manual:"Manuel",check:"À vérifier"};
+  $("#aFilt").innerHTML=Object.entries(F).filter(([k])=>k!="check"||cnt.check).map(([k,l])=>`<button data-af="${k}" class="${AF==k?"on":""}" aria-pressed="${AF==k}">${l}<span>${cnt[k]}</span></button>`).join("");
+  $("#aFilt").querySelectorAll("button").forEach(b=>b.onclick=()=>{AF=b.dataset.af;assets()});
+  const q=$("#aQ");q.value=AQ;q.oninput=()=>{AQ=q.value;assets()};
+  const nq=AQ.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu,"");
+  const list=all.filter(a=>(AF=="all"||(AF=="auto"?a.source=="auto":AF=="manual"?a.source!="auto":toCheck(a)))&&
+    (!nq||`${a.name} ${a.isin||""}`.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").includes(nq)));
   let h="<tr><th>Actif</th><th>Classe</th><th>Source</th><th>Échéance</th><th class='px'>Cours</th><th>Dernière actualisation</th><th></th></tr>";
-  A.assets.forEach(a=>{h+=`<tr><td class="n"><b>${E(a.name)}</b><span class="isin">${E(a.isin||"sans ISIN")}</span></td>
+  list.forEach(a=>{const old=a.source=="auto"&&ageD(a.price_date)>7;
+  h+=`<tr><td class="n"><span class="dot" style="background:${clsCol(a.cls)}"></span><b>${E(a.name)}</b><span class="isin">${E(a.isin||"sans ISIN")}</span></td>
   <td data-l="Classe"><select data-ea="${E(a.id)}" data-k="cls" aria-label="Classe de ${E(a.name)}">${cl.map(c=>`<option ${c==a.cls?"selected":""}>${c}</option>`).join("")}</select></td>
   <td data-l="Source"><select data-ea="${E(a.id)}" data-k="source" aria-label="Source du cours de ${E(a.name)}"><option ${a.source=="auto"?"selected":""}>auto</option><option value="manual" ${a.source!="auto"?"selected":""}>manuel</option></select></td>
   <td data-l="Échéance"><input type="date" data-ea="${E(a.id)}" data-k="maturity" value="${a.maturity||""}" aria-label="Échéance de ${E(a.name)}" title="date d'échéance maximale (produit structuré…)"></td>
-  <td class="px" data-l="Cours">${a.price==null?'<span class="mut">—</span>':nb(a.price,4)+" €"}<small>${a.price_date?fdate(a.price_date):""}</small></td>
+  <td class="px" data-l="Cours"><b>${a.price==null?'<span class="mut">—</span>':nb(a.price,4)+" €"}</b><small>${a.price_date?fdate(a.price_date):""}${old?' <span class="tag w">ancien</span>':""}</small></td>
   <td class="st" data-l="Dernière actualisation">${assetState(a)}</td>
-  <td><button class="btn" data-sp="${E(a.id)}" title="Saisir un cours" aria-label="Saisir un cours pour ${E(a.name)}">Saisir</button></td></tr>`});
-  if(!A.assets.length)h+=`<tr><td colspan="7" class="mut">Aucun actif. Ajoute-en un avec « + Opération », type « Nouvel actif ».</td></tr>`;
+  <td><button class="btn x" data-sp="${E(a.id)}" title="Saisir un cours" aria-label="Saisir un cours pour ${E(a.name)}">Saisir</button></td></tr>`});
+  if(!all.length)h+=`<tr><td colspan="7" class="mut">Aucun actif. Ajoute le premier avec le bouton ci-dessous.</td></tr>`;
+  else if(!list.length)h+=`<tr><td colspan="7" class="mut">Aucun actif ne correspond à ce filtre.</td></tr>`;
   $("#tAssets").innerHTML=h;
   document.querySelectorAll("#tAssets .why").forEach(w=>w.onclick=()=>w.classList.toggle("open"));
   document.querySelectorAll("[data-ea]").forEach(s=>onEdit(s,()=>op({type:"editasset",asset:s.dataset.ea,[s.dataset.k]:s.value})));
   document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>opDialog("setprice",b.dataset.sp));
+  $("#bNewAsset").onclick=()=>opDialog("addasset");
 }
+const accCol=id=>COL[Math.max(0,O.accounts.findIndex(a=>a.id==id))%COL.length];
 function rec(){
+  const R=A.recurring,on=R.filter(r=>r.active),tot=on.reduce((t,r)=>t+r.amount,0),nAcc=new Set(on.map(r=>r.account)).size;
+  const next=on.slice().sort((a,b)=>a.next_due<b.next_due?-1:1)[0];
+  $("#rKpis").innerHTML=fig("Chaque mois",eur(tot,0),on.length?`sur ${nAcc} compte${nAcc>1?"s":""}`:"aucun versement actif")+
+    fig("Prochain versement",next?fdate(next.next_due):"—",next?on.filter(r=>r.next_due==next.next_due).map(r=>`${E(r.account_name)} · ${eur(r.amount,0)}`).join(", "):"")+
+    fig("Sur un an",eur(tot*12,0),"au rythme actuel");
+  /* un mois type : les versements actifs placés sur une ligne du 1er au 31, regroupés par jour */
+  const byDay={};on.forEach(r=>(byDay[r.day]=byDay[r.day]||[]).push(r));
+  const days=Object.keys(byDay).map(Number).sort((a,b)=>a-b);
+  $("#rMonth").classList.toggle("hide",!days.length);
+  $("#rLine").innerHTML=`<span class="b0">1<sup>er</sup></span><span class="b1">31</span>`+days.map(d=>{const g=byDay[d],l=(d-1)/30*100;
+    return `<div class="pb" style="left:${l}%"><span class="dy">le ${d}</span><span class="st">${g.map(r=>`<i style="background:${accCol(r.account)};width:${Math.round(28+30*Math.sqrt(r.amount/Math.max(...on.map(x=>x.amount))))}px" title="${E(r.account_name)} : ${eur(r.amount,0)}"></i>`).join("")}</span>
+      <b>${eur(g.reduce((t,r)=>t+r.amount,0),0)}</b><span class="nm">${g.map(r=>E(r.account_name)).join(", ")}</span></div>`}).join("");
+  $("#rLine").setAttribute("aria-label","Un mois type : "+days.map(d=>`le ${d}, ${byDay[d].map(r=>`${r.account_name} ${eur(r.amount,0)}`).join(" et ")}`).join(" ; "));
   let h="<tr><th>Compte</th><th>Montant</th><th>Jour</th><th>Prochain</th><th>Fin</th><th style=\"text-align:left\">Répartition</th><th>Actif</th><th></th></tr>";
-  A.recurring.forEach(r=>{let al=r.alloc=="prorata"?"au prorata des supports":r.alloc.startsWith("asset:")?"100 % "+E((A.assets.find(x=>x.id==r.alloc.slice(6))||{}).name):"cible personnalisée";
-    h+=`<tr><td>${E(r.account_name)}</td><td><input data-r="${r.id}" data-k="amount" value="${r.amount}" inputmode="decimal"></td><td><input data-r="${r.id}" data-k="day" value="${r.day}" style="width:54px" inputmode="numeric"></td>
-    <td><input type="date" data-r="${r.id}" data-k="next_due" value="${r.next_due}" style="width:148px"></td><td><input type="date" data-r="${r.id}" data-k="end" value="${r.end||""}" style="width:148px"></td>
-    <td style="white-space:normal;text-align:left">${al}<div class="sub">${E(r.note)}</div></td><td><input type="checkbox" data-r="${r.id}" data-k="active" ${r.active?"checked":""} aria-label="Actif"></td>
+  R.forEach(r=>{let al=r.alloc=="prorata"?"Au prorata<small>des supports actuels</small>":r.alloc=="cash"?"En liquidités<small>sur le compte</small>":r.alloc.startsWith("asset:")?"Un seul actif<small>"+E((A.assets.find(x=>x.id==r.alloc.slice(6))||{}).name||"")+"</small>":"Cible personnalisée";
+    h+=`<tr class="${r.active?"":"off"}"><td><span class="dot" style="background:${r.active?accCol(r.account):"var(--line)"}"></span>${E(r.account_name)}</td><td><input data-r="${r.id}" data-k="amount" value="${r.amount}" inputmode="decimal" aria-label="Montant"></td><td><input data-r="${r.id}" data-k="day" value="${r.day}" style="width:54px" inputmode="numeric" aria-label="Jour du mois"></td>
+    <td><input type="date" data-r="${r.id}" data-k="next_due" value="${r.next_due}" style="width:148px" aria-label="Prochain versement"></td><td><input type="date" data-r="${r.id}" data-k="end" value="${r.end||""}" style="width:148px" aria-label="Date de fin"></td>
+    <td class="rp">${al}${r.note?`<small>${E(r.note)}</small>`:""}</td><td><input type="checkbox" role="switch" class="sw" data-r="${r.id}" data-k="active" ${r.active?"checked":""} aria-label="Versement actif"></td>
     <td><button class="btn x" data-dr="${r.id}" title="Supprimer" aria-label="Supprimer ce versement récurrent">×</button></td></tr>`});
-  if(!A.recurring.length)h+=`<tr><td colspan="8" class="mut">Aucun versement récurrent. Ajoute le premier ci-dessous.</td></tr>`;
+  if(!R.length)h+=`<tr><td colspan="8" class="mut">Aucun versement récurrent. Ajoute le premier ci-dessous.</td></tr>`;
   $("#tRec").innerHTML=h;
   document.querySelectorAll("[data-r]").forEach(i=>onEdit(i,()=>{const v=i.type=="checkbox"?(i.checked?1:0):i.value;op({type:"editrecurring",id:+i.dataset.r,[i.dataset.k]:v})}));
   document.querySelectorAll("[data-dr]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce versement récurrent ?"))op({type:"deleterecurring",id:+b.dataset.dr})});
   const ac=O.accounts.map(a=>`<option value="${a.id}">${E(a.name)}</option>`).join("");
-  $("#recForm").innerHTML=`<label>Compte<select id="rA">${ac}</select></label><label>Montant (€)<input id="rM" style="width:100px" inputmode="decimal"></label><label>Jour du mois<input id="rD" value="1" style="width:64px" inputmode="numeric"></label>
-  <label>Premier prélèvement<input type="date" id="rN"></label><label>Répartition<select id="rR"><option value="prorata">au prorata des supports actuels</option><option value="cash">en liquidités</option></select></label><button class="btn p" id="rGo">Ajouter le versement</button>`;
-  $("#rGo").onclick=()=>op({type:"addrecurring",account:$("#rA").value,amount:$("#rM").value,day:$("#rD").value,next_due:$("#rN").value,alloc:$("#rR").value},"Versement récurrent ajouté");
+  $("#recForm").innerHTML=`<label>Compte<select id="rA">${ac}</select></label><label>Montant (€)<input id="rM" inputmode="decimal"></label><label>Jour du mois<input id="rD" value="1" inputmode="numeric"></label>
+  <label>Premier versement<input type="date" id="rN"></label><label>Fin (facultatif)<input type="date" id="rE"></label><label>Répartition<select id="rR"><option value="prorata">au prorata des supports actuels</option><option value="cash">en liquidités</option></select></label><button class="btn p" id="rGo">Ajouter le versement</button>`;
+  $("#rGo").onclick=()=>op({type:"addrecurring",account:$("#rA").value,amount:$("#rM").value,day:$("#rD").value,next_due:$("#rN").value,end:$("#rE").value,alloc:$("#rR").value},"Versement récurrent ajouté");
 }
 const CLASSES=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Produits structurés","Tontine"];
 const pc0=x=>x==null?"—":(x*100).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %";
