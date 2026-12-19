@@ -414,6 +414,16 @@ async function api(path,body){const r=await fetch(path,body?{method:"POST",heade
   const j=await r.json();if(j.ok===false)throw new Error(j.error);return j}
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",4500)}
 async function load(){O=await api("/api/overview");A=await api("/api/assets");render();if(J&&J.result)renderJob()}
+/* Champ enregistré à la volée. Une date n'est enregistrée qu'en quittant le champ ou avec Entrée :
+   le navigateur la juge complète dès le premier chiffre de l'année (0002), et l'enregistrement redessine la page. */
+function onEdit(i,save){
+  if(i.type!="date"){i.onchange=save;return}
+  let v0=i.value;
+  const go=()=>{if(i.value==v0)return;
+    if(i.value&&!/^(19|20|21)\d\d-/.test(i.value)){toast("Date incomplète : saisis l'année sur 4 chiffres");return}
+    v0=i.value;save()};
+  i.onchange=null;i.onblur=go;i.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();go()}};
+}
 async function op(d,msg){try{await api("/api/op",d);toast(msg||"Enregistré");await load()}catch(e){toast("Erreur : "+e.message)}}
 
 function render(){
@@ -545,7 +555,7 @@ function accDetail(){
   $("#accDetail").innerHTML=h;
   $("#selSt").onchange=e=>op({type:"editaccount",account:a.id,status:e.target.value});
   $("#selTp").onchange=e=>op({type:"editaccount",account:a.id,track_perf:+e.target.value});
-  $("#selMat").onchange=e=>op({type:"editaccount",account:a.id,maturity:e.target.value},"Échéance enregistrée");
+  onEdit($("#selMat"),()=>op({type:"editaccount",account:a.id,maturity:$("#selMat").value},"Échéance enregistrée"));
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce versement de l'historique ? (les positions ne sont pas modifiées)"))op({type:"deleteflow",id:+b.dataset.del})});
   $("#bStmt").onclick=()=>stmtMode(a);
 }
@@ -603,7 +613,7 @@ function assets(){
   if(!A.assets.length)h+=`<tr><td colspan="7" class="mut">Aucun actif. Ajoute-en un avec « + Opération », type « Nouvel actif ».</td></tr>`;
   $("#tAssets").innerHTML=h;
   document.querySelectorAll("#tAssets .why").forEach(w=>w.onclick=()=>w.classList.toggle("open"));
-  document.querySelectorAll("[data-ea]").forEach(s=>s.onchange=()=>op({type:"editasset",asset:s.dataset.ea,[s.dataset.k]:s.value}));
+  document.querySelectorAll("[data-ea]").forEach(s=>onEdit(s,()=>op({type:"editasset",asset:s.dataset.ea,[s.dataset.k]:s.value})));
   document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>opDialog("setprice",b.dataset.sp));
 }
 function rec(){
@@ -615,7 +625,7 @@ function rec(){
     <td><button class="btn x" data-dr="${r.id}" title="Supprimer" aria-label="Supprimer ce versement récurrent">×</button></td></tr>`});
   if(!A.recurring.length)h+=`<tr><td colspan="8" class="mut">Aucun versement récurrent. Ajoute le premier ci-dessous.</td></tr>`;
   $("#tRec").innerHTML=h;
-  document.querySelectorAll("[data-r]").forEach(i=>i.onchange=()=>{const v=i.type=="checkbox"?(i.checked?1:0):i.value;op({type:"editrecurring",id:+i.dataset.r,[i.dataset.k]:v})});
+  document.querySelectorAll("[data-r]").forEach(i=>onEdit(i,()=>{const v=i.type=="checkbox"?(i.checked?1:0):i.value;op({type:"editrecurring",id:+i.dataset.r,[i.dataset.k]:v})}));
   document.querySelectorAll("[data-dr]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce versement récurrent ?"))op({type:"deleterecurring",id:+b.dataset.dr})});
   const ac=O.accounts.map(a=>`<option value="${a.id}">${E(a.name)}</option>`).join("");
   $("#recForm").innerHTML=`<label>Compte<select id="rA">${ac}</select></label><label>Montant (€)<input id="rM" style="width:100px" inputmode="decimal"></label><label>Jour du mois<input id="rD" value="1" style="width:64px" inputmode="numeric"></label>
