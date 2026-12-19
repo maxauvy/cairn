@@ -439,7 +439,7 @@ function kpis(){
   <div class="v">${ent}<small>€</small></div>
   ${O.tax?`<div class="s">net d'impôt si tout était retiré aujourd'hui : <b>${eur(O.tax.net,0)}</b> (impôts estimés ${eur(O.tax.tax,0)}, <a href="#tax" onclick="tab('tax');return false">voir le détail</a>)</div>`:""}
   <dl class="stats">
-    <div><dt>Comptes d'investissement</dt><dd>${eur(O.tracked_value,0)}<span>versé : ${eur(O.tracked_invested,0)}</span></dd></div>
+    <div><dt title="hors tontines, dont la valeur n'est connue qu'au dénouement">Comptes d'investissement</dt><dd>${eur(O.tracked_value,0)}<span>versé : ${eur(O.tracked_invested,0)}</span></dd></div>
     <div><dt>Plus-value</dt><dd class="${sg(g)}">${eur(g,0)}<span class="${sg(g)}">${pct(O.tracked_gain_pct)}</span></dd></div>
     <div><dt>Performance annualisée</dt><dd>${O.irr==null?"—":pct(O.irr)}<span>${O.irr==null?"affichée quand la moitié du capital a plus d'un an":"pondérée par les dates de versement"}</span></dd></div>
     <div><dt>Épargne mensuelle programmée</dt><dd>${eur(O.monthly,0)}<span>${eur(O.monthly*12,0)} par an</span></dd></div>
@@ -479,7 +479,7 @@ function tableAcc(){
   let h="<tr><th>Compte</th><th>Type</th><th>Valeur</th><th>Versé</th><th>Plus-value</th><th>%</th><th>Annualisé</th><th>Par mois</th></tr>";
   O.accounts.forEach(a=>{h+=`<tr class="click" data-id="${a.id}" tabindex="0"><td>${E(a.name)}${a.status!="ok"?'<span class="tag w">à compléter</span>':""}</td><td class="mut">${E(a.kind)}</td><td>${eur(a.value)}</td>
   <td>${a.track_perf?eur(a.invested):'<span class="mut">—</span>'}</td><td class="${sg(a.track_perf?a.gain:null)}">${a.track_perf&&a.gain!=null?eur(a.gain):"—"}</td>
-  <td class="${sg(a.gain_pct)}">${a.track_perf?pct(a.gain_pct):"—"}</td><td>${!a.track_perf||a.status!="ok"?'<span class="mut">—</span>':a.irr==null?'<span class="mut">&lt; 1 an</span>':pct(a.irr)}</td><td>${a.monthly?eur(a.monthly,0):""}</td></tr>`});
+  <td class="${sg(a.gain_pct)}">${a.track_perf?pct(a.gain_pct):"—"}</td><td>${!a.track_perf||a.status!="ok"||a.kind=="Tontine"?'<span class="mut">—</span>':a.irr==null?'<span class="mut">&lt; 1 an</span>':pct(a.irr)}</td><td>${a.monthly?eur(a.monthly,0):""}</td></tr>`});
   $("#tAcc").innerHTML=h;
   document.querySelectorAll("#tAcc tr.click").forEach(r=>{const go=()=>{cur=r.dataset.id;tab("acc");selectAcc()};r.onclick=go;r.onkeydown=e=>{if(e.key=="Enter")go()}});
 }
@@ -527,13 +527,13 @@ function accDetail(){
   let h=`<div class="figs"><div><div class="l">Valeur</div><div class="v">${eur(a.value)}</div><div class="s mut">${E(a.kind)}, ${E(a.avail||"")}</div></div>
   <div><div class="l">Versé</div><div class="v">${a.track_perf?eur(a.invested):"—"}</div></div>
   <div><div class="l">Plus-value</div><div class="v ${sg(a.gain)}">${a.track_perf&&a.gain!=null?eur(a.gain):"—"}</div><div class="s ${sg(a.gain_pct)}">${a.track_perf?pct(a.gain_pct):""}</div></div>
-  <div><div class="l">Liquidités / latent</div><div class="v">${eur(a.cash)}</div></div></div>`;
+  <div><div class="l">${a.kind=="Tontine"?"Capital de la tontine":"Liquidités / latent"}</div><div class="v">${eur(a.cash)}</div></div></div>`;
   if(a.note)h+=`<p class="accnote">${E(a.note)}</p>`;
   h+=`<div class="card scroll block"><h2>Positions</h2><table id="tPos"><tr><th>Support</th><th>ISIN</th><th>Parts</th><th>Cours</th><th>Date</th><th>Valeur</th><th>PRU</th><th>+/- value</th></tr>`;
   a.positions.forEach(p=>{h+=`<tr data-a="${E(p.asset)}"><td>${E(p.name)}${p.stale?'<span class="tag w">cours ancien</span>':""}${p.source=="manual"?'<span class="tag">manuel</span>':""}</td><td class="mut">${E(p.isin)}</td>
   <td data-k="qty">${nb(p.qty,5)}</td><td data-k="price">${nb(p.price,4)}</td><td class="mut">${E(p.price_date||"")}</td><td>${eur(p.value)}</td><td data-k="avg_cost">${p.avg_cost?nb(p.avg_cost,4):"—"}</td>
   <td class="${sg(p.gain)}">${p.gain==null?"—":eur(p.gain)}</td></tr>`});
-  if(!a.positions.length)h+=`<tr><td colspan="8" class="mut" style="text-align:left">Aucune position. Utilise « Mettre à jour d'après un relevé ».</td></tr>`;
+  if(!a.positions.length)h+=`<tr><td colspan="8" class="mut" style="text-align:left">${a.kind=="Tontine"?"Une tontine n'a pas de support coté : son capital est suivi comme un montant, compté dans la classe « Tontine ». Mets-le à jour avec « Mettre à jour d'après un relevé ».":"Aucune position. Utilise « Mettre à jour d'après un relevé »."}</td></tr>`;
   h+=`</table><div class="row" style="margin:18px 0 0"><button class="btn p" id="bStmt">Mettre à jour d'après un relevé</button>
   <label>Statut<select id="selSt"><option value="ok" ${a.status=="ok"?"selected":""}>ok (suivi complet)</option><option value="incomplete" ${a.status!="ok"?"selected":""}>à compléter (exclu des plus-values)</option></select></label>
   <label>${a.kind=="PER"?"Départ à la retraite prévu":"Échéance du compte"}<input type="date" id="selMat" value="${a.maturity||""}" title="${a.kind=="Tontine"?"date de dénouement":"laisser vide si le compte n'a pas d'échéance"}"></label>
@@ -555,7 +555,7 @@ function stmtMode(a){
     td.innerHTML=`<input data-f="${k}" value="${p[k]==null?"":p[k]}" inputmode="decimal">`}));
   const b=$("#bStmt");b.textContent="Enregistrer le relevé";
   const lab=document.createElement("label");lab.innerHTML=`Date du relevé<input type="date" id="stDate" value="${O.today}">`;
-  const lab2=document.createElement("label");lab2.innerHTML=`Liquidités<input id="stCash" value="${a.cash}" style="width:100px" inputmode="decimal">`;
+  const lab2=document.createElement("label");lab2.innerHTML=`${a.kind=="Tontine"?"Capital":"Liquidités"}<input id="stCash" value="${a.cash}" style="width:100px" inputmode="decimal">`;
   b.parentNode.insertBefore(lab,b);b.parentNode.insertBefore(lab2,b);
   b.onclick=()=>{
     const positions=[...rows].map(r=>({asset:r.dataset.a,qty:r.querySelector('[data-f=qty]').value,price:r.querySelector('[data-f=price]').value,avg_cost:r.querySelector('[data-f=avg_cost]').value}));

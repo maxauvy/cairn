@@ -171,6 +171,21 @@ class Echeances(unittest.TestCase):
         self.assertIsNone(p["maturities"][0]["month"])
         self.assertAlmostEqual(p["final_by_class"]["Produits structurés"], 1000)
 
+    def test_tontine_without_asset_is_its_own_class(self):
+        """Une tontine saisie comme un simple montant compte en « Tontine », pas en « Espèces », et sort à son dénouement."""
+        conn = self.c.sqlite3.connect(":memory:"); conn.row_factory = self.c.sqlite3.Row; conn.executescript(self.c.SCHEMA)
+        self.c.do_op(conn, {"type": "addaccount", "name": "Ma tontine", "kind": "Tontine", "avail": "Bloqué",
+                            "opened": "2021-01-01", "maturity": "2030-01-01"})
+        self.c.do_op(conn, {"type": "deposit", "account": "ma_tontine", "amount": 4848, "date": "2021-01-01"})
+        o = self.c.build(conn)
+        self.assertAlmostEqual(o["by_class"]["Tontine"], 4848)
+        self.assertNotIn("Espèces", o["by_class"])
+        self.assertEqual((o["tracked_value"], o["tracked_invested"]), (0, 0))  # hors performance globale
+        self.assertIsNone(o["accounts"][0]["gain"])
+        p = o["projection"]
+        self.assertEqual([(m["name"], m["month"]) for m in p["maturities"]], [("Ma tontine", "2030-01")])
+        self.assertAlmostEqual(p["final_by_class"].get("Tontine", 0), 0)
+
     def test_old_database_is_migrated(self):
         import sqlite3
         d = tempfile.mkdtemp(); db = os.path.join(d, "old.db")
