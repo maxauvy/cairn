@@ -80,25 +80,33 @@ Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, cl�
 
 ## Produits structurés
 
-Pour un autocall (Athena ou Phoenix), bouton « Saisir les conditions » sous le produit dans « Actifs et cours », d'après la brochure ou les conditions définitives. Niveaux et barrières sont en % du niveau initial du sous-jacent.
+Bouton « Saisir les conditions » sous le produit dans « Actifs et cours », d'après le DIC ou la brochure. Deux exemples réels :
 
-| Champ | Exemple (Athena mensuel, indice à décrément) |
-|---|---|
-| Type | Athena : gain versé seulement à la sortie. Phoenix : coupon à chaque observation au-dessus de la barrière de coupon, avec ou sans effet mémoire |
-| Sous-jacent | code d'indice SGX (`EZMS10DG`) ou identifiant d'un actif déjà suivi |
-| Niveau initial | niveau du sous-jacent à la constatation initiale |
-| Décrément | 50 points par an pour un indice « Decrement 50 Points », ou un % par an |
-| Départ des gains, première observation, fréquence | 03/07/2026, 05/07/2027, tous les mois |
-| Barrière de rappel, baisse par observation, plancher | 100 %, 0,25 point, 73,25 % |
-| Gain par mois | 0,8334 % (10 % par an) |
-| Gain à l'échéance au-dessus de, perte en capital sous | 50 %, 50 % |
+| Champ | Athena sur indice à décrément | Produit de taux à objectif de coupons |
+|---|---|---|
+| Type | Athena : gain versé seulement à la sortie | Phoenix : coupons en cours de vie |
+| Sous-jacent | code d'indice SGX : `EZMS10DG` | `EURIBOR12M` (ou `EURIBOR6M`, `EURIBOR3M`) |
+| Niveaux en | % du niveau initial | valeur (taux en %) |
+| Niveau initial | 900 (le plus bas des niveaux aux dates de constatation initiale) | — |
+| Décrément | 50 points par an | — |
+| Départ des gains, première observation, fréquence | 03/07/2026, 05/07/2027, tous les mois | 30/10/2026, 17/01/2028, tous les 3 mois |
+| Évaluation finale | 03/07/2036 (paiement à l'échéance, le 17/07/2036) | 18/10/2038 |
+| Barrière de rappel, baisse par observation, plancher | 100 %, 0,25 point, 73,25 % | vide : pas de rappel sur le niveau |
+| Gain par mois | 0,8334 % (10 % par an) | 0,5 % (1,5 % par trimestre) |
+| Barrière et condition du coupon | — | 2,95 %, au niveau ou en dessous, sans effet mémoire |
+| Coupons garantis, objectif de coupons | — | 4, et remboursement dès 9 % de coupons versés |
+| Gain à l'échéance au-dessus de, perte en capital sous | 50 %, 50 % | vide : capital rendu |
 
 Avec ces conditions :
-- **Actifs et cours** et **calendrier** : niveau du sous-jacent par rapport à son niveau initial, prochaine observation avec sa barrière, et « rappel probable » si le niveau du jour la dépasse (seulement alors en bandeau).
-- **Projection** : le sous-jacent progresse au rendement supposé de la classe Actions (dividendes compris), moins son décrément. Le produit garde sa valeur du jour jusqu'à sa sortie, puis son remboursement est réinvesti comme une échéance. Le tableau des échéances donne l'issue dans les scénarios bas et haut, et sans aucune hausse des actions : avec un indice à décrément, c'est souvent une perte à l'échéance.
-- Les observations déjà passées sont supposées sans rappel, et les coupons d'un Phoenix déjà réglés.
+- **Actifs et cours** et **calendrier** : niveau du sous-jacent, prochaine observation avec sa barrière, prochain coupon garanti, coupons reçus par rapport à l'objectif. « Rappel probable » si le niveau du jour déclencherait le remboursement (seulement alors en bandeau).
+- **Projection** : un indice ou une action progresse au rendement supposé de la classe Actions (dividendes compris), moins son décrément ; un taux reste à son niveau du jour, et les scénarios bas et haut le décalent d'un point. Le produit garde sa valeur du jour jusqu'à sa sortie ; ses coupons et son remboursement sont réinvestis comme une échéance. Le tableau des échéances donne l'issue de chaque scénario, et pour un indice, sans aucune hausse des actions : avec un indice à décrément, c'est souvent une perte à l'échéance.
+- Les observations déjà passées sont supposées sans rappel. Les coupons conditionnels déjà reçus se saisissent dans les conditions (ils comptent pour l'objectif de coupons).
 
-Un sous-jacent saisi par son code SGX devient un actif de classe « Indice » : son niveau (en points) est actualisé avec les autres cours, depuis l'API publique de SGX (`api.sgx.com`), tant qu'un produit détenu en dépend. Les conditions sont incluses dans les exports ; dans un seed, champ `terms` d'un actif (voir `examples/exemple.json`).
+Un sous-jacent saisi par son code devient un actif suivi, actualisé avec les autres cours tant qu'un produit détenu en dépend :
+- code SGX : actif de classe « Indice », niveau en points, depuis l'API publique de SGX (`api.sgx.com`). Elle date chaque clôture de la veille : Cairn ajoute un jour.
+- Euribor : actif de classe « Taux », depuis l'API de données de la BCE (`data-api.ecb.europa.eu`). C'est la **moyenne du mois** précédent, pas le taux du jour de l'observation : une approximation, suffisante pour suivre la tendance.
+
+Les conditions sont incluses dans les exports ; dans un seed, champ `terms` d'un actif (voir `examples/exemple.json`). Ce suivi ignore les frais d'entrée intégrés au prix (souvent 5 à 10 % : ils expliquent une valeur de relevé sous le nominal au début) et le risque de défaut de l'émetteur.
 
 ## Échéances et calendrier fiscal
 
@@ -124,7 +132,7 @@ python3 -m unittest discover -s tests     # sans réseau (cours simulés)
 `CAIRN_MOCK=1` simule les cours ; `CAIRN_TODAY=AAAA-MM-JJ` force la date.
 
 ## Sécurité
-Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Seules sorties réseau : requêtes de cours (ISIN, symboles, taux de change) vers FT, Boursorama et Yahoo, et niveaux d'indices vers SGX (`api.sgx.com`).
+Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Seules sorties réseau : requêtes de cours (ISIN, symboles, taux de change) vers FT, Boursorama et Yahoo, niveaux d'indices vers SGX (`api.sgx.com`) et taux vers la BCE (`data-api.ecb.europa.eu`).
 
 ## Licence
 [MIT](LICENSE) : réutilisation, modification et redistribution libres, à condition de conserver la mention de copyright. Logiciel fourni sans garantie : les calculs (performance, projection, fiscalité) sont des estimations, pas des conseils financiers ou fiscaux.
