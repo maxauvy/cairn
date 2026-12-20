@@ -239,6 +239,8 @@ dialog .row:last-of-type{margin:20px 0 0}
 #tAssets td,#tAssets th{padding-left:8px;padding-right:8px;vertical-align:top;text-align:left}
 #tAssets .px{text-align:right}
 #tAssets td{padding-top:11px;padding-bottom:11px}
+#tAssets tr:has(+tr.struct) td{border-bottom:0;padding-bottom:2px}
+#tAssets tr.struct td{padding-top:0;white-space:normal}
 #tAssets td:first-child,#tAssets th:first-child{padding-left:0}
 #tAssets td:last-child,#tAssets th:last-child{padding-right:0}
 #tAssets td.n{white-space:normal;min-width:180px;max-width:300px;text-align:left}
@@ -321,7 +323,7 @@ dialog .row:last-of-type{margin:20px 0 0}
       <h3>Rendement annuel supposé par classe (%)</h3><div class="row" id="pRet"></div>
       <p class="note">Simulation à rendement constant, avant impôts et frais non inclus dans les cours. La fourchette applique ± l'écart choisi aux classes non garanties (pas aux livrets, espèces ni fonds euros). Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div>
   <div class="card scroll block" id="pMatCard"><h2>Échéances prises en compte</h2>
-    <p class="sub">Supports et comptes à durée limitée (produits structurés, tontine…). À leur échéance, la projection réinvestit leur capital selon le réglage « À l'échéance » ci-dessus. Saisis les dates dans « Actifs et cours » (par support) ou dans la fiche du compte.</p>
+    <p class="sub">Supports et comptes à durée limitée (produits structurés, tontine…). À leur échéance, la projection réinvestit leur capital selon le réglage « À l'échéance » ci-dessus. Saisis les dates dans « Actifs et cours » (par support) ou dans la fiche du compte. Un produit structuré dont les conditions sont saisies suit son sous-jacent : rendement de la classe Actions, moins le décrément de l'indice. Il sort au premier rappel ou à l'échéance, et garde sa valeur d'aujourd'hui jusque-là.</p>
     <table id="tMat"></table></div>
   <div class="card scroll"><h2>Étapes</h2><table id="tProj"></table></div>
 </section>
@@ -434,7 +436,7 @@ function render(){
   if(O.incomplete.length)b+=`<div class="banner">Comptes à compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.</div>`;
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
   if(stale.length)b+=`<div class="banner">${stale.length} cours automatique(s) ont plus de 7 jours : actualise, ou vérifie les actifs signalés dans l'onglet « Actifs et cours ».</div>`;
-  const soon=(O.milestones||[]).filter(m=>m.overdue||m.days<=183);
+  const soon=(O.milestones||[]).filter(m=>(m.overdue||m.days<=183)&&(m.kind!="observation"||m.likely));
   soon.slice(0,3).forEach(m=>b+=`<div class="banner">${m.overdue?"Échéance dépassée":`Le ${fdate(m.date)}`} : <b>${E(m.title)}</b> (${E(m.account)}). ${m.overdue?"Mets à jour le compte d'après ton dernier relevé.":E(m.detail)} <a href="#tax" onclick="tab('tax');return false" style="color:inherit">Calendrier</a></div>`);
   if(soon.length>3)b+=`<div class="banner">${soon.length-3} autre(s) échéance(s) dans les six prochains mois : voir le calendrier dans l'onglet « Fiscalité ».</div>`;
   $("#banners").innerHTML=b;
@@ -587,7 +589,7 @@ function addPosition(a){
     await op({type:"statement",account:a.id,date:O.today,positions:cur},"Actif ajouté")};
 }
 /* État du dernier cours : « ok AAAA-MM-JJ source » ou « échec AAAA-MM-JJ : raisons ». Court ici, complet au survol ou au clic. */
-const SITES={ft:"FT",boursorama:"Boursorama",yahoo:"Yahoo"};
+const SITES={ft:"FT",boursorama:"Boursorama",yahoo:"Yahoo",sgx:"SGX"};
 function assetState(a){
   const st=a.last_status||"";let m;
   if(a.source!="auto")return `<span class="mut">cours saisi à la main</span>`;
@@ -601,20 +603,54 @@ function assetState(a){
   return `<span class="mut">${st?E(st):"pas encore actualisé"}</span>`;
 }
 function assets(){
-  const cl=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Produits structurés","Tontine"];
+  const cl=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Produits structurés","Tontine","Indice"];
   let h="<tr><th>Actif</th><th>Classe</th><th>Source</th><th>Échéance</th><th class='px'>Cours</th><th>Dernière actualisation</th><th></th></tr>";
-  A.assets.forEach(a=>{h+=`<tr><td class="n"><b>${E(a.name)}</b><span class="isin">${E(a.isin||"sans ISIN")}</span></td>
+  A.assets.forEach(a=>{h+=`<tr><td class="n"><b>${E(a.name)}</b><span class="isin">${E(a.isin||((a.ticker||"").startsWith("sgx:")?"indice SGX "+a.ticker.slice(4):"sans ISIN"))}</span></td>
   <td data-l="Classe"><select data-ea="${E(a.id)}" data-k="cls" aria-label="Classe de ${E(a.name)}">${cl.map(c=>`<option ${c==a.cls?"selected":""}>${c}</option>`).join("")}</select></td>
   <td data-l="Source"><select data-ea="${E(a.id)}" data-k="source" aria-label="Source du cours de ${E(a.name)}"><option ${a.source=="auto"?"selected":""}>auto</option><option value="manual" ${a.source!="auto"?"selected":""}>manuel</option></select></td>
   <td data-l="Échéance"><input type="date" data-ea="${E(a.id)}" data-k="maturity" value="${a.maturity||""}" aria-label="Échéance de ${E(a.name)}" title="date d'échéance maximale (produit structuré…)"></td>
-  <td class="px" data-l="Cours">${a.price==null?'<span class="mut">—</span>':nb(a.price,4)+" €"}<small>${a.price_date?fdate(a.price_date):""}</small></td>
+  <td class="px" data-l="Cours">${a.price==null?'<span class="mut">—</span>':a.cls=="Indice"?nb(a.price,3)+" pts":nb(a.price,4)+" €"}<small>${a.price_date?fdate(a.price_date):""}</small></td>
   <td class="st" data-l="Dernière actualisation">${assetState(a)}</td>
-  <td><button class="btn" data-sp="${E(a.id)}" title="Saisir un cours" aria-label="Saisir un cours pour ${E(a.name)}">Saisir</button></td></tr>`});
+  <td><button class="btn" data-sp="${E(a.id)}" title="Saisir un cours" aria-label="Saisir un cours pour ${E(a.name)}">Saisir</button></td></tr>`+
+  (a.cls=="Produits structurés"?`<tr class="struct"><td colspan="7">${structLine(a)}</td></tr>`:"")});
   if(!A.assets.length)h+=`<tr><td colspan="7" class="mut">Aucun actif. Ajoute-en un avec « + Opération », type « Nouvel actif ».</td></tr>`;
   $("#tAssets").innerHTML=h;
   document.querySelectorAll("#tAssets .why").forEach(w=>w.onclick=()=>w.classList.toggle("open"));
   document.querySelectorAll("[data-ea]").forEach(s=>onEdit(s,()=>op({type:"editasset",asset:s.dataset.ea,[s.dataset.k]:s.value})));
   document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>opDialog("setprice",b.dataset.sp));
+  document.querySelectorAll("[data-terms]").forEach(b=>b.onclick=()=>termsDialog(A.assets.find(a=>a.id==b.dataset.terms)));
+}
+/* Produit structuré : état d'après ses conditions (niveau du sous-jacent, prochaine observation), et bouton pour les saisir. */
+const pct1=x=>x==null?"—":x.toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1})+" %";
+function structLine(a){
+  const s=a.struct,btn=`<button class="link" data-terms="${E(a.id)}">${s?"Conditions":"Saisir les conditions"}</button>`;
+  if(!s)return `<div class="sub">Conditions non saisies : la projection le fait croître au rendement de sa classe jusqu'à l'échéance. ${btn}</div>`;
+  if(s.missing.length)return `<div class="sub warn">${s.type=="phoenix"?"Phoenix":"Athena"} : il manque ${E(s.missing.join(", "))}. ${btn}</div>`;
+  return `<div class="sub">${s.type=="phoenix"?"Phoenix":"Athena"} · sous-jacent à <b>${pct1(s.ratio)}</b> du niveau initial (${nb(s.level,2)}${s.underlying_cls=="Indice"?" pts":" €"} le ${fdate(s.level_date)})`+
+    (s.next_obs?` · prochaine observation le ${fdate(s.next_obs)}, barrière ${pct1(s.next_barrier)}${s.next_likely?` : <span class="warn">rappel probable à ${pct1(s.next_pct)}</span>`:""}`:"")+
+    ` · à l'échéance : ${pct1(s.maturity_pct)} au-dessus de ${pct1(s.final_barrier)}${s.protection!=null?`, perte sous ${pct1(s.protection)}`:""}. ${btn}</div>`;
+}
+function termsDialog(a){
+  const s=a.struct,t=s?s.terms:{type:"athena",nominal:1000,obs_every:1,autocall:100,step_down:0,coupon_month:0,memory:true,decrement_points:0,decrement_pct:0};
+  const v=x=>x==null?"":fr(x);
+  const f=(id,l,val,tip,w)=>`<label${tip?` title="${E(tip)}"`:""}>${l}<input id="${id}" value="${E(val)}" style="width:${w||90}px"></label>`;
+  $("#opForm").innerHTML=`<h2>Conditions : ${E(a.name)}</h2>
+  <p class="sub">D'après la brochure ou les conditions définitives. Niveaux et barrières en % du niveau initial du sous-jacent. Échéance : ${a.maturity?fdate(a.maturity):"<b>à saisir dans le tableau</b>"}.</p>
+  <div class="row"><label>Type<select id="kT"><option value="athena" ${t.type!="phoenix"?"selected":""}>Athena (gain versé à la sortie)</option><option value="phoenix" ${t.type=="phoenix"?"selected":""}>Phoenix (coupons en cours de vie)</option></select></label>
+  ${f("kN","Nominal (€)",v(t.nominal))}</div>
+  <div class="row">${f("kU","Sous-jacent",s?s.underlying_code||"":"","code d'indice SGX (ex. EZMS10DG), ou identifiant d'un actif suivi",120)}${f("kL","Niveau initial (pts)",v(t.initial_level),"niveau du sous-jacent à la constatation initiale")}
+  ${f("kDP","Décrément (points/an)",v(t.decrement_points),"indice à décrément en points : 50 pour « Decrement 50 Points »")}${f("kDC","Décrément (%/an)",v(t.decrement_pct),"indice à décrément en pourcentage")}</div>
+  <div class="row"><label title="date à partir de laquelle les mois de gain sont comptés">Départ des gains<input type="date" id="kS" value="${t.start||""}"></label><label>Première observation<input type="date" id="kF" value="${t.first_obs||""}"></label>${f("kE","Tous les (mois)",v(t.obs_every),"",60)}</div>
+  <div class="row">${f("kA","Barrière de rappel (%)",v(t.autocall))}${f("kSD","Baisse par observation (pts)",v(t.step_down))}${f("kFL","Plancher (%)",v(t.autocall_floor),"barrière de rappel minimale")}</div>
+  <div class="row">${f("kC","Gain par mois (%)",v(t.coupon_month),"0,8334 pour 10 % par an")}${f("kCB","Barrière de coupon (%)",v(t.coupon_barrier),"Phoenix seulement")}<label class="chk"><input type="checkbox" id="kM" ${t.memory!==false?"checked":""}> effet mémoire</label></div>
+  <div class="row">${f("kFC","Gain à l'échéance au-dessus de (%)",v(t.final_coupon_barrier),"vide : dernière barrière de rappel")}${f("kP","Perte en capital sous (%)",v(t.protection),"barrière de protection du capital à l'échéance")}</div>
+  <div class="row"><button class="btn p" id="kOk" value="ok">Enregistrer</button><button class="btn" value="cancel">Annuler</button></div>`;
+  $("#dlg").showModal();
+  $("#kOk").onclick=async ev=>{ev.preventDefault();const g=id=>$("#"+id).value.trim();
+    const terms={type:g("kT"),nominal:g("kN"),underlying:g("kU"),initial_level:g("kL"),decrement_points:g("kDP"),decrement_pct:g("kDC"),start:g("kS"),first_obs:g("kF"),
+      obs_every:g("kE"),autocall:g("kA"),step_down:g("kSD"),autocall_floor:g("kFL"),coupon_month:g("kC"),coupon_barrier:g("kCB"),memory:$("#kM").checked,
+      final_coupon_barrier:g("kFC"),protection:g("kP")};
+    $("#dlg").close();await op({type:"editasset",asset:a.id,terms},"Conditions enregistrées")};
 }
 function rec(){
   let h="<tr><th>Compte</th><th>Montant</th><th>Jour</th><th>Prochain</th><th>Fin</th><th style=\"text-align:left\">Répartition</th><th>Actif</th><th></th></tr>";
@@ -685,8 +721,12 @@ function projTab(){
   P.points.forEach((p,i)=>{if(i%5&&i!=P.points.length-1)return;h+=`<tr><td>${p.year}</td><td class="mut">${eur(p.contributed,0)}</td><td><b>${eur(p.nominal,0)}</b></td><td>${eur(p.real,0)}</td><td class="mut">${eur(p.low,0)}</td><td class="mut">${eur(p.high,0)}</td></tr>`});
   $("#tProj").innerHTML=h;
   const M=P.maturities||[];$("#pMatCard").classList.toggle("hide",!M.length);
-  $("#tMat").innerHTML="<tr><th>Support</th><th style=\"text-align:left\">Compte</th><th>Échéance</th><th>Valeur aujourd'hui</th><th>Valeur estimée à l'échéance</th><th style=\"text-align:left\">Ensuite</th></tr>"+
-    M.map(m=>`<tr><td><b>${E(m.name)}</b></td><td style="text-align:left" class="mut">${E(m.account)}</td><td>${fdate(m.end)}</td><td>${eur(m.value_now,0)}</td><td>${m.value==null?'<span class="mut">au-delà de l\'horizon</span>':eur(m.value,0)}</td>
+  const issue=o=>`${o.kind=="rappel"?"rappel le "+fdate(o.date):o.kind=="perte"?"perte à l'échéance":"échéance"} : ${eur(o.value,0)} (${pct1(o.pct)})${o.coupons?`, plus ${eur(o.coupons,0)} de coupons`:""}`;
+  const scen=m=>!m.struct?"":`<div class="sub" style="margin-top:4px">Actions à ${fr(Math.round(m.growth.mid*10)/10)} %/an : sous-jacent à ${pct1(m.struct.mid.ratio)} de son niveau initial à la sortie.<br>
+    Scénario bas (${fr(Math.round(m.growth.low*10)/10)} %/an) : ${issue(m.struct.low)}<br>Scénario haut (${fr(Math.round(m.growth.high*10)/10)} %/an) : ${issue(m.struct.high)}<br>
+    <span class="${m.struct.flat.kind=="perte"?"warn":""}">Sans hausse des actions : ${issue(m.struct.flat)}</span></div>`;
+  $("#tMat").innerHTML="<tr><th>Support</th><th style=\"text-align:left\">Compte</th><th>Sortie</th><th>Valeur aujourd'hui</th><th>Valeur estimée à la sortie</th><th style=\"text-align:left\">Ensuite</th></tr>"+
+    M.map(m=>`<tr><td style="text-align:left;white-space:normal;min-width:260px"><b>${E(m.name)}</b>${scen(m)}</td><td style="text-align:left" class="mut">${E(m.account)}</td><td>${fdate(m.end)}${m.struct?`<small class="mut" style="display:block">${m.struct.mid.kind=="rappel"?"rappel":m.struct.mid.kind=="perte"?"échéance, perte":"échéance"}</small>`:""}</td><td>${eur(m.value_now,0)}</td><td>${m.value==null?'<span class="mut">au-delà de l\'horizon</span>':eur(m.value,0)}</td>
     <td style="text-align:left" class="sub">${m.value==null?"":P.reinvest=="cash"?"à réinvestir : laissé en liquidités dans la projection":"à réinvestir : réparti selon la cible dans la projection"}</td></tr>`).join("");
   $("#lP").innerHTML=`<span><i></i>projection</span><span><i class="b"></i>fourchette</span><span><i style="border-top-style:dashed"></i>euros d'aujourd'hui</span><span><i class="d" style="border-top-style:dotted"></i>total apporté</span>`+(P.goal?'<span><i class="g" style="border-top-style:dashed"></i>objectif</span>':"")+((P.maturities||[]).some(m=>m.month)?'<span style="color:var(--warn)">▲ échéance à réinvestir</span>':"");
   projChart();
@@ -736,7 +776,7 @@ function taxTab(){
   const ms=O.milestones||[];
   $("#tCal").innerHTML="<tr><th>Date</th><th style=\"text-align:left\">Compte</th><th style=\"text-align:left\">Ce qui change</th><th>Dans</th></tr>"+
     (ms.length?ms.map(m=>{const mo=Math.round(m.days/30.44);
-      return `<tr><td>${fdate(m.date)}</td><td style="text-align:left" class="mut">${E(m.account)}</td><td style="white-space:normal;text-align:left;min-width:320px"><b>${E(m.title)}</b>${m.kind=="echeance"?'<span class="tag w">échéance</span>':""}<div class="sub">${E(m.detail)}</div></td>
+      return `<tr><td>${fdate(m.date)}</td><td style="text-align:left" class="mut">${E(m.account)}</td><td style="white-space:normal;text-align:left;min-width:320px"><b>${E(m.title)}</b>${m.kind=="echeance"?'<span class="tag w">échéance</span>':m.kind=="observation"?`<span class="tag ${m.likely?"w":""}">${m.likely?"rappel probable":"observation"}</span>`:""}<div class="sub">${E(m.detail)}</div></td>
       <td class="${m.overdue||m.days<=183?"warn":"mut"}">${m.overdue?"dépassée":m.days<60?m.days+" jours":mo<24?mo+" mois":Math.floor(m.days/365.25)+" ans"}</td></tr>`}).join("")
     :`<tr><td colspan="4" class="mut">Aucune date à venir. Les seuils se calculent depuis la date d'ouverture des PEA, assurances-vie et SCPI ; ajoute les échéances dans « Actifs et cours » ou dans la fiche d'un compte.</td></tr>`);
   $("#xForm").innerHTML=`<label>Tranche marginale d'imposition (%)<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
