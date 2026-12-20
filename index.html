@@ -973,6 +973,20 @@ function allocTab(){
   document.querySelectorAll("[data-tg]").forEach(i=>i.onchange=()=>{const t={};document.querySelectorAll("[data-tg]").forEach(j=>{const v=j.value.trim();if(v)t[j.dataset.tg]=v});saveSetting("targets",{targets:t},"Cibles enregistrées")});
 }
 
+/* Hypothèses de projection : enregistrées pendant la frappe, après une courte pause (si la valeur est un nombre
+   complet), et en quittant le champ. Les enregistrements passent l'un après l'autre, chacun lu sur les réglages
+   du moment ; chacun recalcule la projection côté serveur et redessine les graphes. */
+let projQ=Promise.resolve();
+function projSave(k,i,get){
+  projQ=projQ.then(()=>{const v=get(i);if(JSON.stringify(v)===JSON.stringify(O.settings.projection[k]))return;
+    return saveSetting("projection",{[k]:v},"Hypothèses enregistrées, projection recalculée")});
+  return projQ;
+}
+function projField(i,k,get){
+  if(i.type=="checkbox"||i.tagName=="SELECT"){i.onchange=()=>projSave(k,i,get);return}
+  i.oninput=()=>{clearTimeout(i.t);if(/^-?\d+([,.]\d+)?$/.test(i.value.replace(/\s/g,"")))i.t=setTimeout(()=>projSave(k,i,get),500)};
+  i.onchange=()=>{clearTimeout(i.t);projSave(k,i,get)};
+}
 function projTab(){
   const P=O.projection,S=O.settings.projection,last=P.points[P.points.length-1];
   $("#pKpis").innerHTML=fig(`Dans ${P.years} ans (${last.year})`,eur(P.final,0),`fourchette ${eur(last.low,0)} à ${eur(last.high,0)}`)+
@@ -980,6 +994,9 @@ function projTab(){
     fig("Total apporté",eur(P.contributed,0),`patrimoine actuel + ${eur(P.monthly_contrib,0)}/mois`)+
     fig("Objectif",P.goal?(P.goal_reached?fdate(P.goal_reached):"non atteint"):"—",
       P.goal?`${eur(P.goal,0)} ${P.goal_real?"en euros d'aujourd'hui":"courants"}${P.goal_reached?"":` en ${P.years} ans`}`:"saisis un montant dans les hypothèses",P.goal&&P.goal_reached?"pos":"");
+  /* pendant une saisie dans les hypothèses, les champs restent en place : leur reconstruction ferait perdre le focus */
+  const typing=$("#pForm").contains(document.activeElement)||$("#pRet").contains(document.activeElement);
+  if(!typing){
   $("#pForm").innerHTML=`<label>Horizon (ans)<input id="pY" value="${S.years}" style="width:64px" inputmode="numeric"></label><label>Inflation (%)<input id="pI" value="${fr(S.inflation)}" style="width:64px" inputmode="decimal"></label>
   <label>Fourchette (± points)<input id="pS" value="${fr(S.spread)}" style="width:64px" inputmode="decimal"></label><label>Versement mensuel en plus (€)<input id="pE" value="${fr(S.extra)}" style="width:100px" inputmode="decimal"></label>
   <label>Objectif (€)<input id="pG" value="${S.goal?fr(S.goal):""}" placeholder="aucun" style="width:110px" inputmode="decimal"></label><label class="chk"><input type="checkbox" id="pGR" ${S.goal_real?"checked":""}> en euros d'aujourd'hui</label>
@@ -987,10 +1004,10 @@ function projTab(){
   const used=CLASSES.filter(c=>(O.by_class[c]||0)>0.5||(P.final_by_class[c]||0)>0.5);
   $("#pRet").innerHTML=used.map(c=>`<label>${E(c)}<input data-ret="${E(c)}" value="${fr(S.returns[c])}" style="width:64px" inputmode="decimal"></label>`).join("")+
     `<span style="flex-basis:100%;height:0"></span><p class="note" style="margin:0">Le versement en plus suit ton allocation cible si tu en as une, sinon la répartition actuelle. Les versements récurrents suivent leur propre répartition et s'arrêtent à leur date de fin.</p>`;
-  const sv=(k,v)=>saveSetting("projection",{[k]:v});
-  $("#pY").onchange=e=>sv("years",e.target.value);$("#pI").onchange=e=>sv("inflation",e.target.value);$("#pS").onchange=e=>sv("spread",e.target.value);
-  $("#pE").onchange=e=>sv("extra",e.target.value);$("#pG").onchange=e=>sv("goal",e.target.value);$("#pGR").onchange=e=>sv("goal_real",e.target.checked);$("#pRI").onchange=e=>sv("reinvest",e.target.value);
-  document.querySelectorAll("[data-ret]").forEach(i=>i.onchange=()=>sv("returns",Object.assign({},S.returns,{[i.dataset.ret]:i.value})));
+  }
+  [["#pY","years"],["#pI","inflation"],["#pS","spread"],["#pE","extra"],["#pG","goal"]].forEach(([s,k])=>projField($(s),k,i=>i.value));
+  projField($("#pGR"),"goal_real",i=>i.checked);projField($("#pRI"),"reinvest",i=>i.value);
+  document.querySelectorAll("[data-ret]").forEach(i=>projField(i,"returns",i=>Object.assign({},O.settings.projection.returns,{[i.dataset.ret]:i.value})));
   let h="<thead><tr><th>Année</th><th>Apporté</th><th>Projection</th><th>Euros d'auj.</th></tr></thead>";
   P.points.forEach((p,i)=>{if(i%5&&i!=P.points.length-1)return;h+=`<tr><td>${p.year}</td><td class="mut">${eur(p.contributed,0)}</td><td><b>${eur(p.nominal,0)}</b><small>${kfmt(p.low)} – ${kfmt(p.high)}</small></td><td>${eur(p.real,0)}</td></tr>`});
   $("#tProj").innerHTML=h;
