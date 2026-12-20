@@ -96,6 +96,9 @@ class Objectifs(unittest.TestCase):
         self.assertEqual(ir, 1.0)
         self.assertAlmostEqual(t["SCPI"]["tax"], 3000 * 0.172 * (1 - ps))
         self.assertEqual(t["Livret"]["tax"], 0)
+        cat = self._tax(self._acct("CAT", 20000, 20000, "2025-01-01", track_perf=0))["CAT"]
+        self.assertEqual(cat["tax"], 0)
+        self.assertIn("Compte à terme", cat["rule"])
         self.assertEqual(t["CTO"]["tax"], 0)  # moins-value : pas d'impôt
         self.assertEqual(self.c.immo_abatt(30), (1.0, 1.0))
 
@@ -138,13 +141,15 @@ class Echeances(unittest.TestCase):
         pos = [dict(name="Autocall", cls="Produits structurés", value=5000, maturity="2028-01-10"),
                dict(name="Vieux structuré", cls="Produits structurés", value=3000, maturity="2026-01-10")]
         ms = self.c.milestones([self._acct("PEA", "2024-03-01"), self._acct("AV", "2015-01-01", pos), self._acct("SCPI", "2010-02-01"),
-                                self._acct("Tontine", "2020-01-01", maturity="2035-01-01"), self._acct("PER", "2020-01-01", maturity="2050-01-01")])
+                                self._acct("Tontine", "2020-01-01", maturity="2035-01-01"), self._acct("PER", "2020-01-01", maturity="2050-01-01"),
+                                self._acct("CAT", "2025-01-01", maturity="2027-01-01")])
         got = [(m["date"], m["title"], m["overdue"]) for m in ms]
         self.assertIn(("2029-03-01", "Le PEA a 5 ans", False), got)
         self.assertNotIn("L'assurance-vie a 8 ans", [g[1] for g in got])  # seuil déjà passé
         self.assertIn(("2032-02-01", "SCPI : 22 ans de détention", False), got)
         self.assertIn(("2026-01-10", "Échéance : Vieux structuré", True), got)  # dépassée mais encore détenue
         self.assertIn(("2035-01-01", "Tontine : dénouement", False), got)
+        self.assertIn(("2027-01-01", "Compte à terme : échéance", False), got)
         self.assertEqual([m["date"] for m in ms], sorted(m["date"] for m in ms))
         self.assertEqual(self.c.add_years(self.c.D("2024-02-29"), 5).isoformat(), "2029-02-28")
 
@@ -158,6 +163,15 @@ class Echeances(unittest.TestCase):
                       positions=[dict(name="Fonds", cls="Actions", value=500, maturity=None)])]
         conn = self.c.sqlite3.connect(":memory:"); conn.row_factory = self.c.sqlite3.Row; conn.executescript(self.c.SCHEMA)
         return self.c.projection(conn, {"Produits structurés": 1000, "Actions": 1500}, cfg, {"targets": {"Actions": 100}}, accts)
+
+    def test_term_deposit_anniversary_exit(self):
+        """Compte à terme renouvelé chaque année : seul le prochain anniversaire est annoncé, jamais au-delà de l'échéance."""
+        cat = dict(self._acct("CAT", "2025-03-01", maturity="2030-03-01"), anniv_exit=True)
+        got = [(m["date"], m["title"], m["kind"]) for m in self.c.milestones([cat])]
+        self.assertEqual(got, [("2027-03-01", "Compte à terme : 2 ans", "retrait"), ("2030-03-01", "Compte à terme : échéance", "echeance")])
+        self.assertEqual([m["kind"] for m in self.c.milestones([dict(cat, anniv_exit=False)])], ["echeance"])
+        last = dict(cat, opened="2021-03-01", maturity="2027-03-01")  # dernier anniversaire = échéance : pas de doublon
+        self.assertEqual([m["kind"] for m in self.c.milestones([last])], ["echeance"])
 
     def test_projection_reinvests_at_maturity(self):
         p = self._proj("target")
@@ -186,6 +200,21 @@ class Echeances(unittest.TestCase):
         self.assertEqual([(m["name"], m["month"]) for m in p["maturities"]], [("Ma tontine", "2030-01")])
         self.assertAlmostEqual(p["final_by_class"].get("Tontine", 0), 0)
 
+    def test_term_deposit_is_its_own_guaranteed_class(self):
+        """Un compte à terme compte en « Compte à terme », hors performance, et sort à son échéance."""
+        conn = self.c.sqlite3.connect(":memory:"); conn.row_factory = self.c.sqlite3.Row; conn.executescript(self.c.SCHEMA)
+        self.c.do_op(conn, {"type": "addaccount", "name": "Mon CAT", "kind": "CAT", "avail": "Bloqué",
+                            "opened": "2026-01-01", "maturity": "2028-01-01", "track_perf": 0})
+        self.c.do_op(conn, {"type": "deposit", "account": "mon_cat", "amount": 10000, "date": "2026-01-01"})
+        o = self.c.build(conn)
+        self.assertAlmostEqual(o["by_class"]["Compte à terme"], 10000)
+        self.assertNotIn("Espèces", o["by_class"])
+        self.assertEqual((o["tracked_value"], o["tracked_invested"]), (0, 0))
+        self.assertIn("Compte à terme", self.c.GUARANTEED)
+        p = o["projection"]
+        self.assertEqual([(m["name"], m["month"]) for m in p["maturities"]], [("Mon CAT", "2028-01")])
+        self.assertAlmostEqual(p["final_by_class"].get("Compte à terme", 0), 0)
+
     def test_old_database_is_migrated(self):
         import sqlite3
         d = tempfile.mkdtemp(); db = os.path.join(d, "old.db")
@@ -201,6 +230,8 @@ class Echeances(unittest.TestCase):
                 "o=cairn.build(c);print(json.dumps([m['title'] for m in o['milestones']]))")
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
         self.assertEqual(json.loads(r.stdout), ["Tontine : dénouement"], r.stderr)
+        cols = [r[1] for r in sqlite3.connect(db).execute("PRAGMA table_info(accounts)")]
+        self.assertIn("anniv_exit", cols)
 
 
 def ft_page(cur, price, isin="", name="Titre"):

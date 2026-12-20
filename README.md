@@ -74,14 +74,15 @@ Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, cl�
   - PER : sortie en capital, versements déduits imposés à la tranche marginale.
   - SCPI en direct : plus-value immobilière avec abattements pour durée de détention.
   - Livrets : exonérés.
+  - Compte à terme : intérêts imposés à la flat tax quand la banque les verse, donc aucun impôt déduit à la clôture ; les intérêts courus ne sont pas estimés.
 
   Estimation simplifiée : gain = valeur − versements nets, pas de report de moins-values, prélèvements sociaux déjà payés sur le fonds euros non déduits, surtaxe immobilière ignorée. Les taux sont modifiables dans l'onglet.
 
 ## Échéances et calendrier fiscal
 
-- **Échéances** : date facultative sur un support (« Actifs et cours », par exemple l'échéance maximale d'un produit structuré) ou sur un compte (fiche du compte : dénouement d'une tontine, départ à la retraite pour un PER). Pour un PER, la date marque seulement le déblocage possible : la projection garde l'argent investi.
+- **Échéances** : date facultative sur un support (« Actifs et cours », par exemple l'échéance maximale d'un produit structuré) ou sur un compte (fiche du compte : échéance d'un compte à terme, dénouement d'une tontine, départ à la retraite pour un PER). Pour un PER, la date marque seulement le déblocage possible : la projection garde l'argent investi.
 - **Calendrier** (onglet Fiscalité) : dates où la fiscalité devient plus douce, calculées depuis l'ouverture du compte (PEA à 5 ans, assurance-vie à 8 ans, SCPI en direct à 6, 22 et 30 ans), et échéances à venir. Une échéance dépassée d'un support encore détenu reste affichée, pour penser à mettre le compte à jour. Les dates à moins de six mois apparaissent en bandeau sur toutes les pages.
-- **Guide** (onglet Fiscalité) : règles principales par placement (PEA, assurance-vie, PER, SCPI, livrets, compte-titres, produits structurés, tontine), vérifiées en décembre 2026, avec leurs sources. La fiscalité de la tontine n'est pas décrite faute de source fiable.
+- **Guide** (onglet Fiscalité) : règles principales par placement (PEA, assurance-vie, PER, SCPI, livrets, compte à terme, compte-titres, produits structurés, tontine), vérifiées en décembre 2026, avec leurs sources. La fiscalité de la tontine n'est pas décrite faute de source fiable.
 
 Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` ajoutées aux tables `accounts` et `assets`). Dans un seed, `maturity` est facultatif sur un compte ou un actif.
 
@@ -89,6 +90,7 @@ Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` a
 - Versé = somme des versements datés. Plus-value = valeur − versé.
 - Performance annualisée (XIRR) seulement avec ≥ 1 an d'historique par compte ; global si la moitié du capital a plus d'un an.
 - Livrets/espèces : dans le patrimoine, hors plus-values (`track_perf: 0`).
+- Compte à terme (type `CAT`) : capital saisi en liquidités, compté dans sa propre classe « Compte à terme » (garantie, taux réglable dans la projection, 2 % par défaut), hors plus-values. À son échéance, la projection le réinvestit comme les autres échéances. Pour un contrat renouvelé chaque année dont on peut sortir sans pénalité à chaque anniversaire (option `anniv_exit` dans la fiche du compte), le calendrier affiche le prochain anniversaire ; l'échéance saisie est alors la fin de la durée maximale.
 - Compte `status != "ok"` : versements comptés, pas d'achats automatiques, exclu des plus-values.
 
 ## Limites

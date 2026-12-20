@@ -20,19 +20,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.environ.get("CAIRN_DB", os.path.join(HERE, "data", "cairn.db"))
 MOCK = os.environ.get("CAIRN_MOCK") == "1"  # cours simulés, pour tester sans réseau
 MOCK_DELAY = float(os.environ.get("CAIRN_MOCK_DELAY", "0"))  # délai simulé par cours (s), pour voir la progression
-NO_PERF_CLASSES = ("Produits structurés", "Tontine")  # jamais achetés par un versement automatique
-NO_TRACK_KINDS = ("Tontine",)  # valeur connue au seul dénouement : hors performance globale
-CASH_CLASS = {"Tontine": "Tontine"}  # classe des liquidités d'un compte selon son type (défaut : Espèces)
+NO_PERF_CLASSES = ("Produits structurés", "Tontine", "Compte à terme")  # jamais achetés par un versement automatique
+NO_TRACK_KINDS = ("Tontine", "CAT")  # tontine : valeur connue au seul dénouement ; compte à terme : capital garanti, intérêts au terme
+CASH_CLASS = {"Tontine": "Tontine", "CAT": "Compte à terme"}  # classe des liquidités d'un compte selon son type (défaut : Espèces)
 
 
 def cash_class(kind):
-    """Une tontine n'a pas de support : son capital est saisi en liquidités mais reste une tontine."""
+    """Une tontine ou un compte à terme n'a pas de support : son capital est saisi en liquidités mais garde sa propre classe."""
     return CASH_CLASS.get(kind, "Espèces")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
-  track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT);
+  track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT,
+  anniv_exit INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
   ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT);
@@ -64,9 +65,10 @@ def connect():
     conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    for table, col in (("accounts", "maturity"), ("assets", "maturity")):  # bases créées avant l'ajout des échéances
+    # bases créées avant l'ajout des échéances, puis des sorties sans pénalité aux anniversaires (compte à terme)
+    for table, col, typ in (("accounts", "maturity", "TEXT"), ("assets", "maturity", "TEXT"), ("accounts", "anniv_exit", "INTEGER DEFAULT 0")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
-            conn.execute("ALTER TABLE %s ADD COLUMN %s TEXT" % (table, col))
+            conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, typ))
     return conn
 
 
@@ -642,7 +644,8 @@ def build(conn):
         accounts.append(dict(id=a["id"], name=a["name"], kind=a["kind"], avail=a["avail"], opened=a["opened"], status=a["status"],
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
-                             flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec), maturity=a["maturity"]))
+                             flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
+                             anniv_exit=bool(a["anniv_exit"])))
     old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
     allf = sum(-a for d, a in glob_flows)
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
@@ -667,14 +670,14 @@ def build(conn):
 
 
 # ---------------------------------------------------------------- objectifs : réglages
-GUARANTEED = ("Livrets", "Espèces", "Fonds euros")  # pas de fourchette haute/basse en projection
+GUARANTEED = ("Livrets", "Espèces", "Fonds euros", "Compte à terme")  # pas de fourchette haute/basse en projection
 
 # Hypothèses par défaut, modifiables dans l'interface. Taux fiscaux : loi de finances et LFSS 2026.
 DEFAULTS = {
     "targets": {"targets": {}, "contrib": None},
     "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True, "reinvest": "target",
                    "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
-                               "Livrets": 1.7, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0}},
+                               "Livrets": 1.7, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0, "Compte à terme": 2.0}},
     "tax": {"ps": 18.6, "ps_av": 17.2, "ps_immo": 17.2, "pfu_ir": 12.8, "av_ir_8y": 7.5, "av_ir_8y_high": 12.8,
             "av_premium_cap": 150000, "av_abatt": 4600, "couple": False, "immo_ir": 19.0, "tmi": 30, "per_deducted": True},
 }
@@ -893,7 +896,11 @@ def tax_estimate(accounts, cfg):
         gain = val - inv if a["track_perf"] else 0.0
         g = max(gain, 0.0)
         tax, rule, warn = 0.0, "", []
-        if not a["track_perf"] or kind in ("Livret", "Espèces"):
+        if kind == "CAT":
+            rule = "Compte à terme : intérêts imposés à la flat tax (%.1f %%) quand la banque les verse, en général à l'échéance" % (
+                (P["pfu_ir"] + P["ps"]) * 100)
+            warn.append("intérêts courus non estimés ; une sortie avant l'échéance les réduit ou les supprime")
+        elif not a["track_perf"] or kind in ("Livret", "Espèces"):
             rule = "Livret ou espèces : exonéré, ou intérêts déjà imposés chaque année"
         elif kind == "PEA":
             if n is not None and n >= 5:
@@ -973,11 +980,21 @@ def milestones(accounts):
                     (22, "SCPI : 22 ans de détention", "La plus-value de revente est exonérée d'impôt sur le revenu ; restent les prélèvements sociaux."),
                     (30, "SCPI : 30 ans de détention", "La plus-value de revente est totalement exonérée.")):
                 add(add_years(op, n), a, "fiscal", title, detail + " Durée comptée depuis l'ouverture du compte.")
+        if op and k == "CAT" and a.get("anniv_exit"):  # renouvelé chaque année : prochaine sortie possible sans pénalité
+            n = years_between(op, t) + 1
+            d = add_years(op, n)
+            if not a.get("maturity") or d < D(a["maturity"]):
+                add(d, a, "retrait", "Compte à terme : %d an%s" % (n, "s" if n > 1 else ""),
+                    "Anniversaire du contrat : tu peux retirer tout ou partie du capital sans pénalité, "
+                    "sinon il est reconduit pour un an. Vérifie le taux de l'année suivante.", a["value"])
         if a.get("maturity"):
             d = D(a["maturity"])
             if k == "PER":
                 add(d, a, "echeance", "PER : départ à la retraite",
                     "Date saisie pour ton départ à la retraite : l'épargne du PER peut alors être débloquée, en capital ou en rente.", a["value"])
+            elif k == "CAT":
+                add(d, a, "echeance", "Compte à terme : échéance",
+                    "Le capital et les intérêts seront versés à cette date : prévois où les réinvestir.", a["value"])
             elif k == "Tontine":
                 add(d, a, "echeance", "Tontine : dénouement", "Le capital sera versé à cette date : prévois où le réinvestir.", a["value"])
             else:
@@ -1038,13 +1055,13 @@ def do_op(conn, d):
         if d.get("cash") not in (None, ""):
             conn.execute("UPDATE accounts SET cash=? WHERE id=?", (num(d["cash"]), acct))
     elif t == "editaccount":
-        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity"):
+        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit"):
             if k in d:
                 conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((d[k] or None) if k == "maturity" else d[k], acct))
     elif t == "addaccount":
-        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity) VALUES(?,?,?,?,?,?,?,0,?,?)",
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit) VALUES(?,?,?,?,?,?,?,0,?,?,?)",
                      (re.sub(r"\W+", "_", d["name"].lower()), d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", "",
-                      d.get("maturity") or None))
+                      d.get("maturity") or None, int(d.get("anniv_exit", 0))))
     elif t == "addasset":
         aid = d.get("isin") or re.sub(r"\W+", "_", d["name"].lower())
         conn.execute("INSERT OR REPLACE INTO assets(id,name,isin,cls,source,ticker,whole_units,note,last_status,maturity) VALUES(?,?,?,?,?,?,?,?,'',?)",
@@ -1090,8 +1107,9 @@ def _db_empty(conn):
 def _load_seed(conn, s):
     """Format 'seed' : saisie simplifiée (voir examples/exemple.json)."""
     for a in s["accounts"]:
-        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                     (a["id"], a["name"], a["kind"], a["avail"], a.get("opened"), a.get("track_perf", 1), a.get("status", "ok"), a.get("cash", 0), a.get("note", ""), a.get("maturity")))
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                     (a["id"], a["name"], a["kind"], a["avail"], a.get("opened"), a.get("track_perf", 1), a.get("status", "ok"), a.get("cash", 0), a.get("note", ""), a.get("maturity"),
+                      int(a.get("anniv_exit", 0))))
     for a in s["assets"]:
         conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note,maturity) VALUES(?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a.get("isin", ""), a["cls"], a.get("source", "auto"), a.get("ticker"), a.get("whole_units", 0), a.get("note", ""), a.get("maturity")))
