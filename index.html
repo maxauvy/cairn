@@ -1037,7 +1037,9 @@ function projChart(){
     x.clearRect(0,0,W,Hh);x.font="12px "+css("--sans");x.lineWidth=1;
     for(let i=0;i<=4;i++){const v=mx*i/4,y=Math.round(Y(v))+.5;x.strokeStyle=line;x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();x.fillStyle=mut;x.textAlign="right";x.fillText(kfmt(v),pl-10,y+4)}
     const step=Math.ceil(pts.length/(W<600?5:10));x.textAlign="center";x.fillStyle=mut;
-    pts.forEach((p,i)=>{if(i%step==0||i==pts.length-1)x.fillText(p.year,Math.min(Math.max(X(i),pl+14),W-pr-16),Hh-6)});
+    /* la dernière année est toujours affichée ; une année régulière trop proche d'elle est omise */
+    const lx=i=>Math.min(Math.max(X(i),pl+14),W-pr-16),n=pts.length-1,gap=x.measureText("0000").width+12;
+    pts.forEach((p,i)=>{if(i==n||(i%step==0&&lx(n)-lx(i)>=gap))x.fillText(p.year,lx(i),Hh-6)});
     x.fillStyle=acc+"2E";x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(i),Y(p.high)):x.moveTo(X(i),Y(p.high)));
     for(let i=pts.length-1;i>=0;i--)x.lineTo(X(i),Y(pts[i].low));x.closePath();x.fill();
     const path=(k,col,w,dash)=>{x.strokeStyle=col;x.lineWidth=w;x.lineJoin="round";x.setLineDash(dash||[]);x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(i),Y(p[k])):x.moveTo(X(i),Y(p[k])));x.stroke();x.setLineDash([])};
