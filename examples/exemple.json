@@ -11,7 +11,9 @@
     {"id": "fe", "name": "Fonds euro (exemple)", "isin": "", "cls": "Fonds euros", "source": "manual"},
     {"id": "scpi_part", "name": "SCPI exemple (part)", "isin": "", "cls": "Immobilier", "source": "manual", "whole_units": 1},
     {"id": "livret_cash", "name": "Livret", "isin": "", "cls": "Livrets", "source": "manual"},
-    {"id": "autocall", "name": "Produit structuré (exemple)", "isin": "", "cls": "Produits structurés", "source": "manual", "maturity": "2030-03-15"}
+    {"id": "autocall", "name": "Produit structuré (exemple)", "isin": "", "cls": "Produits structurés", "source": "manual", "maturity": "2030-03-15",
+     "terms": {"type": "athena", "nominal": 1000, "underlying": "etf_world", "initial_level": 80, "start": "2025-03-15", "first_obs": "2026-03-15",
+               "obs_every": 12, "autocall": 100, "step_down": 5, "coupon_month": 0.6667, "final_coupon_barrier": 60, "protection": 60}}
   ],
   "positions": [
     {"account": "pea", "asset": "etf_world", "qty": 10, "avg_cost": 80, "price": 85, "price_date": "2026-01-02"},

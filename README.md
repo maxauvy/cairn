@@ -68,6 +68,7 @@ Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, cl�
 - **Allocation** : tu fixes tes pourcentages cibles par classe d'actifs. Une classe sans cible (un livret de précaution, par exemple) est laissée de côté. Cairn affiche l'écart en euros et répartit le prochain versement (par défaut, l'épargne mensuelle programmée) sans rien vendre : les classes les plus en retard sont remplies d'abord, puis l'argent suit les cibles.
 - **Projection** : simulation mois par mois et par classe, à rendement annuel constant (hypothèses modifiables). Elle prend en compte les versements récurrents actifs jusqu'à leur date de fin et un éventuel versement mensuel en plus, réparti selon la cible. Elle affiche une fourchette de ± N points sur les classes non garanties, le résultat en euros d'aujourd'hui (inflation au choix) et la date à laquelle un objectif serait atteint. Ce n'est pas une prévision.
   Les supports et comptes à durée limitée sont suivis à part : à leur échéance, leur capital est réinvesti selon la cible (ou la répartition actuelle), ou laissé en liquidités, au choix. Une marque sur le graphique signale chaque échéance.
+  Un produit structuré dont les conditions sont saisies (voir ci-dessous) sort au premier rappel ou à l'échéance selon ses barrières, et non à sa date maximale.
 - **Fiscalité** : ce que rapporterait la clôture de chaque compte aujourd'hui, impôts déduits. Barème 2026 : prélèvements sociaux 18,6 % (17,2 % sur l'assurance-vie et l'immobilier), flat tax 31,4 %.
   - PEA : prélèvements sociaux seuls après 5 ans.
   - Assurance-vie : après 8 ans, abattement de 4 600 € (9 200 € en couple) réparti entre les contrats, puis 7,5 % d'impôt (12,8 % sur la part des versements au-delà de 150 000 €).
@@ -77,13 +78,43 @@ Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, cl�
 
   Estimation simplifiée : gain = valeur − versements nets, pas de report de moins-values, prélèvements sociaux déjà payés sur le fonds euros non déduits, surtaxe immobilière ignorée. Les taux sont modifiables dans l'onglet.
 
+## Produits structurés
+
+Bouton « Saisir les conditions » sous le produit dans « Actifs et cours », d'après le DIC ou la brochure. Deux exemples réels :
+
+| Champ | Athena sur indice à décrément | Produit de taux à objectif de coupons |
+|---|---|---|
+| Type | Athena : gain versé seulement à la sortie | Phoenix : coupons en cours de vie |
+| Sous-jacent | code d'indice SGX : `EZMS10DG` | `EURIBOR12M` (ou `EURIBOR6M`, `EURIBOR3M`) |
+| Niveaux en | % du niveau initial | valeur (taux en %) |
+| Niveau initial | 900 (le plus bas des niveaux aux dates de constatation initiale) | — |
+| Décrément | 50 points par an | — |
+| Départ des gains, première observation, fréquence | 03/07/2026, 05/07/2027, tous les mois | 30/10/2026, 17/01/2028, tous les 3 mois |
+| Évaluation finale | 03/07/2036 (paiement à l'échéance, le 17/07/2036) | 18/10/2038 |
+| Barrière de rappel, baisse par observation, plancher | 100 %, 0,25 point, 73,25 % | vide : pas de rappel sur le niveau |
+| Gain par mois | 0,8334 % (10 % par an) | 0,5 % (1,5 % par trimestre) |
+| Barrière et condition du coupon | — | 2,95 %, au niveau ou en dessous, sans effet mémoire |
+| Coupons garantis, objectif de coupons | — | 4, et remboursement dès 9 % de coupons versés |
+| Gain à l'échéance au-dessus de, perte en capital sous | 50 %, 50 % | vide : capital rendu |
+
+Avec ces conditions :
+- **Actifs et cours** et **calendrier** : niveau du sous-jacent, prochaine observation avec sa barrière, prochain coupon garanti, coupons reçus par rapport à l'objectif. « Rappel probable » si le niveau du jour déclencherait le remboursement (seulement alors en bandeau).
+- **Projection** : un indice ou une action progresse au rendement supposé de la classe Actions (dividendes compris), moins son décrément ; un taux reste à son niveau du jour, et les scénarios bas et haut le décalent d'un point. Le produit garde sa valeur du jour jusqu'à sa sortie ; ses coupons et son remboursement sont réinvestis comme une échéance. Le tableau des échéances donne l'issue de chaque scénario, et pour un indice, sans aucune hausse des actions : avec un indice à décrément, c'est souvent une perte à l'échéance.
+- Les observations déjà passées sont supposées sans rappel. Les coupons conditionnels déjà reçus se saisissent dans les conditions (ils comptent pour l'objectif de coupons).
+
+Un sous-jacent saisi par son code devient un actif suivi, actualisé avec les autres cours tant qu'un produit détenu en dépend :
+- code SGX : actif de classe « Indice », niveau en points, depuis l'API publique de SGX (`api.sgx.com`). Elle date chaque clôture de la veille : Cairn ajoute un jour.
+- Euribor : actif de classe « Taux », depuis l'API de données de la BCE (`data-api.ecb.europa.eu`). C'est la **moyenne du mois** précédent, pas le taux du jour de l'observation : une approximation, suffisante pour suivre la tendance.
+
+Les conditions sont incluses dans les exports ; dans un seed, champ `terms` d'un actif (voir `examples/exemple.json`). Ce suivi ignore les frais d'entrée intégrés au prix (souvent 5 à 10 % : ils expliquent une valeur de relevé sous le nominal au début) et le risque de défaut de l'émetteur.
+
 ## Échéances et calendrier fiscal
 
 - **Échéances** : date facultative sur un support (« Actifs et cours », par exemple l'échéance maximale d'un produit structuré) ou sur un compte (fiche du compte : dénouement d'une tontine, départ à la retraite pour un PER). Pour un PER, la date marque seulement le déblocage possible : la projection garde l'argent investi.
 - **Calendrier** (onglet Fiscalité) : dates où la fiscalité devient plus douce, calculées depuis l'ouverture du compte (PEA à 5 ans, assurance-vie à 8 ans, SCPI en direct à 6, 22 et 30 ans), et échéances à venir. Une échéance dépassée d'un support encore détenu reste affichée, pour penser à mettre le compte à jour. Les dates à moins de six mois apparaissent en bandeau sur toutes les pages.
 - **Guide** (onglet Fiscalité) : règles principales par placement (PEA, assurance-vie, PER, SCPI, livrets, compte-titres, produits structurés, tontine), vérifiées en décembre 2026, avec leurs sources. La fiscalité de la tontine n'est pas décrite faute de source fiable.
 
-Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` ajoutées aux tables `accounts` et `assets`). Dans un seed, `maturity` est facultatif sur un compte ou un actif.
+Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` ajoutées aux tables `accounts` et `assets`, colonne `terms` à `assets`). Dans un seed, `maturity` est facultatif sur un compte ou un actif.
 
 ## Règles de calcul
 - Versé = somme des versements datés. Plus-value = valeur − versé.
@@ -101,7 +132,7 @@ python3 -m unittest discover -s tests     # sans réseau (cours simulés)
 `CAIRN_MOCK=1` simule les cours ; `CAIRN_TODAY=AAAA-MM-JJ` force la date.
 
 ## Sécurité
-Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Seules sorties réseau : requêtes de cours (ISIN, symboles, taux de change) vers FT, Boursorama et Yahoo.
+Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Seules sorties réseau : requêtes de cours (ISIN, symboles, taux de change) vers FT, Boursorama et Yahoo, niveaux d'indices vers SGX (`api.sgx.com`) et taux vers la BCE (`data-api.ecb.europa.eu`).
 
 ## Licence
 [MIT](LICENSE) : réutilisation, modification et redistribution libres, à condition de conserver la mention de copyright. Logiciel fourni sans garantie : les calculs (performance, projection, fiscalité) sont des estimations, pas des conseils financiers ou fiscaux.

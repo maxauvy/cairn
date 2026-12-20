@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS accounts(
   track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
-  ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT);
+  ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT, terms TEXT);
 CREATE TABLE IF NOT EXISTS positions(
   account TEXT, asset TEXT, qty REAL, avg_cost REAL, PRIMARY KEY(account, asset));
 CREATE TABLE IF NOT EXISTS prices(
@@ -64,10 +64,22 @@ def connect():
     conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    for table, col in (("accounts", "maturity"), ("assets", "maturity")):  # bases créées avant l'ajout des échéances
+    # bases créées avant l'ajout des échéances, puis des conditions des produits structurés
+    for table, col in (("accounts", "maturity"), ("assets", "maturity"), ("assets", "terms")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
             conn.execute("ALTER TABLE %s ADD COLUMN %s TEXT" % (table, col))
     return conn
+
+
+def add_months(d, n):
+    """Même jour, n mois plus tard (ramené au dernier jour du mois si besoin)."""
+    m = d.year * 12 + d.month - 1 + n
+    y, m = m // 12, m % 12 + 1
+    return dt.date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+
+
+def months_between(a, b):
+    return (b.year - a.year) * 12 + b.month - a.month
 
 
 def add_month(d, day):
@@ -352,6 +364,61 @@ def fetch_yahoo(asset, log=_nolog):
     raise RuntimeError("aucun symbole Yahoo pour cet ISIN")
 
 
+SGX = "https://api.sgx.com/indices/v1.0/"
+
+
+def fetch_sgx(asset, log=_nolog):
+    """Niveau d'un indice publié par SGX (indices iEdge, sous-jacents de produits structurés) : `ticker` en 'sgx:CODE'.
+    C'est un niveau d'indice en points, pas un cours en euros."""
+    code = (asset["ticker"] or "")[4:].strip().upper()
+    log("SGX : niveau de l'indice %s" % code)
+    try:
+        j = json.loads(http_get(SGX + "pid/%s/" % urllib.parse.quote(code)))
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429):
+            raise Blocked("refuse les requêtes automatiques (HTTP %d)" % e.code)
+        raise
+    r = next((x for x in j.get("data") or [] if x.get("lp") is not None), None)
+    if not r:
+        raise RuntimeError("indice %s inconnu de SGX" % code)
+    if (r.get("pid") or code).upper() != code:
+        raise RuntimeError("niveau d'un autre indice (%s)" % r.get("pid"))
+    t = str(r.get("trading_time") or "")
+    # L'API date chaque clôture de la veille (le niveau de base 900 de l'EZMS10DG, fixé le 12/05/2026, y est daté
+    # du 11/05 ; les clôtures du vendredi y sont datées du jeudi) : un jour est ajouté.
+    date = (D("%s-%s-%s" % (t[:4], t[4:6], t[6:8])) + dt.timedelta(days=1)).isoformat() if re.match(r"\d{8}", t) else None
+    log("SGX : %s, %s points%s" % (r.get("n") or code, ("%g" % r["lp"]).replace(".", ","), " au %s" % date if date else ""))
+    return float(r["lp"]), None, "sgx:%s%s" % (code, " · %s" % r["n"] if r.get("n") else ""), date
+
+
+ECB = "https://data-api.ecb.europa.eu/service/data/"
+
+
+def fetch_ecb(asset, log=_nolog):
+    """Dernière valeur d'une série de l'API de données de la BCE (`ticker` en 'ecb:FLUX/CLÉ'), par exemple
+    l'Euribor 12 mois en moyenne mensuelle. Datée du dernier jour de la période."""
+    key = (asset["ticker"] or "")[4:].strip()
+    log("BCE : série %s" % key)
+    try:
+        txt = http_get(ECB + "%s?lastNObservations=1&format=csvdata" % urllib.parse.quote(key, safe="/._"))
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429):
+            raise Blocked("refuse les requêtes automatiques (HTTP %d)" % e.code)
+        raise RuntimeError("série %s inconnue de la BCE (HTTP %d)" % (key, e.code))
+    import csv, io
+    rows = [r for r in csv.DictReader(io.StringIO(txt)) if r.get("OBS_VALUE")]
+    if not rows:
+        raise RuntimeError("série %s sans valeur" % key)
+    r = rows[-1]
+    per = r["TIME_PERIOD"]
+    if re.match(r"^\d{4}-\d{2}$", per):  # mois : dernier jour du mois
+        y, m = int(per[:4]), int(per[5:7])
+        per = dt.date(y, m, calendar.monthrange(y, m)[1]).isoformat()
+    title = r.get("TITLE") or key
+    log("BCE : %s, %s au %s" % (title, ("%g" % float(r["OBS_VALUE"])).replace(".", ","), per))
+    return float(r["OBS_VALUE"]), None, "ecb:%s · %s" % (key.split(".")[-2] if "." in key else key, title), per[:10]
+
+
 def fetch_one(conn, a, state=None, log=_nolog):
     """Cherche le cours d'un actif : FT, puis Boursorama, puis Yahoo. Si Boursorama a fourni le dernier cours
     (`ticker` en 'bourso:'), il est essayé en premier. Un site qui refuse les requêtes automatiques n'est plus
@@ -363,7 +430,11 @@ def fetch_one(conn, a, state=None, log=_nolog):
         base = last[0] if last else 100.0
         return round(base * (1 + random.uniform(-0.01, 0.012)), 4), None, "simulé", None
     sources = [("FT", fetch_ft), ("Boursorama", fetch_bourso), ("Yahoo", fetch_yahoo)]
-    if (a["ticker"] or "").startswith("bourso:"):
+    if (a["ticker"] or "").startswith("sgx:"):  # indice SGX : pas d'ISIN, une seule source
+        sources = [("SGX", fetch_sgx)]
+    elif (a["ticker"] or "").startswith("ecb:"):  # taux publié par la BCE
+        sources = [("BCE", fetch_ecb)]
+    elif (a["ticker"] or "").startswith("bourso:"):
         sources.insert(0, sources.pop(1))
     blocked = state.setdefault("blocked", set())
     prev = conn.execute("SELECT price, date FROM prices WHERE asset=? AND date<? AND price>0 ORDER BY date DESC LIMIT 1",
@@ -414,8 +485,10 @@ def update_prices(conn, log=_nolog):
     res = {"ok": 0, "fail": 0, "details": [], "issues": [], "blocked": []}
     _fx.clear()
     state, todo, skipped = {}, [], 0
-    for a in conn.execute("SELECT * FROM assets WHERE source='auto' AND isin IS NOT NULL AND isin<>'' ORDER BY name").fetchall():
-        used = conn.execute("SELECT 1 FROM positions WHERE asset=? AND qty>0", (a["id"],)).fetchone()
+    under = underlyings_in_use(conn)
+    for a in conn.execute("SELECT * FROM assets WHERE source='auto' AND ((isin IS NOT NULL AND isin<>'') OR ticker LIKE 'sgx:%' OR ticker LIKE 'ecb:%') "
+                          "ORDER BY name").fetchall():
+        used = a["id"] in under or conn.execute("SELECT 1 FROM positions WHERE asset=? AND qty>0", (a["id"],)).fetchone()
         recur = conn.execute("SELECT 1 FROM recurring WHERE alloc LIKE ?", ("%" + a["id"] + "%",)).fetchone()
         if used or recur:
             todo.append(a)
@@ -426,7 +499,7 @@ def update_prices(conn, log=_nolog):
     for i, a in enumerate(todo):
         if not MOCK and i:
             time.sleep(PAUSE)
-        log("%s (%s)" % (a["name"], a["isin"]), "asset", current=a["name"])
+        log("%s (%s)" % (a["name"], a["isin"] or a["ticker"]), "asset", current=a["name"])
         t0 = time.time()
         state["rejected"], state["candidates"] = [], []
         state.pop("prev", None)
@@ -436,6 +509,8 @@ def update_prices(conn, log=_nolog):
             note = "" if d == today() else " (cours du %s)" % d
             conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (a["id"], d, price, src))
             conn.execute("UPDATE assets SET last_status=?, ticker=COALESCE(?,ticker) WHERE id=?", ("ok " + today() + " " + src + note, sym, a["id"]))
+            if src.startswith("sgx:") and " · " in src and a["name"] == "Indice " + a["ticker"][4:]:  # indice créé avec son seul code
+                conn.execute("UPDATE assets SET name=? WHERE id=?", (src.split(" · ", 1)[1], a["id"]))
             conn.commit()
             res["ok"] += 1
             if state["rejected"]:
@@ -446,7 +521,7 @@ def update_prices(conn, log=_nolog):
             conn.execute("UPDATE assets SET last_status=? WHERE id=?", ("échec " + today() + " : " + str(e)[:300], a["id"]))
             conn.commit()
             res["fail"] += 1
-            res["details"].append("%s (%s) : %s" % (a["name"], a["isin"], e))
+            res["details"].append("%s (%s) : %s" % (a["name"], a["isin"] or a["ticker"], e))
             reasons = [r for r in str(e).split(" | ") if "non essayé" not in r]  # les sites bloqués sont signalés une seule fois
             res["issues"].append(dict(asset=a["id"], name=a["name"], isin=a["isin"], ok=False, reasons=reasons or [str(e)], kept=None,
                                       decision=price_decision(state["prev"], state["candidates"]) if state["candidates"] else None))
@@ -611,7 +686,7 @@ def build(conn):
         if a["cash"]:
             cc = cash_class(a["kind"])
             by_cls[cc] = by_cls.get(cc, 0) + a["cash"]
-        for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.maturity, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
+        for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.maturity, s.terms, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
             lp = latest_price(conn, p["asset"]) or (0, None, None)
             v = p["qty"] * lp[0]
             val += v
@@ -620,7 +695,8 @@ def build(conn):
             gain = (lp[0] - p["avg_cost"]) * p["qty"] if p["avg_cost"] else None
             pos.append(dict(asset=p["aid"], name=p["name"], isin=p["isin"], cls=p["cls"], source=p["source"], qty=p["qty"],
                             price=lp[0], price_date=lp[1], price_src=lp[2], value=v, avg_cost=p["avg_cost"], gain=gain,
-                            stale=bool(p["source"] == "auto" and age is not None and age > 7), status=p["last_status"], maturity=p["maturity"]))
+                            stale=bool(p["source"] == "auto" and age is not None and age > 7), status=p["last_status"], maturity=p["maturity"],
+                            struct=structured_status(conn, p["aid"], p["terms"], p["maturity"]) if p["terms"] else None))
         pos.sort(key=lambda x: -x["value"])
         fl = conn.execute("SELECT date,amount,label,id FROM flows WHERE account=? ORDER BY date", (a["id"],)).fetchall()
         invested = sum(f["amount"] for f in fl)
@@ -747,10 +823,255 @@ def allocation(by_cls, cfg, monthly):
                 drift=sum(abs(r["gap"]) for r in rows if r["gap"] is not None) / 2)
 
 
+# ---------------------------------------------------------------- produits structurés
+# Conditions d'un produit, en JSON dans assets.terms.
+# Niveaux et barrières : en % du niveau initial du sous-jacent (indice, action), ou en valeur absolue
+# (level_mode 'absolute' : un taux comme l'Euribor, comparé directement à la barrière).
+# Athena : gain (coupon_month × mois écoulés depuis `start`) versé seulement à la sortie (rappel ou échéance).
+# Phoenix : coupon à chaque observation où le sous-jacent est au-dessus (ou en dessous, selon `coupon_condition`)
+# de `coupon_barrier`, avec ou sans mémoire ; `fixed_coupons` premiers coupons inconditionnels ; remboursement
+# anticipé si la barrière de rappel est atteinte, ou dès que la somme des coupons versés atteint `target` (%).
+TERMS = dict(type="athena", nominal=1000.0, underlying=None, level_mode="relative", initial_level=None, start=None,
+             first_obs=None, obs_every=1, autocall=100.0, step_down=0.0, autocall_floor=None, coupon_month=0.0,
+             coupon_barrier=None, coupon_condition="above", memory=True, fixed_coupons=0, target=None, paid_so_far=0.0,
+             final_date=None, final_coupon_barrier=None, protection=None, decrement_points=0.0, decrement_pct=0.0)
+TERMS_NUM = ("nominal", "initial_level", "obs_every", "autocall", "step_down", "autocall_floor", "coupon_month",
+             "coupon_barrier", "fixed_coupons", "target", "paid_so_far", "final_coupon_barrier", "protection",
+             "decrement_points", "decrement_pct")
+TERMS_DATES = ("start", "first_obs", "final_date")
+TERMS_LABELS = dict(underlying="sous-jacent", initial_level="niveau initial", start="date de départ des gains",
+                    first_obs="première observation", final_date="date d'évaluation finale", maturity="échéance")
+# Taux publiés par la BCE (moyenne mensuelle) : code saisi -> série de l'API de données de la BCE
+ECB_RATES = {"EURIBOR12M": ("FM/M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA", "Euribor 12 mois"),
+             "EURIBOR6M": ("FM/M.U2.EUR.RT.MM.EURIBOR6MD_.HSTA", "Euribor 6 mois"),
+             "EURIBOR3M": ("FM/M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA", "Euribor 3 mois")}
+
+
+def parse_terms(raw):
+    """Conditions saisies (JSON ou dict) -> dict complet et typé, ou None si rien n'est saisi.
+    Une barrière de rappel laissée vide signifie : pas de rappel sur le niveau du sous-jacent."""
+    if not raw:
+        return None
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None
+    if not isinstance(raw, dict):
+        return None
+    t = dict(TERMS)
+    for k, v in raw.items():
+        if k not in TERMS:
+            continue
+        if k in TERMS_NUM:
+            v = fnum(v, None) if v not in (None, "") else None
+        elif k == "memory":
+            v = v not in (False, 0, "0", "false", "non")
+        elif k == "type":
+            v = "phoenix" if str(v).lower() == "phoenix" else "athena"
+        elif k == "level_mode":
+            v = "absolute" if str(v).lower() == "absolute" else "relative"
+        elif k == "coupon_condition":
+            v = "below" if str(v).lower() == "below" else "above"
+        else:
+            v = (str(v).strip() or None) if v is not None else None
+        t[k] = v
+    for k in ("nominal", "obs_every", "step_down", "coupon_month", "decrement_points", "decrement_pct", "fixed_coupons", "paid_so_far"):
+        if t[k] is None:
+            t[k] = TERMS[k]
+    t["obs_every"] = max(1, int(t["obs_every"]))
+    t["fixed_coupons"] = max(0, int(t["fixed_coupons"]))
+    return t
+
+
+def _bad_date(x):
+    try:
+        D(x)
+        return False
+    except (TypeError, ValueError):
+        return True
+
+
+def terms_missing(t, maturity):
+    """Ce qui manque pour simuler le produit (liste vide si tout y est)."""
+    need = ("underlying", "start", "first_obs") + (("initial_level",) if t["level_mode"] == "relative" else ())
+    miss = [TERMS_LABELS[k] for k in ("underlying", "initial_level", "start", "first_obs") if k in need and
+            (not t.get(k) or (k in TERMS_DATES and _bad_date(t[k])) or (k == "initial_level" and t[k] <= 0))]
+    if t["final_date"] and _bad_date(t["final_date"]):
+        miss.append(TERMS_LABELS["final_date"])
+    return miss + ([TERMS_LABELS["maturity"]] if not maturity or _bad_date(maturity) else [])
+
+
+def final_coupon_barrier(t):
+    """Barrière du gain à l'échéance : saisie, sinon la barrière de coupon (Phoenix) ou la dernière de rappel."""
+    if t["final_coupon_barrier"] is not None:
+        return t["final_coupon_barrier"]
+    if t["type"] == "phoenix":
+        return t["coupon_barrier"]
+    return t["autocall_floor"] if t["autocall_floor"] is not None else t["autocall"]
+
+
+def final_date(t, maturity):
+    """Date d'évaluation finale : souvent quelques jours avant l'échéance (date de paiement)."""
+    return t["final_date"] or maturity
+
+
+def observations(t, maturity):
+    """Dates d'observation avant l'évaluation finale : (date, barrière de rappel ou None, mois écoulés depuis `start`)."""
+    first, start, end = D(t["first_obs"]), D(t["start"]), D(final_date(t, maturity))
+    floor = t["autocall_floor"] if t["autocall_floor"] is not None else -1e9
+    out = []
+    for k in range(1200):
+        d = add_months(first, k * t["obs_every"])
+        if d >= end:
+            break
+        bar = None if t["autocall"] is None else max(t["autocall"] - k * t["step_down"], floor)
+        out.append((d, bar, months_between(start, d)))
+    return out
+
+
+def fixed_coupon_dates(t):
+    """Coupons inconditionnels : un par période après `start`, (date, mois écoulés)."""
+    start = D(t["start"])
+    return [(add_months(start, (k + 1) * t["obs_every"]), (k + 1) * t["obs_every"]) for k in range(t["fixed_coupons"])]
+
+
+def level_path(level, level_date, growth, t, until, shift=0.0):
+    """Trajectoire mensuelle supposée du sous-jacent. Indice ou action : croissance annuelle `growth` (dividendes
+    compris), moins le décrément en points et en % par an. Taux (valeur absolue) : constant, décalé de `shift` points.
+    Retourne une fonction date -> niveau."""
+    if t["level_mode"] == "absolute":
+        return lambda d: level + shift
+    d0 = D(level_date)
+    n = max(0, months_between(d0, D(until))) + 1
+    lv, L = [level], level
+    for _ in range(n):
+        L = L * (1 + growth) ** (1 / 12.0) - t["decrement_points"] / 12.0
+        L = max(0.0, L * (1 - t["decrement_pct"] / 100.0) ** (1 / 12.0))
+        lv.append(L)
+    return lambda d: lv[min(max(0, months_between(d0, d)), len(lv) - 1)]
+
+
+def structured_outcome(t, maturity, level_at, after):
+    """Déroule le produit sur une trajectoire du sous-jacent, à partir des observations postérieures à `after`
+    (les précédentes ont eu lieu : pas de rappel, coupons conditionnels passés comptés dans `paid_so_far`).
+    Retourne dict(kind='rappel'|'objectif'|'échéance'|'perte', date, ratio, pct (sortie, en % du nominal),
+    payments=[(date, %)])."""
+    after = D(after)
+    rel = t["level_mode"] == "relative"
+    ratio = (lambda d: 100.0 * level_at(d) / t["initial_level"]) if rel else level_at
+    meets = (lambda r, b: b is not None and (r <= b if t["coupon_condition"] == "below" else r >= b))
+    period = t["coupon_month"] * t["obs_every"]
+    pays, cum, prev_m = [], t["paid_so_far"], 0
+    for d, m in fixed_coupon_dates(t):
+        cum += period
+        prev_m = m
+        if d > after:
+            pays.append((d, period))
+    obs = observations(t, maturity)
+    past = [o for o in obs if o[0] <= after]
+    if past:
+        prev_m = past[-1][2]
+    last_paid = prev_m  # mémoire : coupons des observations passées supposés réglés
+    for d, bar, m in obs:
+        if d <= after:
+            continue
+        r = ratio(d)
+        if t["type"] == "phoenix":
+            if meets(r, t["coupon_barrier"]):
+                c = t["coupon_month"] * (m - (last_paid if t["memory"] else prev_m))
+                pays.append((d, c))
+                cum += c
+                last_paid = m
+            prev_m = m
+            if bar is not None and r >= bar:
+                pays.append((d, 100.0))
+                return dict(kind="rappel", date=d.isoformat(), ratio=r, barrier=bar, pct=100.0, payments=pays)
+            if t["target"] is not None and cum >= t["target"] - 1e-9:
+                pays.append((d, 100.0))
+                return dict(kind="objectif", date=d.isoformat(), ratio=r, barrier=bar, pct=100.0, payments=pays)
+        elif bar is not None and r >= bar:
+            pct = 100.0 + t["coupon_month"] * m
+            pays.append((d, pct))
+            return dict(kind="rappel", date=d.isoformat(), ratio=r, barrier=bar, pct=pct, payments=pays)
+    fd, pay = D(final_date(t, maturity)), D(maturity)
+    m = months_between(D(t["start"]), fd)
+    r = ratio(fd)
+    gain = 0.0
+    if t["type"] == "athena" and r >= final_coupon_barrier(t):
+        gain = t["coupon_month"] * m
+    elif t["type"] == "phoenix" and meets(r, final_coupon_barrier(t)):
+        gain = t["coupon_month"] * (m - (last_paid if t["memory"] else prev_m))
+    capital = 100.0 if t["protection"] is None or not rel or r >= t["protection"] else r
+    pays.append((pay, capital + gain))
+    return dict(kind="perte" if capital < 100 else "échéance", date=pay.isoformat(), ratio=r,
+                barrier=final_coupon_barrier(t), pct=capital + gain, payments=pays)
+
+
+def underlyings_in_use(conn):
+    """Sous-jacents des produits structurés détenus : leur niveau est actualisé même sans position."""
+    out = set()
+    for r in conn.execute("SELECT s.terms FROM assets s JOIN positions p ON p.asset=s.id WHERE p.qty>0 AND s.terms IS NOT NULL"):
+        t = parse_terms(r["terms"])
+        if t and t["underlying"]:
+            out.add(t["underlying"])
+    return out
+
+
+def structured_status(conn, asset_id, terms, maturity):
+    """Où en est le produit aujourd'hui : niveau du sous-jacent, prochaine observation, gain en cas de rappel."""
+    t = parse_terms(terms)
+    if not t:
+        return None
+    miss = terms_missing(t, maturity)
+    lp = latest_price(conn, t["underlying"]) if t["underlying"] else None
+    if t["underlying"] and not lp:
+        miss.append("niveau du sous-jacent (actualise les cours)")
+    st = dict(type=t["type"], missing=miss, terms=t)
+    u = conn.execute("SELECT name, ticker, cls FROM assets WHERE id=?", (t["underlying"],)).fetchone() if t["underlying"] else None
+    st["underlying_name"], st["underlying_cls"] = (u["name"], u["cls"]) if u else (None, None)
+    tk = (u["ticker"] or "") if u else ""
+    st["underlying_code"] = (tk[4:] if tk.startswith("sgx:") else
+                             next((k for k, (s, _) in ECB_RATES.items() if tk == "ecb:" + s), t["underlying"]))
+    if miss:
+        return st
+    tday = D(today())
+    rel = t["level_mode"] == "relative"
+    ratio = 100.0 * lp[0] / t["initial_level"] if rel else lp[0]
+    period = t["coupon_month"] * t["obs_every"]
+    paid = t["paid_so_far"] + sum(period for d, m in fixed_coupon_dates(t) if d <= tday)
+    nxt = next(((d, b, m) for d, b, m in observations(t, maturity) if d > tday), None)
+    nfix = next((d for d, m in fixed_coupon_dates(t) if d > tday), None)
+    st.update(level=lp[0], level_date=lp[1], ratio=ratio, relative=rel, maturity=maturity, final_barrier=final_coupon_barrier(t),
+              protection=t["protection"] if rel else None, coupons_paid=paid if t["type"] == "phoenix" else None,
+              maturity_pct=100.0 + (t["coupon_month"] * months_between(D(t["start"]), D(final_date(t, maturity)))
+                                    if t["type"] == "athena" else 0.0),
+              next_fixed=nfix.isoformat() if nfix else None, fixed_pct=period)
+    if nxt:
+        below = t["coupon_condition"] == "below"
+        coupon = t["type"] == "phoenix" and t["coupon_barrier"] is not None and (
+            ratio <= t["coupon_barrier"] if below else ratio >= t["coupon_barrier"])
+        st.update(next_obs=nxt[0].isoformat(), next_barrier=nxt[1],
+                  next_pct=100.0 + t["coupon_month"] * nxt[2] if t["type"] == "athena" else 100.0,
+                  next_likely=nxt[1] is not None and ratio >= nxt[1], next_coupon=coupon)
+    return st
+
+
+def pc(x):
+    return ("%.1f %%" % x).replace(".", ",")
+
+
+def pc2(x):
+    return ("%.2f %%" % x).replace(".", ",")
+
+
 # ---------------------------------------------------------------- projection
 def month_key(d, k):
     m = d.year * 12 + d.month - 1 + k
     return "%04d-%02d" % (m // 12, m % 12 + 1)
+
+
+RATE_SHIFT = 1.0  # scénarios bas et haut d'un produit sur taux : taux actuel ± 1 point
 
 
 def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
@@ -758,7 +1079,10 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
     récurrents actifs (jusqu'à leur date de fin) et un versement mensuel supplémentaire optionnel.
 
     Un support ou un compte à échéance (produit structuré, tontine…) est suivi à part : à son
-    échéance, son capital est réinvesti selon la cible (ou la répartition actuelle) ou laissé en liquidités."""
+    échéance, son capital est réinvesti selon la cible (ou la répartition actuelle) ou laissé en liquidités.
+    Un produit structuré dont les conditions sont saisies suit son sous-jacent : celui-ci progresse au rendement
+    de la classe Actions (± l'écart), moins son décrément ; le produit sort au premier rappel ou à l'échéance,
+    selon ses barrières. Sa valeur reste celle d'aujourd'hui jusqu'à sa sortie."""
     years = max(1, min(50, int(fnum(cfg.get("years"), 20))))
     infl = fnum(cfg.get("inflation")) / 100
     spread = fnum(cfg.get("spread")) / 100
@@ -785,7 +1109,12 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
     for a in accounts:
         for p in a["positions"]:
             end = p.get("maturity") or (a.get("maturity") if a["kind"] != "PER" else None)  # PER : la date marque le déblocage possible, pas une sortie
-            if end and end > t0.isoformat() and p["value"] > 0:
+            st = p.get("struct")
+            if st and not st["missing"] and p.get("qty"):
+                tranches.append(dict(name=p["name"], account=a["name"], cls=p["cls"], end=st["maturity"], value=p["value"],
+                                     struct=st, units=p["qty"]))
+                base[p["cls"]] = max(0.0, base.get(p["cls"], 0.0) - p["value"])
+            elif end and end > t0.isoformat() and p["value"] > 0:
                 tranches.append(dict(name=p["name"], account=a["name"], cls=p["cls"], end=end, value=p["value"]))
                 base[p["cls"]] = max(0.0, base.get(p["cls"], 0.0) - p["value"])
         end, cash = (a.get("maturity") if a["kind"] != "PER" else None), a.get("cash") or 0.0
@@ -797,7 +1126,29 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
     def rate(c, delta):
         return max(rets.get(c, 0.0) + (0 if c in GUARANTEED else delta), -0.99)
 
-    def run(delta, events=None):
+    def outcome(st, growth, shift=0.0):
+        tm = st["terms"]
+        path = level_path(st["level"], st["level_date"], growth, tm, st["maturity"], shift)
+        return structured_outcome(tm, st["maturity"], path, max(st["level_date"], t0.isoformat()))
+
+    def total(o):
+        return sum(p for d, p in o["payments"])
+
+    for t in tranches:  # sortie du produit selon le scénario : central, bas, haut, et sans aucune hausse des actions
+        st = t.get("struct")
+        if not st:
+            continue
+        if st["relative"]:
+            t["scen"] = {"mid": rate("Actions", 0), "low": rate("Actions", -spread), "high": rate("Actions", spread), "flat": 0.0}
+            t["outcomes"] = {k: outcome(st, g) for k, g in t["scen"].items()}
+        else:  # taux : constant, ou décalé d'un point ; le scénario bas est celui qui rapporte le moins
+            a, b = outcome(st, 0, -RATE_SHIFT), outcome(st, 0, RATE_SHIFT)
+            (lo, slo), (hi, shi) = sorted(((a, -RATE_SHIFT), (b, RATE_SHIFT)), key=lambda x: total(x[0]))
+            t["scen"] = {"mid": 0.0, "low": slo, "high": shi, "flat": 0.0}
+            t["outcomes"] = {"mid": outcome(st, 0), "low": lo, "high": hi, "flat": outcome(st, 0)}
+        t["end"] = t["outcomes"]["mid"]["date"]
+
+    def run(delta, events=None, scen="mid"):
         vals, trs = dict(base), [dict(t, v=t["value"], done=False) for t in tranches]
         put = sum(vals.values()) + sum(t["v"] for t in trs)
         def snap():
@@ -815,14 +1166,29 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
             for t in trs:
                 if t["done"]:
                     continue
-                t["v"] *= (1 + rate(t["cls"], delta)) ** (1 / 12.0)
-                if key >= t["end"][:7]:  # échéance : le capital est à réinvestir
+                out = None
+                if t.get("struct"):  # produit structuré : coupons et remboursement selon ses conditions
+                    o = t["outcomes"][scen]
+                    for d, pct in o["payments"]:
+                        if d.isoformat()[:7] == key:
+                            cash = t["units"] * t["struct"]["terms"]["nominal"] * pct / 100.0
+                            if d.isoformat() == o["date"]:  # sortie (et coupon du même jour)
+                                out = (out or 0.0) + cash
+                            else:  # coupon d'un Phoenix : à réinvestir
+                                for c, w in ({"Espèces": 1.0} if to_cash else weights).items():
+                                    vals[c] = vals.get(c, 0.0) + cash * w
+                else:
+                    t["v"] *= (1 + rate(t["cls"], delta)) ** (1 / 12.0)
+                    if key >= t["end"][:7]:
+                        out = t["v"]
+                if out is not None:  # échéance ou rappel : le capital est à réinvestir
+                    t["v"] = out
                     for c, w in ({"Espèces": 1.0} if to_cash else weights).items():
-                        vals[c] = vals.get(c, 0.0) + t["v"] * w
+                        vals[c] = vals.get(c, 0.0) + out * w
                     t["done"] = True
                     if events is not None:
                         events.append(dict(name=t["name"], account=t["account"], cls=t["cls"], end=t["end"], month=key,
-                                           value_now=t["value"], value=t["v"]))
+                                           value_now=t["value"], value=out))
             for start, end, parts in contribs:
                 if start <= key and (end is None or key <= end):
                     for c, e in parts.items():
@@ -833,10 +1199,20 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
         return pts
 
     events = []
-    mid, low, high = run(0.0, events), run(-spread), run(spread)
+    mid, low, high = run(0.0, events), run(-spread, scen="low"), run(spread, scen="high")
     released = {(e["name"], e["account"]) for e in events}
     maturities = events + [dict(name=t["name"], account=t["account"], cls=t["cls"], end=t["end"], month=None, value_now=t["value"], value=None)
                            for t in tranches if (t["name"], t["account"]) not in released]
+    for m in maturities:  # issues du produit structuré selon le scénario, en euros
+        t = next(t for t in tranches if (t["name"], t["account"]) == (m["name"], m["account"]))
+        if t.get("struct"):
+            u = t["units"] * t["struct"]["terms"]["nominal"] / 100.0
+            m["struct"] = {k: dict(kind=o["kind"], date=o["date"], ratio=o["ratio"], pct=o["pct"], value=o["pct"] * u,
+                                   coupons=sum(p for d, p in o["payments"][:-1]) * u)
+                           for k, o in t["outcomes"].items()}
+            m["relative"] = t["struct"]["relative"]
+            m["level"] = t["struct"]["level"]
+            m["growth"] = {k: g * 100 if m["relative"] else g for k, g in t["scen"].items()}
     points = []
     for m in range(0, years * 12 + 1, 12):
         defl = (1 + infl) ** (m / 12.0)
@@ -950,6 +1326,10 @@ def add_years(d, n):
         return d.replace(year=d.year + n, day=28)
 
 
+def fdate_fr(s):
+    return "%s/%s/%s" % (s[8:10], s[5:7], s[:4]) if s else "?"
+
+
 def milestones(accounts):
     """Dates à venir où la fiscalité d'un compte change, et échéances de comptes ou de supports.
     Les échéances déjà passées d'un support encore détenu restent listées (à mettre à jour)."""
@@ -983,10 +1363,56 @@ def milestones(accounts):
             else:
                 add(d, a, "echeance", "Échéance du compte", "Le capital sera disponible à cette date : prévois où le réinvestir.", a["value"])
         for p in a["positions"]:
-            if p.get("maturity"):
+            st = p.get("struct")
+            if st and not st["missing"]:
+                tm, name = st["terms"], st["underlying_name"] or "le sous-jacent"
+                lvl = ("%g" % round(st["level"], 3)).replace(".", ",")
+                if st["relative"]:
+                    where = "%s à %s du niveau initial (%s%s le %s)" % (name, pc(st["ratio"]), lvl,
+                                                                       " points" if st["underlying_cls"] == "Indice" else " €",
+                                                                       fdate_fr(st["level_date"]))
+                else:
+                    where = "%s à %s le %s" % (name, pc2(st["level"]), fdate_fr(st["level_date"]))
+                below = tm["coupon_condition"] == "below"
+                if st.get("next_fixed"):
+                    add(D(st["next_fixed"]), a, "observation", "Coupon : %s" % p["name"],
+                        "Coupon garanti de %s du nominal." % pc2(st["fixed_pct"]), p["value"])
+                if st.get("next_obs") and st["type"] == "athena":
+                    gain = " : remboursement à %s du nominal" % pc(st["next_pct"])
+                    add(D(st["next_obs"]), a, "observation", "Observation : %s" % p["name"],
+                        ("Rappel probable%s, %s pour une barrière à %s." if st["next_likely"] else
+                         "Pas de rappel si rien ne change%s : %s, barrière à %s.") % (gain if st["next_likely"] else "", where, pc(st["next_barrier"])),
+                        p["value"])
+                    out[-1]["likely"] = st["next_likely"]
+                elif st.get("next_obs"):
+                    fmt = pc if st["relative"] else pc2
+                    cond = "à %s ou %s" % (fmt(tm["coupon_barrier"]), "moins" if below else "plus") if tm["coupon_barrier"] is not None else None
+                    txt = ("Coupon de %s si le sous-jacent est %s. Aujourd'hui : %s, donc %s si rien ne change." % (
+                        pc2(tm["coupon_month"] * tm["obs_every"]), cond, where, "coupon versé" if st["next_coupon"] else "pas de coupon")
+                        if cond else "Observation : %s." % where)
+                    if st["next_barrier"] is not None:
+                        txt += " Rappel si le niveau dépasse %s%s." % (pc(st["next_barrier"]), " (probable)" if st["next_likely"] else "")
+                    if tm["target"] is not None:
+                        txt += " Coupons reçus : %s ; remboursement anticipé dès que leur somme atteint %s." % (pc2(st["coupons_paid"]), pc2(tm["target"]))
+                    add(D(st["next_obs"]), a, "observation", "Observation : %s" % p["name"], txt, p["value"])
+                    out[-1]["likely"] = st["next_likely"] or bool(tm["target"] is not None and st["next_coupon"] and
+                                                                  st["coupons_paid"] + tm["coupon_month"] * tm["obs_every"] >= tm["target"] - 1e-9)
+                if st["type"] == "athena":
+                    prot = ("sous %s, perte égale à la baisse de l'indice" % pc(st["protection"])) if st["protection"] is not None else "capital rendu en dessous"
+                    detail = ("Si le produit n'a pas été rappelé avant : %s du nominal si l'indice est au-dessus de %s de son niveau initial ; %s. "
+                              "Aujourd'hui : %s." % (pc(st["maturity_pct"]), pc(st["final_barrier"]), prot, where))
+                elif st["protection"] is not None:
+                    detail = ("Si le produit n'a pas été remboursé avant : capital rendu si le sous-jacent est au-dessus de %s de son niveau initial, "
+                              "sinon perte égale à la baisse. Aujourd'hui : %s." % (pc(st["protection"]), where))
+                else:
+                    detail = "Si le produit n'a pas été remboursé avant : capital rendu (100 %%), quel que soit le niveau du sous-jacent. Aujourd'hui : %s." % where
+                add(D(p["maturity"]), a, "echeance", "Échéance : %s" % p["name"], detail, p["value"])
+            elif p.get("maturity"):
                 detail = ("Date de remboursement au plus tard. Le produit peut être remboursé plus tôt (rappel anticipé) : "
                           "prévois où réinvestir ce capital." if p["cls"] == "Produits structurés" else
                           "Échéance du support : le capital sera à réinvestir.")
+                if st and st["missing"]:
+                    detail += " Conditions du produit incomplètes (%s) : la projection ne peut pas les suivre." % ", ".join(st["missing"])
                 add(D(p["maturity"]), a, "echeance", "Échéance : %s" % p["name"], detail, p["value"])
     keep = [m for m in out if not m["overdue"] or (m["kind"] == "echeance" and (m["value"] or 0) > 0 and m["title"] != "PER : départ à la retraite")]
     return sorted(keep, key=lambda m: m["date"])
@@ -1002,6 +1428,28 @@ def snapshot(conn, log=_nolog):
 # ---------------------------------------------------------------- opérations
 def num(x):
     return float(str(x).replace(",", ".").replace(" ", ""))
+
+
+def save_terms(conn, raw):
+    """Conditions saisies -> JSON stocké. Un sous-jacent qui n'est pas un actif connu est un taux publié par la BCE
+    (EURIBOR12M, EURIBOR6M, EURIBOR3M) ou un code d'indice SGX : l'actif correspondant est créé, à cours automatique."""
+    t = parse_terms(raw)
+    if not t:
+        return None
+    u = t["underlying"]
+    if u and not conn.execute("SELECT 1 FROM assets WHERE id=?", (u,)).fetchone():
+        code = re.sub(r"^(sgx|ecb):", "", u, flags=re.I).strip().upper().replace(" ", "")
+        if code in ECB_RATES:
+            aid, name, cls, tk = "idx_" + code.lower(), ECB_RATES[code][1] + " (moyenne mensuelle BCE)", "Taux", "ecb:" + ECB_RATES[code][0]
+            t["level_mode"] = "absolute"
+        elif re.match(r"^[A-Z0-9]{2,20}$", code):
+            aid, name, cls, tk = "idx_" + code.lower(), "Indice " + code, "Indice", "sgx:" + code
+        else:
+            raise ValueError("sous-jacent inconnu : %s (EURIBOR12M, code d'indice SGX ou identifiant d'un actif)" % u)
+        conn.execute("INSERT OR IGNORE INTO assets(id,name,isin,cls,source,ticker,whole_units,note,last_status) "
+                     "VALUES(?,?,'',?,'auto',?,0,'','')", (aid, name, cls, tk))
+        t["underlying"] = aid
+    return json.dumps(t, ensure_ascii=False)
 
 
 def do_op(conn, d):
@@ -1050,6 +1498,9 @@ def do_op(conn, d):
         conn.execute("INSERT OR REPLACE INTO assets(id,name,isin,cls,source,ticker,whole_units,note,last_status,maturity) VALUES(?,?,?,?,?,?,?,?,'',?)",
                      (aid, d["name"], d.get("isin") or "", d["cls"], d.get("source", "auto"), d.get("ticker") or None, int(d.get("whole_units", 0)), d.get("note", ""),
                       d.get("maturity") or None))
+    elif t == "editasset" and "terms" in d:  # conditions d'un produit structuré
+        conn.execute("UPDATE assets SET terms=? WHERE id=?", (save_terms(conn, d["terms"]), d["asset"]))
+        note = "Conditions enregistrées"
     elif t == "editasset":
         for k in ("name", "cls", "source", "ticker", "whole_units", "isin", "maturity"):
             if k in d:
@@ -1095,6 +1546,9 @@ def _load_seed(conn, s):
     for a in s["assets"]:
         conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note,maturity) VALUES(?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a.get("isin", ""), a["cls"], a.get("source", "auto"), a.get("ticker"), a.get("whole_units", 0), a.get("note", ""), a.get("maturity")))
+    for a in s["assets"]:  # après tous les actifs : le sous-jacent peut en être un
+        if a.get("terms"):
+            conn.execute("UPDATE assets SET terms=? WHERE id=?", (save_terms(conn, a["terms"]), a["id"]))
     for p in s.get("positions", []):
         conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (p["account"], p["asset"], p["qty"], p.get("avg_cost")))
         conn.execute("INSERT OR IGNORE INTO prices VALUES(?,?,?,?)", (p["asset"], p["price_date"], p["price"], "relevé"))
@@ -1253,7 +1707,8 @@ class H(BaseHTTPRequestHandler):
             rows = []
             for a in conn.execute("SELECT * FROM assets ORDER BY cls, name").fetchall():
                 lp = latest_price(conn, a["id"])
-                rows.append(dict(dict(a), price=lp[0] if lp else None, price_date=lp[1] if lp else None, price_src=lp[2] if lp else None))
+                rows.append(dict(dict(a), price=lp[0] if lp else None, price_date=lp[1] if lp else None, price_src=lp[2] if lp else None,
+                                 struct=structured_status(conn, a["id"], a["terms"], a["maturity"]) if a["terms"] else None))
             rec = [dict(r) for r in conn.execute("SELECT r.*, a.name AS account_name FROM recurring r JOIN accounts a ON a.id=r.account ORDER BY a.name").fetchall()]
             return self._send(200, json.dumps(dict(assets=rows, recurring=rec)))
         self._send(404, "{}")

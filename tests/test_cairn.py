@@ -492,3 +492,163 @@ class Actualisation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProduitsStructures(unittest.TestCase):
+    """Conditions d'un autocall, simulation sur une trajectoire du sous-jacent, source SGX."""
+    EL = dict(type="athena", underlying="idx_ezms10dg", initial_level=1000, start="2026-07-03", first_obs="2027-07-05",
+              obs_every=1, autocall=100, step_down=0.25, autocall_floor=73.25, coupon_month=0.8334,
+              final_date="2036-07-03", final_coupon_barrier=50, protection=50, decrement_points=50)
+    # Green-Got Harmonie Octobre 2026 : coupons garantis la 1re année, puis 1,5 % par trimestre si l'Euribor 12 mois
+    # est à 2,95 % ou moins ; remboursé dès que les coupons atteignent 9 % ; capital rendu à l'échéance.
+    HA = dict(type="phoenix", underlying="idx_euribor12m", level_mode="absolute", start="2026-10-30", first_obs="2028-01-17",
+              obs_every=3, autocall="", coupon_month=0.5, coupon_barrier=2.95, coupon_condition="below", memory=False,
+              fixed_coupons=4, target=9, final_date="2038-10-18")
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, ROOT)
+        import cairn
+        cls.c = cairn
+
+    def setUp(self):
+        self._today = os.environ.get("CAIRN_TODAY")
+        os.environ["CAIRN_TODAY"] = "2026-12-20"
+
+    def tearDown(self):
+        if self._today is None:
+            os.environ.pop("CAIRN_TODAY", None)
+        else:
+            os.environ["CAIRN_TODAY"] = self._today
+
+    def outcome(self, growth, **kw):
+        t = self.c.parse_terms(dict(self.EL, **kw))
+        path = self.c.level_path(766.476, "2026-12-16", growth, t, "2036-07-17")
+        return self.c.structured_outcome(t, "2036-07-17", path, "2026-12-20")
+
+    def test_observations_step_down_to_floor(self):
+        obs = self.c.observations(self.c.parse_terms(self.EL), "2036-07-17")
+        self.assertEqual((obs[0][0].isoformat(), obs[0][1], obs[0][2]), ("2027-07-05", 100, 12))
+        self.assertEqual((obs[1][0].isoformat(), obs[1][1]), ("2027-08-05", 99.75))
+        self.assertEqual(obs[107][1], 73.25)  # plancher atteint à la dernière observation, en juin 2036
+        self.assertEqual((len(obs), obs[-1][0].isoformat()), (108, "2036-06-05"))  # avant l'évaluation finale du 03/07/2036
+
+    def test_athena_outcomes_depend_on_growth_and_decrement(self):
+        o = self.outcome(0.07)  # le décrément de 50 points mange l'essentiel de la hausse : rappel tardif
+        self.assertEqual((o["kind"], o["date"]), ("rappel", "2034-09-05"))
+        self.assertAlmostEqual(o["pct"], 100 + 0.8334 * 98, places=4)
+        o = self.outcome(0.04)  # jamais rappelé, mais au-dessus de 50 % à l'échéance : capital et tous les gains
+        self.assertEqual((o["kind"], o["date"], round(o["pct"], 3)), ("échéance", "2036-07-17", 200.008))
+        o = self.outcome(0.0)  # sous 50 % : perte égale à la baisse
+        self.assertEqual(o["kind"], "perte")
+        self.assertAlmostEqual(o["pct"], o["ratio"])
+        self.assertLess(o["pct"], 50)
+
+    def test_phoenix_coupons_with_and_without_memory(self):
+        t = dict(type="phoenix", initial_level=100, start="2027-01-01", first_obs="2028-01-01", obs_every=12, autocall=100,
+                 coupon_month=0.5, coupon_barrier=70, protection=60)
+        levels = {2028: 80, 2029: 60, 2030: 105}  # coupon, rien, puis rappel
+        path = lambda d: levels.get(d.year, 50)
+        for memory, second in ((True, 12.0), (False, 6.0)):
+            o = self.c.structured_outcome(self.c.parse_terms(dict(t, memory=memory)), "2035-01-01", path, "2027-06-01")
+            self.assertEqual(o["kind"], "rappel")
+            self.assertEqual([(d.isoformat(), round(p, 6)) for d, p in o["payments"]],
+                             [("2028-01-01", 6.0), ("2030-01-01", second), ("2030-01-01", 100.0)])
+
+    def _db(self):
+        d, old = tempfile.mkdtemp(), self.c.DB
+        self.c.DB = os.path.join(d, "s.db")
+        c = self.c.connect()
+        self.addCleanup(c.close)
+        self.addCleanup(setattr, self.c, "DB", old)
+        c.execute("INSERT INTO accounts(id,name,kind,avail,opened) VALUES('av','AV','AV','Disponible','2020-01-01')")
+        c.execute("INSERT INTO assets(id,name,isin,cls,source,maturity) VALUES('el','European Leaders','FR0014018OO8',"
+                  "'Produits structurés','manual','2036-07-17')")
+        c.execute("INSERT INTO positions VALUES('av','el',5,1000)")
+        c.execute("INSERT INTO prices VALUES('el','2026-12-01',880,'relevé')")
+        c.commit()
+        return c
+
+    def test_terms_create_sgx_underlying_and_feed_projection(self):
+        c = self._db()
+        self.c.do_op(c, {"type": "editasset", "asset": "el", "terms": dict(self.EL, underlying="EZMS10DG")})
+        u = c.execute("SELECT * FROM assets WHERE id='idx_ezms10dg'").fetchone()
+        self.assertEqual((u["cls"], u["source"], u["ticker"]), ("Indice", "auto", "sgx:EZMS10DG"))
+        self.assertEqual(self.c.underlyings_in_use(c), {"idx_ezms10dg"})
+        st = self.c.build(c)["accounts"][0]["positions"][0]["struct"]
+        self.assertIn("niveau du sous-jacent (actualise les cours)", st["missing"])
+        c.execute("INSERT INTO prices VALUES('idx_ezms10dg','2026-12-16',766.476,'sgx')"); c.commit()
+        o = self.c.build(c)
+        st = o["accounts"][0]["positions"][0]["struct"]
+        self.assertEqual((st["missing"], st["next_obs"], st["next_barrier"], st["next_likely"]), ([], "2027-07-05", 100, False))
+        self.assertAlmostEqual(st["ratio"], 76.6476)
+        kinds = [(m["kind"], m["date"]) for m in o["milestones"] if "European" in m["title"]]
+        self.assertEqual(kinds, [("observation", "2027-07-05"), ("echeance", "2036-07-17")])
+        m = o["projection"]["maturities"][0]  # rendement Actions par défaut : 5 % ± 2
+        self.assertEqual((m["struct"]["high"]["kind"], m["struct"]["flat"]["kind"]), ("rappel", "perte"))
+        self.assertEqual((m["month"], round(m["value"], 2)), ("2036-07", round(5 * 1000 * 2.00008, 2)))
+
+    def test_incomplete_terms_keep_generic_maturity(self):
+        c = self._db()
+        self.c.do_op(c, {"type": "editasset", "asset": "el", "terms": {"type": "athena", "coupon_month": "0,8334"}})
+        o = self.c.build(c)
+        self.assertIn("niveau initial", o["accounts"][0]["positions"][0]["struct"]["missing"])
+        self.assertNotIn("struct", o["projection"]["maturities"][0])
+        self.assertIn("Conditions du produit incomplètes", [m for m in o["milestones"] if m["kind"] == "echeance"][0]["detail"])
+
+    def test_sgx_source(self):
+        orig = self.c.http_get
+        page = json.dumps({"data": [{"lp": 766.476, "pid": "EZMS10DG", "trading_time": "20261216_160000",
+                                     "n": "iEdge Eurozone Multi Secteur 10 CW Decrement 50 Points GTR Index"}]})
+        self.c.http_get = lambda url, timeout=15: page if "/pid/EZMS10DG/" in url else (_ for _ in ()).throw(RuntimeError(url))
+        try:
+            c = self._db()
+            self.c.do_op(c, {"type": "editasset", "asset": "el", "terms": dict(self.EL, underlying="EZMS10DG")})
+            a = c.execute("SELECT * FROM assets WHERE id='idx_ezms10dg'").fetchone()
+            price, tk, src, date = self.c.fetch_one(c, a)
+            self.assertEqual((price, tk, date), (766.476, None, "2026-12-17"))  # l'API date la clôture de la veille
+            self.assertTrue(src.startswith("sgx:EZMS10DG · iEdge"))
+            res = self.c.update_prices(c)  # l'indice n'est pas détenu, mais il est actualisé comme sous-jacent
+            self.assertEqual(res["ok"], 1)
+            self.assertEqual(self.c.latest_price(c, "idx_ezms10dg")[:2], (766.476, "2026-12-17"))
+        finally:
+            self.c.http_get = orig
+
+    def test_rate_target_product(self):
+        t = self.c.parse_terms(self.HA)
+        self.assertIsNone(t["autocall"])
+        run = lambda rate: self.c.structured_outcome(t, "2038-10-29", lambda d: rate, "2026-12-20")
+        o = run(3.31)  # Euribor au-dessus de 2,95 % : seulement les 4 coupons garantis, capital à l'échéance
+        self.assertEqual((o["kind"], o["date"], o["pct"]), ("échéance", "2038-10-29", 100.0))
+        self.assertEqual([(d.isoformat(), p) for d, p in o["payments"][:-1]],
+                         [("2027-01-30", 1.5), ("2027-04-30", 1.5), ("2027-07-30", 1.5), ("2027-10-30", 1.5)])
+        o = run(2.5)  # coupons de janvier et avril 2028 : 9 % atteints, remboursement anticipé
+        self.assertEqual((o["kind"], o["date"]), ("objectif", "2028-04-17"))
+        self.assertEqual([p for d, p in o["payments"]], [1.5] * 6 + [100.0])
+        o = self.c.structured_outcome(t, "2038-10-29", lambda d: 2.5 if d.year == 2038 else 3.5, "2026-12-20")
+        self.assertEqual([p for d, p in o["payments"]][-3:], [1.5, 1.5, 100.0])  # juillet 2038, puis évaluation finale
+
+    def test_euribor_from_ecb(self):
+        orig = self.c.http_get
+        csv = ("KEY,FREQ,TIME_PERIOD,OBS_VALUE,TITLE\n"
+               "FM.M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA,M,2026-10,3.2385909,Euribor 1-year\n"
+               "FM.M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA,M,2026-11,3.3139048,Euribor 1-year\n")
+        self.c.http_get = lambda url, timeout=15: csv if "FM/M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA" in url else (_ for _ in ()).throw(RuntimeError(url))
+        try:
+            c = self._db()
+            c.execute("UPDATE assets SET maturity='2038-10-29' WHERE id='el'")
+            self.c.do_op(c, {"type": "editasset", "asset": "el", "terms": dict(self.HA, underlying="EURIBOR12M", level_mode="relative")})
+            u = c.execute("SELECT * FROM assets WHERE id='idx_euribor12m'").fetchone()
+            self.assertEqual((u["cls"], u["ticker"]), ("Taux", "ecb:FM/M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA"))
+            self.assertEqual(self.c.update_prices(c)["ok"], 1)
+            self.assertEqual(self.c.latest_price(c, "idx_euribor12m")[:2], (3.3139048, "2026-11-30"))  # moyenne de novembre
+            o = self.c.build(c)
+            st = o["accounts"][0]["positions"][0]["struct"]
+            self.assertEqual((st["relative"], st["next_fixed"], st["next_obs"], st["next_coupon"]), (False, "2027-01-30", "2028-01-17", False))
+            m = o["projection"]["maturities"][0]
+            self.assertEqual((m["struct"]["mid"]["kind"], m["struct"]["high"]["kind"]), ("échéance", "objectif"))  # taux - 1 point
+            self.assertEqual(round(m["struct"]["mid"]["coupons"]), 300)  # 5 titres × 1 000 € × 6 %
+            titles = [x["title"] for x in o["milestones"] if x["kind"] != "fiscal"]
+            self.assertEqual(titles, ["Coupon : European Leaders", "Observation : European Leaders", "Échéance : European Leaders"])
+        finally:
+            self.c.http_get = orig
