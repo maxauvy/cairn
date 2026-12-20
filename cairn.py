@@ -124,7 +124,8 @@ def latest_price(conn, asset):
 
 # ---------------------------------------------------------------- cours par ISIN
 # Source principale : Financial Times (recherche par ISIN, puis page de cotation).
-# Secours : Boursorama (recherche par ISIN, utile pour les fonds français), puis Yahoo Finance,
+# Secours : Boursorama (recherche par ISIN, utile pour les fonds français), Euodia (supports d'assurance vie
+# non cotés : SCI, SC), puis Yahoo Finance,
 # qui refuse souvent les requêtes automatiques (HTTP 429).
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
       "Accept": "text/html,application/json,*/*", "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"}
@@ -324,6 +325,46 @@ def fetch_bourso(asset, log=_nolog):
     return eur, "bourso:" + (sym or isin), src, date
 
 
+EUODIA = "https://www.euodia.fr/assurance-vie/support-"
+
+
+def euodia_quote(page):
+    """Valeur liquidative, date (AAAA-MM-JJ), ISIN affiché et nom d'une fiche de support d'assurance vie Euodia."""
+    isin = re.search(r"<div>Code ISIN</div>\s*<div>\s*([A-Z]{2}[A-Z0-9]{9}[0-9])\s*</div>", page)
+    if not isin:
+        raise RuntimeError("aucune fiche de support pour cet ISIN")
+    m = re.search(r'Valeur liquidative</div>\s*<div>\s*au (\d{2})/(\d{2})/(\d{4})\s*</div>\s*<div class="value">\s*'
+                  r'([0-9][0-9\s\u00a0\u202f]*(?:,[0-9]+)?)\s*(?:&nbsp;)?\s*€', page)
+    if not m:
+        raise RuntimeError("pas de valeur liquidative sur la fiche Euodia")
+    name = re.search(r"<title>\s*Support Assurance-vie\s+([^<]*?)\s+-\s+Euodia", page)
+    date = "%s-%s-%s" % (m.group(3), m.group(2), m.group(1))
+    return num_fr(m.group(4)), date, isin.group(1), html_unescape(name.group(1)).strip() if name else ""
+
+
+def fetch_euodia(asset, log=_nolog):
+    """Secours pour les supports d'assurance vie non cotés (SCI, SC, fonds réservés aux assureurs) :
+    ISIN -> fiche Euodia (adresse construite sur l'ISIN) -> dernière valeur liquidative en euros, datée.
+    La fiche doit afficher l'ISIN de l'actif ; un ISIN inconnu renvoie vers une page de liste, sans ISIN."""
+    isin = asset["isin"]
+    if not isin_ok(isin):
+        raise RuntimeError("ISIN invalide (clé de contrôle incorrecte)")
+    log("Euodia : fiche du support %s" % isin)
+    try:
+        page = http_get(EUODIA + urllib.parse.quote(isin) + "/")
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429):
+            raise Blocked("refuse les requêtes automatiques (HTTP %d)" % e.code)
+        raise
+    price, date, shown, name = euodia_quote(page)
+    if shown != isin:
+        raise RuntimeError("fiche d'un autre support (%s)" % shown)
+    log("Euodia : %s, %s € au %s" % (name or isin, ("%g" % price).replace(".", ","), date))
+    if (D(today()) - D(date)).days > STALE_DAYS:
+        raise Rejected("valeur liquidative trop ancienne sur Euodia : %s" % date)
+    return price, "euodia:" + isin, "euodia:%s%s" % (isin, " · %s" % name if name else ""), date
+
+
 def yahoo_chart(sym):
     try:
         j = json.loads(http_get("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=5d&interval=1d" % urllib.parse.quote(sym)))
@@ -338,7 +379,7 @@ def yahoo_chart(sym):
 def fetch_yahoo(asset, log=_nolog):
     """Secours : ISIN -> symbole Yahoo -> cours en euros."""
     tk = asset["ticker"] or ""
-    syms = [tk] if tk and not tk.startswith(("ft:", "bourso:")) else []
+    syms = [tk] if tk and not tk.startswith(("ft:", "bourso:", "euodia:")) else []
     log("Yahoo : symbole mémorisé %s" % syms[0] if syms else "Yahoo : recherche du symbole par ISIN")
     if not syms:
         try:
@@ -423,8 +464,8 @@ def fetch_ecb(asset, log=_nolog):
 
 
 def fetch_one(conn, a, state=None, log=_nolog):
-    """Cherche le cours d'un actif : FT, puis Boursorama, puis Yahoo. Si Boursorama a fourni le dernier cours
-    (`ticker` en 'bourso:'), il est essayé en premier. Un site qui refuse les requêtes automatiques n'est plus
+    """Cherche le cours d'un actif : FT, puis Boursorama, Euodia et Yahoo. Si Boursorama ou Euodia a fourni le
+    dernier cours (`ticker` en 'bourso:' ou 'euodia:'), il est essayé en premier. Un site qui refuse les requêtes automatiques n'est plus
     interrogé jusqu'à la fin de l'actualisation. Retourne (cours en euros, ticker, source, date du cours ou None)."""
     state = state if state is not None else {}
     if MOCK:
@@ -432,13 +473,15 @@ def fetch_one(conn, a, state=None, log=_nolog):
         last = latest_price(conn, a["id"])
         base = last[0] if last else 100.0
         return round(base * (1 + random.uniform(-0.01, 0.012)), 4), None, "simulé", None
-    sources = [("FT", fetch_ft), ("Boursorama", fetch_bourso), ("Yahoo", fetch_yahoo)]
+    sources = [("FT", fetch_ft), ("Boursorama", fetch_bourso), ("Euodia", fetch_euodia), ("Yahoo", fetch_yahoo)]
     if (a["ticker"] or "").startswith("sgx:"):  # indice SGX : pas d'ISIN, une seule source
         sources = [("SGX", fetch_sgx)]
     elif (a["ticker"] or "").startswith("ecb:"):  # taux publié par la BCE
         sources = [("BCE", fetch_ecb)]
     elif (a["ticker"] or "").startswith("bourso:"):
         sources.insert(0, sources.pop(1))
+    elif (a["ticker"] or "").startswith("euodia:"):  # support non coté : Euodia a fourni le dernier cours
+        sources.insert(0, sources.pop(2))
     blocked = state.setdefault("blocked", set())
     prev = conn.execute("SELECT price, date FROM prices WHERE asset=? AND date<? AND price>0 ORDER BY date DESC LIMIT 1",
                         (a["id"], today())).fetchone()

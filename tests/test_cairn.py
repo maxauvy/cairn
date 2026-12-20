@@ -249,6 +249,14 @@ def bourso_page(isin, price, cur="EUR", sym="MP-1", name="Titre", trade=None, na
             ('<span class="c-faceplate__indicative-value">%s EUR</span>' % indicative if indicative else ""))
 
 
+def euodia_page(isin, price, date, name="Iroko next"):
+    """Fiche de support Euodia réduite à ce que lit Cairn."""
+    return ('<title> Support Assurance-vie %s - Euodia</title><section class="support-infos"><div>'
+            '<div class="text-16 semibold info-tooltip">Valeur liquidative</div>\n  <div>au %s</div>\n'
+            '  <div class="value">%s €</div></div></section><div class="infos">\n<div>Code ISIN</div>\n'
+            '<div>%s</div></div>' % (name, date, price, isin))
+
+
 class Cours(unittest.TestCase):
     """Récupération des cours, sans réseau : http_get est remplacé par des pages simulées."""
 
@@ -404,6 +412,41 @@ class Cours(unittest.TestCase):
         self.assertEqual(sum("boursorama.com" in u for u in self.calls), 1)
         self.assertIn("Boursorama : non essayé", res["details"][1])
 
+
+    def test_euodia_unlisted_support_after_ft_and_bourso(self):
+        # SCI d'assurance vie : ni FT ni Boursorama ; la fiche Euodia donne la valeur liquidative datée
+        isin = "FR001400CVY1"
+        self.pages = {"boursorama.com": "<title>Recherche - Boursorama</title>",
+                      "euodia.fr/assurance-vie/support-" + isin + "/": euodia_page(isin, "129,92", "10/06/2026")}
+        conn = self.db((isin, None))
+        res = self.update(conn)
+        self.assertEqual(res["ok"], 1, res["details"])
+        self.assertEqual(tuple(conn.execute("SELECT date, price FROM prices").fetchone()), ("2026-06-10", 129.92))
+        a = conn.execute("SELECT ticker, last_status FROM assets").fetchone()
+        self.assertEqual(a["ticker"], "euodia:" + isin)
+        self.assertIn("euodia:%s · Iroko next" % isin, a["last_status"])
+        self.assertFalse(any("yahoo.com" in u for u in self.calls))
+        # actualisation suivante : Euodia directement
+        self.calls.clear()
+        conn.execute("DELETE FROM prices")
+        self.update(conn)
+        self.assertIn("euodia.fr", self.calls[0])
+        self.assertEqual(len(self.calls), 1)
+        with self.assertRaises(RuntimeError):
+            self.c.fetch_yahoo({"isin": isin, "ticker": "euodia:" + isin})
+        self.assertFalse(any("chart/euodia" in u for u in self.calls))
+
+    def test_euodia_other_support_unknown_or_stale_rejected(self):
+        isin = "FR001400CVY1"
+        self.pages = {"euodia.fr": euodia_page("FR0010135103", "129,92", "10/06/2026")}
+        with self.assertRaisesRegex(RuntimeError, "autre support"):
+            self.c.fetch_euodia({"isin": isin, "ticker": None})
+        self.pages = {"euodia.fr": "<title>Assurance vie - Euodia</title><p>Liste des contrats</p>"}  # ISIN inconnu : page de liste
+        with self.assertRaisesRegex(RuntimeError, "aucune fiche"):
+            self.c.fetch_euodia({"isin": isin, "ticker": None})
+        self.pages = {"euodia.fr": euodia_page(isin, "114,25", "26/09/2024")}
+        with self.assertRaises(self.c.Rejected):
+            self.c.fetch_euodia({"isin": isin, "ticker": None})
 
     def test_bourso_abandoned_listing_rejected(self):
         # Coloplast : la recherche mène parfois à une cotation londonienne arrêtée en 2022
