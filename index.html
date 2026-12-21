@@ -557,7 +557,7 @@ async function op(d,msg){try{await api("/api/op",d);toast(msg||"Enregistré");aw
 function render(){
   const lu=O.meta.last_price_update;
   $("#status").innerHTML=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu.slice(0,10))} à ${E(lu.slice(11))}`:", cours jamais actualisés : utilise « Actualiser les cours »")+
-    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>`;
+    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <a class="link" href="/api/export" download title="Sauvegarde restaurable par import, lisible par la version mobile">Exporter</a>`;
   let b="";
   if(O.incomplete.length)b+=`<div class="banner">Comptes à compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.</div>`;
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
