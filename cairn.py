@@ -778,6 +778,7 @@ def build(conn):
     monthly = sum(a["monthly"] for a in accounts)
     cfg = settings(conn)
     alloc = allocation(by_cls, cfg["targets"], monthly)
+    bench = benchmarks(accounts, by_cls, cfg["targets"])
     ms = milestones(accounts)
     tax = tax_estimate(accounts, cfg["tax"])
     for r in tax["rows"]:  # prochain changement de fiscalité du compte
@@ -787,7 +788,7 @@ def build(conn):
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
-                settings=cfg, allocation=alloc,
+                settings=cfg, allocation=alloc, benchmarks=bench,
                 projection=projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts),
                 tax=tax, milestones=ms)
 
@@ -797,8 +798,11 @@ GUARANTEED = ("Livrets", "Espèces", "Fonds euros", "Compte à terme")  # pas de
 
 # Hypothèses par défaut, modifiables dans l'interface. Taux fiscaux : loi de finances et LFSS 2026.
 DEFAULTS = {
-    "targets": {"targets": {}, "contrib": None},
+    # band_abs / band_rel : seuil de rééquilibrage « 5/25 » ; expenses : dépenses mensuelles (épargne de précaution, règle des 4 %) ;
+    # horizon : année où l'argent investi servira (vide : échéance du PER)
+    "targets": {"targets": {}, "contrib": None, "band_abs": 5.0, "band_rel": 25.0, "expenses": 0, "horizon": None},
     "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True, "reinvest": "target",
+                   "goal_mode": "amount", "swr": 4.0,
                    "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
                                "Livrets": 1.7, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0, "Compte à terme": 2.0}},
     "tax": {"ps": 18.6, "ps_av": 17.2, "ps_immo": 17.2, "pfu_ir": 12.8, "av_ir_8y": 7.5, "av_ir_8y_high": 12.8,
@@ -861,16 +865,59 @@ def allocation(by_cls, cfg, monthly):
     base = sum(vals.values())
     amount = fnum(cfg.get("contrib"), monthly) if cfg.get("contrib") not in (None, "") else monthly
     plan = fill_gaps(vals, w, amount)
+    b_abs, b_rel = fnum(cfg.get("band_abs"), 5.0) / 100, fnum(cfg.get("band_rel"), 25.0) / 100
     rows = []
     for c in sorted(set(tg) | {k for k, v in by_cls.items() if v > 0.5}, key=lambda c: (c not in tg, -by_cls.get(c, 0))):
         v = by_cls.get(c, 0.0)
         if c in tg:
-            rows.append(dict(cls=c, value=v, pct=v / base if base else 0.0, target=w[c], gap=w[c] * base - v,
+            pct = v / base if base else 0.0
+            band = band_width(w[c], b_abs, b_rel)
+            rows.append(dict(cls=c, value=v, pct=pct, target=w[c], gap=w[c] * base - v, band=band,
+                             out=bool(base) and band is not None and abs(pct - w[c]) > band + 1e-9,
                              plan=plan[c], after_pct=(v + plan[c]) / (base + amount) if base + amount else 0.0))
         else:
-            rows.append(dict(cls=c, value=v, pct=None, target=None, gap=None, plan=None, after_pct=None))
-    return dict(target_sum=tsum, base=base, amount=amount, rows=rows,
+            rows.append(dict(cls=c, value=v, pct=None, target=None, gap=None, band=None, out=False, plan=None, after_pct=None))
+    return dict(target_sum=tsum, base=base, amount=amount, rows=rows, band_abs=b_abs, band_rel=b_rel,
+                out=[r["cls"] for r in rows if r["out"]],
                 drift=sum(abs(r["gap"]) for r in rows if r["gap"] is not None) / 2)
+
+
+def band_width(target, b_abs, b_rel):
+    """Tolérance autour d'une cible, règle « 5/25 » : 5 points, ou 25 % de la cible si c'est moins
+    (une cible de 10 % tolère ±2,5 points). Un seuil à 0 est ignoré ; les deux à 0 : pas de seuil."""
+    lims = [x for x in (b_abs, b_rel * target) if x > 0]
+    return min(lims) if lims else None
+
+
+# ---------------------------------------------------------------- repères usuels
+RISKY = ("Actions", "Non coté")  # part « actions » au sens des profils de gestion
+# Part d'actions usuelle selon le temps avant d'avoir besoin de l'argent (profils des gestions pilotées).
+HORIZON_BANDS = ((3, 0.0, 0.2, "prudent"), (8, 0.3, 0.6, "équilibré"), (None, 0.6, 1.0, "dynamique"))
+
+
+def benchmarks(accounts, by_cls, cfg):
+    """Repères : épargne de précaution en mois de dépenses (comptes à disponibilité immédiate)
+    et part d'actions usuelle selon l'horizon (année saisie, sinon échéance du PER la plus proche)."""
+    t = D(today())
+    cushion = sum(a["value"] for a in accounts if a["avail"] == "Immédiat")
+    exp = fnum(cfg.get("expenses"))
+    year, source = None, None
+    if fnum(cfg.get("horizon")) > 0:
+        year, source = int(fnum(cfg.get("horizon"))), "réglage"
+    else:
+        pers = sorted(a["maturity"] for a in accounts if a["kind"] == "PER" and a["maturity"] and D(a["maturity"]) > t)
+        if pers:
+            year, source = D(pers[0]).year, "PER"
+    hz = None
+    if year:
+        yrs = max(0, year - t.year)
+        lo, hi, name = next((lo, hi, n) for lim, lo, hi, n in HORIZON_BANDS if lim is None or yrs < lim)
+        hz = dict(year=year, years=yrs, source=source, low=lo, high=hi, profile=name)
+    total = sum(by_cls.values())
+    tg = {c: fnum(v) for c, v in (cfg.get("targets") or {}).items() if fnum(v) > 0}
+    return dict(cushion=dict(value=cushion, expenses=exp, months=cushion / exp if exp > 0 else None),
+                horizon=hz, risky=sum(by_cls.get(c, 0.0) for c in RISKY) / total if total else None,
+                risky_target=sum(tg.get(c, 0.0) for c in RISKY) / sum(tg.values()) if tg else None)
 
 
 # ---------------------------------------------------------------- produits structurés
@@ -1269,6 +1316,10 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
         points.append(dict(year=t0.year + m // 12, month=month_key(t0, m), nominal=mid[m][1], real=mid[m][1] / defl,
                            low=low[m][1], high=high[m][1], contributed=mid[m][2]))
     goal, goal_real, reached = fnum(cfg.get("goal")), bool(cfg.get("goal_real")), None
+    goal_mode = "swr" if cfg.get("goal_mode") == "swr" else "amount"
+    if goal_mode == "swr":  # règle des 4 % : capital dont on retire chaque année swr % pour couvrir ses dépenses
+        swr, exp = fnum(cfg.get("swr"), 4.0), fnum((targets_cfg or {}).get("expenses"))
+        goal, goal_real = (exp * 12 * 100 / swr if swr > 0 and exp > 0 else 0.0), True
     if goal > 0:
         for m, v, _, _ in mid:
             if (v / (1 + infl) ** (m / 12.0) if goal_real else v) >= goal:
@@ -1277,7 +1328,7 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
     end = mid[-1]
     # courbe mensuelle (mois, médiane, bas, haut) pour le profil de la vue d'ensemble
     curve = [[month_key(t0, m), round(mid[m][1]), round(low[m][1]), round(high[m][1])] for m in range(len(mid))]
-    return dict(years=years, points=points, curve=curve, goal=goal, goal_real=goal_real, goal_reached=reached,
+    return dict(years=years, points=points, curve=curve, goal=goal, goal_real=goal_real, goal_reached=reached, goal_mode=goal_mode,
                 maturities=sorted(maturities, key=lambda e: e["end"]), reinvest="cash" if to_cash else "target",
                 monthly_contrib=sum(sum(p.values()) for s, e, p in contribs if s <= month_key(t0, 1) and (e is None or month_key(t0, 1) <= e)),
                 final_by_class=end[3], final=end[1], final_real=end[1] / (1 + infl) ** years, contributed=end[2])
