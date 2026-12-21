@@ -243,6 +243,8 @@ td input.s{width:64px}
 .reps label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut);margin-top:12px}
 .reps .row{display:flex;gap:12px;flex-wrap:wrap}.reps .row label{flex:1;min-width:100px}
 .reps .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.reps .presets .btn{min-height:34px;padding:6px 14px}
+.reps ul.lst{list-style:none;margin:8px 0 0;padding:0;font-size:13px}.reps ul.lst li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line)}
+.reps ul.lst li small{display:block;color:var(--mut);font-size:12px}.reps ul.lst li b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .meter{position:relative;height:10px;border-radius:5px;background:var(--sunk);margin:10px 0 18px}
 .meter>i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--acc)}
 .meter>b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
@@ -438,7 +440,7 @@ dialog .row:last-of-type{margin:20px 0 0}
     <div class="nx"><h2 style="margin:0">Où va le prochain versement</h2><div id="aPlan"></div>
       <label>Versement à répartir (€)<input id="aAmt" inputmode="decimal" style="width:140px"></label><span class="sub" id="aAmtNote"></span></div>
   </div>
-  <div class="card block" id="aRep"><h2>Repères usuels</h2><div class="reps"><div id="aCush"></div><div id="aHz"></div><div id="aBand"></div></div>
+  <div class="card block" id="aRep"><h2>Repères usuels</h2><div class="reps"><div id="aCush"></div><div id="aHz"></div><div id="aBand"></div><div id="aConc"></div><div id="aCeil"></div></div>
     <p class="note">Règles de bon sens couramment citées, pas des conseils adaptés à ta situation : à toi de les ajuster.</p></div>
   <div class="card scroll"><h2>Cibles par classe d'actifs</h2>
     <table id="tAlloc"></table><p class="note" id="aNote"></p></div>
@@ -576,6 +578,13 @@ function render(){
   if(O.incomplete.length)b+=`<div class="banner">Comptes à compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.</div>`;
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
   if(stale.length)b+=`<div class="banner">${stale.length} cours automatique(s) ont plus de 7 jours : actualise, ou vérifie les actifs signalés dans l'onglet « Actifs et cours ».</div>`;
+  const CO=O.benchmarks.concentration,CE=O.benchmarks.ceilings;
+  if(CO.lines.length)b+=`<div class="banner">Concentration : ${CO.lines.map(x=>`<b>${E(x.name)}</b> pèse ${pc0(x.pct)} du patrimoine`).join(", ")} (repère : ${pc0(CO.line_max)} au plus par ligne non diversifiée). <a href="#alloc" onclick="tab('alloc');return false" style="color:inherit">Repères</a></div>`;
+  if(CO.unlisted_over)b+=`<div class="banner">Le non coté représente ${pc0(CO.unlisted)} du patrimoine (repère : ${pc0(CO.unlisted_max)} au plus). <a href="#alloc" onclick="tab('alloc');return false" style="color:inherit">Repères</a></div>`;
+  CE.rows.filter(r=>r.monthly>0&&(r.full||r.when&&(new Date(r.when)-new Date(O.today))/864e5<=183)).forEach(r=>
+    b+=`<div class="banner">${r.full?`<b>${E(r.name)}</b> a atteint son plafond (${E(r.label)}, ${eur(r.cap,0)}) mais reçoit encore ${eur(r.monthly,0)} par mois : réoriente ce versement récurrent.`:
+      `<b>${E(r.name)}</b> atteindra son plafond (${E(r.label)}, ${eur(r.cap,0)}) vers ${mois(r.when)} au rythme de ${eur(r.monthly,0)} par mois.`} <a href="#rec" onclick="tab('rec');return false" style="color:inherit">Versements récurrents</a></div>`);
+  if(CE.pea_combined&&CE.pea_combined.full)b+=`<div class="banner">Tes versements sur PEA et PEA-PME atteignent le plafond commun de ${eur(CE.pea_combined.cap,0)}.</div>`;
   const AL=O.allocation;
   if(AL&&AL.out.length){const o=AL.rows.filter(r=>r.out);
     b+=`<div class="banner">Allocation hors tolérance : ${o.map(r=>`<b>${E(r.cls)}</b> ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard. <a href="#alloc" onclick="tab('alloc');return false" style="color:inherit">Allocation</a></div>`}
@@ -828,10 +837,14 @@ function accDetail(){
     <label>Statut<select id="selSt"><option value="ok" ${a.status=="ok"?"selected":""}>ok (suivi complet)</option><option value="incomplete" ${a.status!="ok"?"selected":""}>à compléter (exclu des plus-values)</option></select></label>
     <label>${a.kind=="PER"?"Départ à la retraite prévu":"Échéance du compte"}<input type="date" id="selMat" value="${a.maturity||""}" title="${a.kind=="Tontine"?"date de dénouement":a.kind=="CAT"?"date d'échéance du compte à terme":"laisser vide si le compte n'a pas d'échéance"}"></label>
     ${a.kind=="CAT"?`<label>Retrait sans pénalité à chaque anniversaire<select id="selAn" title="contrat renouvelé chaque année, dont on peut sortir à chaque date anniversaire"><option value="0" ${!a.anniv_exit?"selected":""}>non</option><option value="1" ${a.anniv_exit?"selected":""}>oui</option></select></label>`:""}
+    ${["Livret","PEA"].includes(a.kind)?(()=>{const g=(O.benchmarks.ceilings.rows.find(r=>r.id==a.id&&r.guessed)||{}).label,
+      o=a.kind=="PEA"?[["pea","PEA (150 000 € de versements)"],["peapme","PEA-PME (225 000 €, avec le PEA)"]]:[["livretA","Livret A (22 950 €)"],["ldds","LDDS (12 000 €)"],["lep","LEP (10 000 €)"]];
+      return `<label>Plafond réglementaire<select id="selCe"><option value="" ${!a.ceiling?"selected":""}>automatique (${g?"deviné : "+E(g):"aucun deviné"})</option>${o.map(([v,l])=>`<option value="${v}" ${a.ceiling==v?"selected":""}>${l}</option>`).join("")}<option value="none" ${a.ceiling=="none"?"selected":""}>aucun plafond</option></select></label>`})():""}
     <label>Suivi de performance<select id="selTp"><option value="1" ${a.track_perf?"selected":""}>oui</option><option value="0" ${!a.track_perf?"selected":""}>non (livret, espèces)</option></select></label>
     ${next?`<div class="hint"><b>${fdate(next.date)} : ${E(next.title)}.</b> ${E(next.detail)}</div>`:""}</div></div>`;
   $("#accDetail").innerHTML=h;
   $("#selSt").onchange=e=>op({type:"editaccount",account:a.id,status:e.target.value});
+  if($("#selCe"))$("#selCe").onchange=e=>op({type:"editaccount",account:a.id,ceiling:e.target.value},"Plafond enregistré");
   $("#selTp").onchange=e=>op({type:"editaccount",account:a.id,track_perf:+e.target.value});
   if($("#selAn"))$("#selAn").onchange=e=>op({type:"editaccount",account:a.id,anniv_exit:+e.target.value});
   onEdit($("#selMat"),()=>op({type:"editaccount",account:a.id,maturity:$("#selMat").value},"Échéance enregistrée"));
@@ -1053,6 +1066,7 @@ function allocTab(){
 const PRESETS={prudent:{"Actions":20,"Obligations":20,"Immobilier":10,"Fonds euros":50},
   "équilibré":{"Actions":50,"Obligations":15,"Immobilier":10,"Fonds euros":25},
   dynamique:{"Actions":80,"Obligations":5,"Immobilier":10,"Fonds euros":5}};
+const mois=d=>new Date(d+"T12:00").toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
 const num0=v=>parseFloat(String(v??"").replace(/\s/g,"").replace(",","."));
 function repTab(){
   const B=O.benchmarks,S=O.settings.targets,C=B.cushion,H=B.horizon,al=O.allocation;
@@ -1076,7 +1090,23 @@ function repTab(){
     <div class="big">${!al?"—":nout?nout+" classe"+(nout>1?"s":"")+" hors tolérance":"Dans la tolérance"}</div>
     <p class="mut">Règle « 5/25 » : on rééquilibre quand une classe s'écarte de sa cible de plus de 5 points, ou de plus de 25 % de sa cible si c'est moins (±2,5 points pour une cible de 10 %). Entre deux, laisser faire évite des arbitrages inutiles. ${nout?"Les versements ci-dessus remplissent d'abord les classes en retard.":""}</p>
     <div class="row"><label>Écart en points<input id="aBA" value="${fr(ba)}" inputmode="decimal"></label><label>Écart relatif (%)<input id="aBR" value="${fr(br)}" inputmode="decimal"></label></div>`;
+  const CO=B.concentration,CE=B.ceilings,lm=S.line_max??10,um=S.unlisted_max??10;
+  $("#aConc").innerHTML=`<h3>Concentration</h3>
+    <div class="big">${CO.lines.length?CO.lines.length+" ligne"+(CO.lines.length>1?"s":"")+" au-delà de "+pc0(CO.line_max):CO.top?"Plus grosse ligne : "+pc0(CO.top.pct):"Aucune ligne isolée"}</div>
+    ${CO.lines.length?`<ul class="lst">${CO.lines.map(x=>`<li><span>${E(x.name)}<small>${E(x.cls)} · ${E(x.accounts.join(", "))}</small></span><b>${pc0(x.pct)}</b></li>`).join("")}</ul>`:""}
+    <p class="mut">Repère courant : pas plus de 5 à 10 % du patrimoine sur une seule ligne non diversifiée (action en direct, produit structuré, non coté), tous comptes confondus : sa faillite ou celle de son émetteur ne doit pas compromettre l'ensemble. Les fonds et ETF ne sont pas concernés.</p>
+    <p class="mut">Non coté : ${pc0(CO.unlisted)} du patrimoine${CO.unlisted_over?" : <b>au-delà du repère</b>":""}. Les plateformes de financement participatif doivent mettre en garde un investisseur non averti qui place plus de 1 000 € ou 5 % de son patrimoine net dans un projet ; au total, 5 à 10 % est un repère courant, l'argent pouvant être bloqué ou perdu.</p>
+    <div class="row"><label>Par ligne (%)<input id="aLM" value="${fr(lm)}" inputmode="decimal"></label><label>Non coté (%)<input id="aUM" value="${fr(um)}" inputmode="decimal"></label></div>`;
+  const nfull=CE.rows.filter(r=>r.full).length;
+  $("#aCeil").innerHTML=`<h3>Plafonds des comptes</h3>
+    <div class="big">${!CE.rows.length?"—":nfull?nfull+" compte"+(nfull>1?"s":"")+" plein"+(nfull>1?"s":""):"Aucun compte plein"}</div>
+    ${CE.rows.length?`<ul class="lst">${CE.rows.map(r=>`<li><span>${E(r.name)}<small>${E(r.label)} : ${eur(r.cap,0)} ${r.base=="balance"?"de solde":"de versements"}${r.guessed?" · deviné d'après le nom":""}${r.when?` · plein vers ${mois(r.when)}`:""}</small></span><b class="${r.full?"neg":""}">${r.full?"plein":"reste "+eur(r.left,0)}</b></li>`).join("")}
+      ${CE.pea_combined?`<li><span>PEA + PEA-PME<small>plafond commun de ${eur(CE.pea_combined.cap,0)} de versements</small></span><b class="${CE.pea_combined.full?"neg":""}">${CE.pea_combined.full?"plein":"reste "+eur(CE.pea_combined.left,0)}</b></li>`:""}</ul>`:
+      `<p class="mut">Aucun compte plafonné repéré. Le plafond se devine d'après le type et le nom du compte (Livret A, LDDS, LEP, PEA, PEA-PME) ; sinon, choisis-le dans la fiche du compte.</p>`}
+    <p class="mut">Livret A 22 950 €, LDDS 12 000 €, LEP 10 000 € : plafonds de versement, les intérêts capitalisés peuvent les dépasser. PEA : 150 000 € de versements ; PEA-PME : 225 000 €, ensemble avec le PEA.</p>`;
   const keep=v=>{v=v.trim();return v===""?null:v};
+  $("#aLM").onchange=e=>saveSetting("targets",{line_max:keep(e.target.value)??0},"Repère enregistré");
+  $("#aUM").onchange=e=>saveSetting("targets",{unlisted_max:keep(e.target.value)??0},"Repère enregistré");
   $("#aExp").onchange=e=>saveSetting("targets",{expenses:keep(e.target.value)||0},"Dépenses enregistrées");
   $("#aHzY").onchange=e=>saveSetting("targets",{horizon:keep(e.target.value)},"Horizon enregistré");
   $("#aBA").onchange=e=>saveSetting("targets",{band_abs:keep(e.target.value)??0},"Seuil enregistré");

@@ -36,7 +36,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
   track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT,
-  anniv_exit INTEGER DEFAULT 0);
+  anniv_exit INTEGER DEFAULT 0, ceiling TEXT);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
   ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT, terms TEXT);
@@ -69,9 +69,9 @@ def connect():
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     # bases créées avant l'ajout des échéances, puis des conditions des produits structurés,
-    # puis des sorties sans pénalité aux anniversaires (compte à terme)
+    # puis des sorties sans pénalité aux anniversaires (compte à terme), puis du plafond réglementaire (vide : deviné du nom)
     for table, col, typ in (("accounts", "maturity", "TEXT"), ("assets", "maturity", "TEXT"), ("assets", "terms", "TEXT"),
-                            ("accounts", "anniv_exit", "INTEGER DEFAULT 0")):
+                            ("accounts", "anniv_exit", "INTEGER DEFAULT 0"), ("accounts", "ceiling", "TEXT")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
             conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, typ))
     return conn
@@ -735,7 +735,7 @@ def build(conn):
         if a["cash"]:
             cc = cash_class(a["kind"])
             by_cls[cc] = by_cls.get(cc, 0) + a["cash"]
-        for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.maturity, s.terms, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
+        for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.maturity, s.terms, s.ticker, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
             lp = latest_price(conn, p["asset"]) or (0, None, None)
             v = p["qty"] * lp[0]
             val += v
@@ -744,6 +744,7 @@ def build(conn):
             gain = (lp[0] - p["avg_cost"]) * p["qty"] if p["avg_cost"] else None
             pos.append(dict(asset=p["aid"], name=p["name"], isin=p["isin"], cls=p["cls"], source=p["source"], qty=p["qty"],
                             price=lp[0], price_date=lp[1], price_src=lp[2], value=v, avg_cost=p["avg_cost"], gain=gain,
+                            single=bool((p["ticker"] or "").startswith("ft:equities/") or p["cls"] in SINGLE_CLASSES),
                             stale=bool(p["source"] == "auto" and age is not None and age > 7), status=p["last_status"], maturity=p["maturity"],
                             struct=structured_status(conn, p["aid"], p["terms"], p["maturity"]) if p["terms"] else None))
         pos.sort(key=lambda x: -x["value"])
@@ -768,7 +769,7 @@ def build(conn):
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
                              flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
-                             anniv_exit=bool(a["anniv_exit"])))
+                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
     old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
     allf = sum(-a for d, a in glob_flows)
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
@@ -779,6 +780,8 @@ def build(conn):
     cfg = settings(conn)
     alloc = allocation(by_cls, cfg["targets"], monthly)
     bench = benchmarks(accounts, by_cls, cfg["targets"])
+    bench["concentration"] = concentration(accounts, by_cls, cfg["targets"])
+    bench["ceilings"] = ceilings(accounts)
     ms = milestones(accounts)
     tax = tax_estimate(accounts, cfg["tax"])
     for r in tax["rows"]:  # prochain changement de fiscalité du compte
@@ -800,7 +803,9 @@ GUARANTEED = ("Livrets", "Espèces", "Fonds euros", "Compte à terme")  # pas de
 DEFAULTS = {
     # band_abs / band_rel : seuil de rééquilibrage « 5/25 » ; expenses : dépenses mensuelles (épargne de précaution, règle des 4 %) ;
     # horizon : année où l'argent investi servira (vide : échéance du PER)
-    "targets": {"targets": {}, "contrib": None, "band_abs": 5.0, "band_rel": 25.0, "expenses": 0, "horizon": None},
+    # line_max / unlisted_max : part maximale du patrimoine sur une seule ligne non diversifiée, et sur le non coté
+    "targets": {"targets": {}, "contrib": None, "band_abs": 5.0, "band_rel": 25.0, "expenses": 0, "horizon": None,
+                "line_max": 10.0, "unlisted_max": 10.0},
     "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True, "reinvest": "target",
                    "goal_mode": "amount", "swr": 4.0,
                    "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
@@ -893,6 +898,76 @@ def band_width(target, b_abs, b_rel):
 RISKY = ("Actions", "Non coté")  # part « actions » au sens des profils de gestion
 # Part d'actions usuelle selon le temps avant d'avoir besoin de l'argent (profils des gestions pilotées).
 HORIZON_BANDS = ((3, 0.0, 0.2, "prudent"), (8, 0.3, 0.6, "équilibré"), (None, 0.6, 1.0, "dynamique"))
+
+
+SINGLE_CLASSES = ("Non coté", "Produits structurés")  # une ligne = un seul émetteur, comme une action en direct
+
+# Plafonds réglementaires (décembre 2026). "balance" : sur le solde, hors intérêts capitalisés ; "deposits" : sur les versements.
+CEILINGS = {"livretA": ("Livret A", 22950, "balance"), "ldds": ("LDDS", 12000, "balance"), "lep": ("LEP", 10000, "balance"),
+            "pea": ("PEA", 150000, "deposits"), "peapme": ("PEA-PME", 225000, "deposits")}
+PEA_COMBINED = 225000  # PEA + PEA-PME, versements cumulés
+
+
+def guess_ceiling(acc):
+    """Plafond d'un compte : celui choisi dans sa fiche, sinon deviné d'après son type et son nom."""
+    c = acc.get("ceiling")
+    if c:
+        return None if c == "none" else c
+    n = " %s " % re.sub(r"[^a-z0-9éè]+", " ", (acc.get("name") or "").lower())
+    if acc.get("kind") == "PEA":
+        return "peapme" if " pme" in n else "pea"
+    if acc.get("kind") == "Livret":
+        if " ldds " in n or "développement durable" in n:
+            return "ldds"
+        if " lep " in n or "épargne populaire" in n:
+            return "lep"
+        if " livret a " in n or n.strip() == "a":
+            return "livretA"
+    return None
+
+
+def ceilings(accounts):
+    """Comptes plafonnés : montant retenu, place restante, et date où les versements récurrents atteindront le plafond."""
+    t = D(today())
+    rows = []
+    for a in accounts:
+        c = guess_ceiling(a)
+        if c not in CEILINGS:
+            continue
+        label, cap, base = CEILINGS[c]
+        used = a["value"] if base == "balance" else a["deposits"]
+        left = cap - used
+        when = None
+        if left > 0 and a.get("monthly", 0) > 0:
+            when = add_months(t, int(-(-left // a["monthly"]))).isoformat()  # arrondi au mois supérieur
+        rows.append(dict(id=a["id"], name=a["name"], ceiling=c, label=label, cap=cap, base=base, used=used, left=left,
+                         monthly=a.get("monthly", 0), full=left <= 0, when=when, guessed=not a.get("ceiling")))
+    peas = [r for r in rows if r["ceiling"] in ("pea", "peapme")]
+    combined = None
+    if any(r["ceiling"] == "peapme" for r in peas):
+        used = sum(r["used"] for r in peas)
+        combined = dict(cap=PEA_COMBINED, used=used, left=PEA_COMBINED - used, full=used >= PEA_COMBINED)
+    return dict(rows=rows, pea_combined=combined)
+
+
+def concentration(accounts, by_cls, cfg):
+    """Lignes non diversifiées (action en direct, non coté, produit structuré) au-delà de line_max % du patrimoine,
+    tous comptes confondus, et part du non coté au-delà de unlisted_max %."""
+    total = sum(by_cls.values())
+    lmax, umax = fnum(cfg.get("line_max"), 10.0) / 100, fnum(cfg.get("unlisted_max"), 10.0) / 100
+    lines = {}
+    for a in accounts:
+        for p in a["positions"]:
+            if p.get("single") and p["value"] > 0:
+                x = lines.setdefault(p["asset"], dict(asset=p["asset"], name=p["name"], cls=p["cls"], value=0.0, accounts=[]))
+                x["value"] += p["value"]
+                x["accounts"].append(a["name"])
+    for x in lines.values():
+        x["pct"] = x["value"] / total if total else 0.0
+    over = sorted((x for x in lines.values() if lmax > 0 and x["pct"] > lmax), key=lambda x: -x["pct"])
+    unl = by_cls.get("Non coté", 0.0) / total if total else 0.0
+    return dict(line_max=lmax, unlisted_max=umax, lines=over, top=max(lines.values(), key=lambda x: x["pct"], default=None),
+                unlisted=unl, unlisted_over=umax > 0 and unl > umax)
 
 
 def benchmarks(accounts, by_cls, cfg):
@@ -1601,9 +1676,11 @@ def do_op(conn, d):
         if d.get("cash") not in (None, ""):
             conn.execute("UPDATE accounts SET cash=? WHERE id=?", (num(d["cash"]), acct))
     elif t == "editaccount":
-        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit"):
+        if "ceiling" in d and d["ceiling"] not in ("", None, "none") and d["ceiling"] not in CEILINGS:
+            raise ValueError("plafond inconnu : %s" % d["ceiling"])
+        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling"):
             if k in d:
-                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((d[k] or None) if k == "maturity" else d[k], acct))
+                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((d[k] or None) if k in ("maturity", "ceiling") else d[k], acct))
     elif t == "addaccount":
         conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit) VALUES(?,?,?,?,?,?,?,0,?,?,?)",
                      (re.sub(r"\W+", "_", d["name"].lower()), d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", "",
@@ -1656,9 +1733,9 @@ def _db_empty(conn):
 def _load_seed(conn, s):
     """Format 'seed' : saisie simplifiée (voir examples/exemple.json)."""
     for a in s["accounts"]:
-        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit,ceiling) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a["kind"], a["avail"], a.get("opened"), a.get("track_perf", 1), a.get("status", "ok"), a.get("cash", 0), a.get("note", ""), a.get("maturity"),
-                      int(a.get("anniv_exit", 0))))
+                      int(a.get("anniv_exit", 0)), a.get("ceiling")))
     for a in s["assets"]:
         conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note,maturity) VALUES(?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a.get("isin", ""), a["cls"], a.get("source", "auto"), a.get("ticker"), a.get("whole_units", 0), a.get("note", ""), a.get("maturity")))
