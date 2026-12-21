@@ -130,7 +130,14 @@ td select{padding:5px 7px}
 .acchead h2{font:500 34px/1.1 var(--serif);letter-spacing:-.01em;margin:0}
 .acchead .sub{margin:6px 0 0;max-width:72ch}
 .acchead .acts{display:flex;flex-wrap:wrap;gap:8px}
-.pick{display:flex;gap:10px;overflow-x:auto;padding:12px 2px 4px;scrollbar-width:none}
+.pickwrap{position:relative}
+.pick{display:flex;gap:10px;overflow-x:auto;padding:12px 2px 4px;scrollbar-width:none;scroll-behavior:smooth;overscroll-behavior-x:contain;--fl:0px;--fr:0px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent)}
+.pick::-webkit-scrollbar{display:none}
+.pickwrap.l .pick{--fl:56px}.pickwrap.r .pick{--fr:56px}
+.pnav{position:absolute;top:calc(50% + 4px);transform:translateY(-50%);z-index:1;width:36px;height:36px;border-radius:999px;border:1px solid var(--line);background:var(--surf);color:var(--ink);display:none;place-items:center;cursor:pointer;box-shadow:var(--shadow);padding:0}
+.pnav:hover{border-color:var(--mut)}
+.pnav.prev{left:-6px}.pnav.next{right:-6px}
+.pickwrap.l .pnav.prev,.pickwrap.r .pnav.next{display:grid}
 .pick button{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:10px 18px;border-radius:var(--r-m);border:1px solid var(--card-bd);background:var(--surf);color:var(--ink);font:inherit;cursor:pointer;box-shadow:var(--shadow);text-align:left}
 .pick button b{font-size:14px;font-weight:600}.pick button span{font-size:12.5px;color:var(--mut)}
 .pick button:hover{border-color:var(--line)}
@@ -397,7 +404,11 @@ dialog .row:last-of-type{margin:20px 0 0}
 </section>
 
 <section id="t_acc" class="hide">
-  <div class="pick" id="accPick" role="group" aria-label="Compte"></div>
+  <div class="pickwrap" id="accPickW">
+    <button class="pnav prev" type="button" aria-label="Comptes précédents" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="pick" id="accPick" role="group" aria-label="Compte"></div>
+    <button class="pnav next" type="button" aria-label="Comptes suivants" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+  </div>
   <div id="accDetail"></div>
 </section>
 
@@ -717,9 +728,46 @@ addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&
 function selectAcc(){
   const s=$("#accPick");if(!O.accounts.length){s.innerHTML="";$("#accDetail").innerHTML=`<p class="mut">Aucun compte.</p>`;return}
   if(!cur||!O.accounts.some(a=>a.id==cur))cur=O.accounts[0].id;
+  const keep=s.scrollLeft;
   s.innerHTML=O.accounts.map(a=>`<button data-id="${E(a.id)}" class="${a.id==cur?"on":""}" aria-pressed="${a.id==cur}"><b>${E(a.name)}</b><span>${eur(a.value,0)}</span></button>`).join("");
-  s.querySelectorAll("button").forEach(b=>b.onclick=()=>{cur=b.dataset.id;flowsAll=false;selectAcc()});
-  accDetail();
+  s.querySelectorAll("button").forEach(b=>b.onclick=()=>{if(b.dataset.id==cur)return;cur=b.dataset.id;flowsAll=false;pickOn();accDetail()});
+  s.style.scrollBehavior="auto";s.scrollLeft=keep;s.style.scrollBehavior="";
+  pickInit();pickOn();accDetail();
+}
+/* bande des comptes : molette, flèches et clavier, sans reconstruire la bande à chaque clic */
+function pickOn(){
+  const s=$("#accPick");let on=null;
+  s.querySelectorAll("button").forEach(b=>{const v=b.dataset.id==cur;b.classList.toggle("on",v);b.setAttribute("aria-pressed",v);if(v)on=b});
+  if(on&&s.clientWidth){const pad=60,l=on.offsetLeft-s.offsetLeft,r=l+on.offsetWidth;
+    if(l<s.scrollLeft+pad)s.scrollLeft=Math.max(0,l-pad);else if(r>s.scrollLeft+s.clientWidth-pad)s.scrollLeft=r-s.clientWidth+pad}
+  pickEdges();
+}
+function pickEdges(){
+  const s=$("#accPick"),w=$("#accPickW"),max=s.scrollWidth-s.clientWidth;
+  w.classList.toggle("l",s.scrollLeft>2);w.classList.toggle("r",s.scrollLeft<max-2);
+}
+function pickInit(){
+  const s=$("#accPick"),w=$("#accPickW");if(s.dataset.init)return;s.dataset.init=1;
+  s.addEventListener("scroll",pickEdges,{passive:true});
+  addEventListener("resize",pickEdges);
+  new ResizeObserver(pickEdges).observe(s);
+  /* molette verticale -> défilement horizontal, tant que la bande peut encore défiler dans ce sens */
+  s.addEventListener("wheel",e=>{
+    if(Math.abs(e.deltaX)>=Math.abs(e.deltaY))return;
+    const max=s.scrollWidth-s.clientWidth;if(max<=0)return;
+    const d=e.deltaY*(e.deltaMode==1?32:e.deltaMode==2?s.clientWidth:1);
+    if((d<0&&s.scrollLeft<=0)||(d>0&&s.scrollLeft>=max-1))return;
+    e.preventDefault();s.style.scrollBehavior="auto";s.scrollLeft+=d;s.style.scrollBehavior="";
+  },{passive:false});
+  const page=dir=>s.scrollBy({left:dir*Math.max(160,s.clientWidth*.8)});
+  w.querySelector(".prev").onclick=()=>page(-1);
+  w.querySelector(".next").onclick=()=>page(1);
+  /* flèches gauche/droite, Début/Fin : passer d'un compte à l'autre */
+  s.addEventListener("keydown",e=>{
+    const bs=[...s.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(i<0)return;
+    const j={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:bs.length-1}[e.key];if(j==null||j<0||j>=bs.length)return;
+    e.preventDefault();bs[j].focus();bs[j].click();
+  });
 }
 const KIND={PEA:"Plan d'épargne en actions",AV:"Assurance-vie",PER:"Plan d'épargne retraite",CTO:"Compte-titres",SCPI:"SCPI en direct",Livret:"Livret",CAT:"Compte à terme",Tontine:"Tontine"};
 const ARROW=d=>`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${d?"M12 19V5M5 12l7-7 7 7":"M12 5v14M5 12l7 7 7-7"}"/></svg>`;
