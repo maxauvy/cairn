@@ -573,7 +573,7 @@ async function op(d,msg){try{await api("/api/op",d);toast(msg||"Enregistré");aw
 function render(){
   const lu=O.meta.last_price_update;
   $("#status").innerHTML=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu.slice(0,10))} à ${E(lu.slice(11))}`:", cours jamais actualisés : utilise « Actualiser les cours »")+
-    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <a class="link" href="/api/export" download title="Sauvegarde restaurable par import, lisible par la version mobile">Exporter</a>`;
+    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <button class="link" onclick="exportDialog()">Exporter</button>`;
   let b="";
   if(O.incomplete.length)b+=`<div class="banner">Comptes à compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.</div>`;
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
@@ -970,6 +970,46 @@ function termsDialog(a){
       coupon_barrier:g("kCB"),coupon_condition:g("kCC"),memory:$("#kM").checked,fixed_coupons:g("kFX"),target:g("kTG"),paid_so_far:g("kPS"),
       final_coupon_barrier:g("kFC"),protection:g("kP")};
     $("#dlg").close();await op({type:"editasset",asset:a.id,terms},"Conditions enregistrées")};
+}
+/* Export chiffré pour la version mobile : PBKDF2-SHA256 puis AES-256-GCM (WebCrypto), dans ce navigateur.
+   Même format que celui que mobile/app.js déchiffre : ne modifier l'un sans l'autre. Le serveur ne voit jamais la phrase de passe. */
+const ENC_FORMAT="cairn-chiffre",ENC_ITER=600000;
+const b64=u=>{let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+async function encryptExport(text,pass){
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass.normalize("NFC")),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:ENC_ITER},base,{name:"AES-GCM",length:256},false,["encrypt"]);
+  const data=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(text)));
+  return JSON.stringify({format:ENC_FORMAT,version:1,kdf:"PBKDF2-SHA256",iterations:ENC_ITER,salt:b64(salt),cipher:"AES-256-GCM",iv:b64(iv),data:b64(data)});
+}
+function genPass(){const A="23456789abcdefghjkmnpqrstuvwxyz",r=crypto.getRandomValues(new Uint32Array(20));
+  return Array.from(r,(x,i)=>(i&&i%5==0?"-":"")+A[x%A.length]).join("")}
+function download(text,name){const u=URL.createObjectURL(new Blob([text],{type:"application/json"})),a=document.createElement("a");
+  a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function exportDialog(){
+  const ok=!!(window.crypto&&crypto.subtle);
+  $("#opForm").innerHTML=`<h2>Exporter</h2>
+  <p class="sub">Pour la version mobile, l'export est chiffré par une phrase de passe : sans elle, le fichier est illisible, même s'il passe par un cloud ou une messagerie. Elle te sera demandée sur le téléphone. Note-la (gestionnaire de mots de passe) : elle n'est enregistrée nulle part et ne peut pas être retrouvée.</p>
+  ${ok?`<div class="row"><label style="flex:1">Phrase de passe (12 caractères au moins)<input type="password" id="xP" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label>
+  <label style="flex:1">Confirmation<input type="password" id="xC" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label></div>
+  <div class="row" style="margin-top:-4px"><button class="link" type="button" id="xG">Proposer une phrase de passe</button><label class="chk"><input type="checkbox" id="xS"> afficher</label></div>`
+  :`<p class="hint">Chiffrement indisponible dans ce navigateur : ouvre le tableau de bord à l'adresse 127.0.0.1 ou localhost.</p>`}
+  <div class="row">${ok?`<button class="btn p" id="xOk" value="ok">Exporter chiffré</button>`:""}<button class="btn" value="cancel">Annuler</button></div>
+  <p class="note">Sauvegarde ou changement d'ordinateur : <a class="link" href="/api/export" download id="xRaw">export sans chiffrement</a>, restaurable par <code>./cairn import</code>. Garde-le hors des clouds non chiffrés.</p>`;
+  $("#dlg").showModal();
+  $("#xRaw").onclick=()=>$("#dlg").close();
+  if(!ok)return;
+  const show=v=>{$("#xP").type=$("#xC").type=v?"text":"password";$("#xS").checked=v};
+  $("#xS").onchange=e=>show(e.target.checked);
+  $("#xG").onclick=()=>{$("#xP").value=$("#xC").value=genPass();show(true);$("#xP").select()};
+  $("#xOk").onclick=async ev=>{ev.preventDefault();const p=$("#xP").value.trim(),b=ev.target;
+    if(p.length<12){toast("Phrase de passe trop courte : 12 caractères au moins");return}
+    if(p!=$("#xC").value.trim()){toast("Les deux saisies diffèrent");return}
+    b.disabled=true;b.textContent="Chiffrement…";
+    try{const r=await fetch("/api/export");if(!r.ok)throw new Error("HTTP "+r.status);
+      download(await encryptExport(await r.text(),p),`export-cairn-${O.today}-chiffre.json`);
+      $("#dlg").close();toast("Export chiffré téléchargé : ouvre-le dans la version mobile avec ta phrase de passe")}
+    catch(e){toast("Erreur : "+e.message)}finally{b.disabled=false;b.textContent="Exporter chiffré"}};
 }
 const accCol=id=>COL[Math.max(0,O.accounts.findIndex(a=>a.id==id))%COL.length];
 function rec(){

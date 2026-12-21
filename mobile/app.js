@@ -1,8 +1,10 @@
 /* Cairn mobile : lecteur en lecture seule d'un export Cairn (python3 cairn.py export, ou « Exporter » dans le tableau de bord).
    L'export porte sous "view" le tableau de bord déjà calculé par le desktop (build() dans cairn.py) : rien n'est recalculé ici.
-   Le fichier reste dans ce navigateur (localStorage) ; la page ne fait aucune requête hors de son propre site. */
+   Export chiffré (« Exporter chiffré » du tableau de bord) : gardé chiffré dans localStorage, déchiffré à l'ouverture avec la
+   phrase de passe ; le contenu déchiffré ne vit que dans sessionStorage (effacé à la fermeture de l'onglet ou de l'app).
+   Export en clair : gardé tel quel dans localStorage. La page ne fait aucune requête hors de son propre site. */
 "use strict";
-const STORE = "cairn.mobile.data", PREF = "cairn.mobile.";
+const STORE = "cairn.mobile.data", STORE_ENC = "cairn.mobile.enc", PREF = "cairn.mobile.";
 const $ = s => document.querySelector(s);
 const E = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const nf = (d) => new Intl.NumberFormat("fr-FR", {minimumFractionDigits: d, maximumFractionDigits: d});
@@ -25,6 +27,7 @@ const CHEV = `<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill=
 let DATA = null;  // {view, exported, file, loaded}
 let O = null;     // DATA.view
 let flowsAll = false;
+let PENDING = null; // export chiffré qui vient d'être ouvert, pas encore déverrouillé : {text, file}
 
 function toast(msg, ms = 3200) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("on");
@@ -32,9 +35,9 @@ function toast(msg, ms = 3200) {
 }
 
 /* ---------------------------------------------------------------- chargement d'un export */
-function parseExport(text, name) {
-  let j;
-  try { j = JSON.parse(text) } catch (e) { throw new Error("Ce fichier n'est pas un JSON lisible.") }
+const ENC_FORMAT = "cairn-chiffre";
+const readJSON = text => { try { return JSON.parse(text) } catch (e) { throw new Error("Ce fichier n'est pas un JSON lisible.") } };
+function parseExport(j, name) {
   if (!j || typeof j !== "object" || !("accounts" in j)) throw new Error("Ce fichier n'est pas un export Cairn.");
   if (!["cairn-export", "patrimoine-export"].includes(j.format))
     throw new Error("C'est un fichier de saisie (seed), pas un export : importe-le dans Cairn sur l'ordinateur, puis exporte.");
@@ -43,30 +46,67 @@ function parseExport(text, name) {
   return {view: j.view, exported: j.exported || j.view.today, file: name || "", loaded: new Date().toISOString()};
 }
 
+/* Même format que encryptExport() dans index.html : PBKDF2-SHA256 puis AES-256-GCM. */
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decryptExport(j, pass) {
+  if (!(window.crypto && crypto.subtle)) throw new Error("Déchiffrement indisponible : ouvre la page en https.");
+  if (j.version > 1 || j.kdf != "PBKDF2-SHA256" || j.cipher != "AES-256-GCM" || !(j.iterations > 0 && j.iterations <= 1e7))
+    throw new Error("Chiffrement inconnu de cette page : recharge-la pour la mettre à jour.");
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass.normalize("NFC")), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt: unb64(j.salt), iterations: j.iterations},
+    base, {name: "AES-GCM", length: 256}, false, ["decrypt"]);
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(j.iv)}, key, unb64(j.data))) }
+  catch (e) { throw new Error("Phrase de passe incorrecte.") }
+}
+const storedEnc = () => { try { return JSON.parse(localStorage.getItem(STORE_ENC) || "null") } catch (e) { return null } };
+
+function show(d, encrypted) {
+  DATA = d; O = d.view; flowsAll = false; PENDING = null;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  toast(`Données au ${fdate(O.today)} ${encrypted ? "déverrouillées" : "chargées"}`);
+  if (location.hash && location.hash !== "#over") location.hash = "#over"; else route();
+}
+
 async function openFile(file) {
   if (!file) return;
   if ($("#menu").open) $("#menu").close();
   try {
-    const d = parseExport(await file.text(), file.name);
-    try { localStorage.setItem(STORE, JSON.stringify(d)) }
+    const text = await file.text(), j = readJSON(text);
+    if (j && j.format == ENC_FORMAT) { PENDING = {text, file: file.name}; route(); return }
+    const d = parseExport(j, file.name);
+    try { localStorage.setItem(STORE, JSON.stringify(d)); localStorage.removeItem(STORE_ENC); sessionStorage.removeItem(STORE) }
     catch (e) { toast("Affiché, mais pas gardé : stockage du navigateur plein ou désactivé.") }
-    DATA = d; O = d.view; flowsAll = false;
-    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    toast(`Données au ${fdate(O.today)} chargées`);
-    if (location.hash && location.hash !== "#over") location.hash = "#over"; else route();
+    show(d, false);
   } catch (e) { toast(e.message, 7000) }
 }
 
+async function unlock(pass) {
+  const src = PENDING || storedEnc(); if (!src) return;
+  const d = parseExport(readJSON(await decryptExport(readJSON(src.text), pass)), src.file);
+  if (PENDING) {
+    try { localStorage.setItem(STORE_ENC, JSON.stringify({text: src.text, file: src.file})); localStorage.removeItem(STORE) }
+    catch (e) { toast("Affiché, mais pas gardé : stockage du navigateur plein ou désactivé.") }
+  }
+  try { sessionStorage.setItem(STORE, JSON.stringify(d)) } catch (e) {}
+  show(d, true);
+}
+
+function lock() {
+  sessionStorage.removeItem(STORE); DATA = O = null; $("#menu").close(); route(); toast("Verrouillé");
+}
+
 function restore() {
-  try {
-    const d = JSON.parse(localStorage.getItem(STORE) || "null");
-    if (d && d.view && Array.isArray(d.view.accounts)) { DATA = d; O = d.view }
-  } catch (e) { localStorage.removeItem(STORE) }
+  for (const st of [sessionStorage, localStorage]) {
+    try {
+      const d = JSON.parse(st.getItem(STORE) || "null");
+      if (d && d.view && Array.isArray(d.view.accounts)) { DATA = d; O = d.view; return }
+    } catch (e) { st.removeItem(STORE) }
+  }
 }
 
 function forget() {
   if (!confirm("Effacer les données Cairn de ce téléphone ? Le fichier d'origine n'est pas touché.")) return;
-  localStorage.removeItem(STORE);
+  localStorage.removeItem(STORE); localStorage.removeItem(STORE_ENC); sessionStorage.removeItem(STORE); PENDING = null;
   Object.keys(localStorage).filter(k => k.startsWith(PREF)).forEach(k => localStorage.removeItem(k));
   DATA = O = null; $("#menu").close(); location.hash = ""; route(); toast("Données effacées");
 }
@@ -74,9 +114,9 @@ function forget() {
 /* ---------------------------------------------------------------- navigation (#over, #acc, #acc/<id>, #obj, #cal) */
 function route() {
   const h = decodeURIComponent(location.hash.slice(1)), [tab, arg] = h.split("/");
-  const has = !!O;
+  const locked = !!PENDING || (!O && !!storedEnc()), has = !!O && !PENDING;
   $("#tabs").hidden = !has; $("#bMenu").hidden = !has;
-  if (!has) { $("#stamp").innerHTML = ""; $("#main").innerHTML = welcome(); bindWelcome(); return }
+  if (!has) { $("#stamp").innerHTML = ""; $("#main").innerHTML = locked ? unlockScreen() : welcome(); locked ? bindUnlock() : bindWelcome(); return }
   stamp();
   const t = ["over", "acc", "obj", "cal"].includes(tab) ? tab : "over";
   document.querySelectorAll("#tabs a").forEach(a => {
@@ -96,6 +136,35 @@ function stamp() {
   $("#stamp").innerHTML = `Données au <b>${E(fdate(O.today))}</b>` + (days > 30 ? `<br><span class="warn">il y a ${days} jours</span>` : "");
 }
 
+/* ---------------------------------------------------------------- déverrouillage d'un export chiffré */
+function unlockScreen() {
+  return `<div class="welcome">
+  <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--acc)"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+  <h2>Export chiffré</h2>
+  <p>Saisis la phrase de passe choisie au moment de l'export.</p>
+  <form class="unlock" id="fUnlock">
+    <input type="text" name="username" value="Cairn" autocomplete="username" hidden>
+    <input type="password" id="uP" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Phrase de passe" aria-label="Phrase de passe" required>
+    <button class="btn p" id="uOk" type="submit">Déverrouiller</button>
+  </form>
+  <p class="note">Le déchiffrement se fait sur ce téléphone. Les données restent chiffrées dans le navigateur ; la phrase de passe est redemandée à chaque ouverture de l'app.</p>
+  <div class="stack" style="max-width:340px;margin:22px auto 0">${PENDING ? `<button class="btn" type="button" id="uCancel">Annuler</button>`
+    : `<label class="btn file">Ouvrir un autre export<input type="file" accept=".json,application/json" id="fOpen"></label><button class="btn danger" type="button" id="uForget">Effacer les données de ce téléphone</button>`}</div></div>`;
+}
+function bindUnlock() {
+  const f = $("#fUnlock"), b = $("#uOk");
+  f.onsubmit = async e => {
+    e.preventDefault(); const p = $("#uP").value.trim(); if (!p) return;
+    b.disabled = true; b.textContent = "Déchiffrement…";
+    try { await unlock(p) }
+    catch (err) { toast(err.message, 5000); b.disabled = false; b.textContent = "Déverrouiller"; $("#uP").select() }
+  };
+  if ($("#uCancel")) $("#uCancel").onclick = () => { PENDING = null; restore(); route() };
+  if ($("#fOpen")) $("#fOpen").onchange = e => { openFile(e.target.files[0]); e.target.value = "" };
+  if ($("#uForget")) $("#uForget").onclick = forget;
+  setTimeout(() => $("#uP") && $("#uP").focus(), 50);
+}
+
 /* ---------------------------------------------------------------- accueil (aucune donnée) */
 function welcome() {
   return `<div class="welcome">
@@ -107,9 +176,9 @@ function welcome() {
     <p class="note">Le fichier est lu et gardé dans ce navigateur, sur ce téléphone. Il n'est envoyé nulle part.</p>
   </div></div>
   <div class="card"><h3>Obtenir l'export</h3><ol class="steps">
-    <li>Sur l'ordinateur, dans le tableau de bord Cairn : lien « Exporter » sous l'en-tête. Ou en ligne de commande : <code>./cairn export</code>.</li>
-    <li>Envoie le fichier sur ton téléphone (AirDrop, iCloud Drive, câble…). Évite la messagerie et l'e-mail : il contient tout ton patrimoine.</li>
-    <li>Ouvre-le ici avec le bouton ci-dessus. Pour mettre à jour, refais un export et ouvre-le à la place.</li>
+    <li>Sur l'ordinateur, dans le tableau de bord Cairn : « Exporter » sous l'en-tête, puis « Exporter chiffré » avec une phrase de passe.</li>
+    <li>Envoie le fichier sur ton téléphone (AirDrop, iCloud Drive…). Chiffré, il est illisible sans la phrase de passe.</li>
+    <li>Ouvre-le ici avec le bouton ci-dessus et saisis la phrase de passe. Pour mettre à jour, refais un export et ouvre-le à la place.</li>
   </ol>
   <p class="note">Astuce : ajoute cette page à l'écran d'accueil (Partager → « Sur l'écran d'accueil ») pour l'ouvrir comme une app, même hors connexion.</p></div>`;
 }
@@ -390,14 +459,17 @@ function calendar() {
 
 /* ---------------------------------------------------------------- démarrage */
 $("#bMenu").onclick = () => {
-  $("#menuInfo").textContent = DATA ? `Export du ${fdate(DATA.exported)}${DATA.file ? ` (${DATA.file})` : ""}, ouvert le ${new Date(DATA.loaded).toLocaleDateString("fr-FR", {day: "numeric", month: "short", year: "numeric"})}.` : "";
+  const enc = !!storedEnc();
+  $("#menuInfo").textContent = DATA ? `Export ${enc ? "chiffré " : "non chiffré "}du ${fdate(DATA.exported)}${DATA.file ? ` (${DATA.file})` : ""}, ouvert le ${new Date(DATA.loaded).toLocaleDateString("fr-FR", {day: "numeric", month: "short", year: "numeric"})}.` : "";
+  $("#bLock").hidden = !enc;
   $("#menu").showModal();
 };
 $("#bClose").onclick = () => $("#menu").close();
 $("#menu").onclick = e => { if (e.target === $("#menu")) $("#menu").close() };
 $("#fMenu").onchange = e => { openFile(e.target.files[0]); e.target.value = "" };
 $("#bForget").onclick = forget;
+$("#bLock").onclick = lock;
 window.addEventListener("hashchange", route);
-window.addEventListener("storage", e => { if (e.key == STORE) { DATA = O = null; restore(); route() } });
+window.addEventListener("storage", e => { if (e.key == STORE || e.key == STORE_ENC) { DATA = O = null; restore(); route() } });
 restore(); route();
 if ("serviceWorker" in navigator && location.protocol != "file:") navigator.serviceWorker.register("sw.js").catch(() => {});

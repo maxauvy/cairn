@@ -152,7 +152,7 @@ Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` a
 
 | Commande | Effet |
 |---|---|
-| `export [fichier]` | écrit toute la base en JSON (par défaut `data/export-AAAA-MM-JJ.json`) ; aussi par le lien « Exporter » du tableau de bord |
+| `export [fichier]` | écrit toute la base en JSON (par défaut `data/export-AAAA-MM-JJ.json`) ; aussi par « Exporter » → « export sans chiffrement » dans le tableau de bord |
 | `import fichier` | charge un export ou un seed dans une base **vide** ; refuse sinon |
 | `import fichier --replace` | remplace la base ; copie `.bak-<date>` faite avant |
 
@@ -171,11 +171,12 @@ La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ail
 
 [maxauvy.github.io/cairn](https://maxauvy.github.io/cairn/) affiche un export sur le téléphone : patrimoine, courbe et projection, répartition, comptes et supports, allocation, fiscalité, calendrier. Rien ne s'y modifie.
 
-1. Sur l'ordinateur : lien « Exporter » sous l'en-tête du tableau de bord, ou `./cairn export`.
-2. Envoyer le fichier sur le téléphone (AirDrop, iCloud Drive, câble…) et l'ouvrir dans la page avec « Ouvrir un export Cairn ».
+1. Sur l'ordinateur : « Exporter » sous l'en-tête du tableau de bord, puis « Exporter chiffré » avec une phrase de passe (12 caractères au moins, ou « Proposer une phrase de passe »).
+2. Envoyer le fichier sur le téléphone (AirDrop, iCloud Drive, câble…) et l'ouvrir dans la page avec « Ouvrir un export Cairn », puis saisir la phrase de passe.
 3. Pour mettre à jour : refaire un export et l'ouvrir à la place (menu « … »).
 
-- **Données** : la page est un lecteur vide. Le fichier est lu dans le navigateur et gardé dans son stockage local, sur le téléphone ; la page n'envoie rien (sa politique de sécurité interdit toute requête vers un autre site). « Effacer les données de ce téléphone » dans le menu « … ».
+- **Chiffrement** : PBKDF2-SHA256 (600 000 itérations) puis AES-256-GCM, avec WebCrypto, dans le navigateur de l'ordinateur à l'export et dans celui du téléphone à l'ouverture. Le serveur Python ne voit jamais la phrase de passe, qui n'est enregistrée nulle part : perdue, il suffit de refaire un export avec une nouvelle. Un export chiffré ne se restaure pas par `import` ; pour une sauvegarde, utiliser l'export sans chiffrement ou `./cairn export` (en clair : à chiffrer soi-même, voir [Où mettre ses données ?](#où-mettre-ses-données-)).
+- **Données** : la page est un lecteur vide ; elle n'envoie rien (sa politique de sécurité interdit toute requête vers un autre site). Un export chiffré reste chiffré dans le stockage du navigateur ; le contenu déchiffré n'est gardé que le temps de la session, et la phrase de passe est redemandée à chaque ouverture de l'app (ou après « Verrouiller »). Un export en clair est accepté aussi, et gardé tel quel. « Effacer les données de ce téléphone » dans le menu « … ».
 - **Rien n'est recalculé** : les chiffres sont ceux du desktop le jour de l'export (date affichée en haut, en orange après 30 jours). Un export fait avant la version mobile n'a pas de `view` : la page demande d'en refaire un.
 - **Comme une app** : « Sur l'écran d'accueil » (Safari : Partager) ou « Installer l'application » (Chrome). La page marche ensuite hors connexion.
 - **Code** : dossier `mobile/` (HTML, CSS et JS sans dépendance), publié sur GitHub Pages par `.github/workflows/pages.yml` à chaque modification sur `main`. En local : `python3 -m http.server 8770 --directory mobile`. Après une modification, changer `VERSION` dans `mobile/sw.js` pour que les téléphones prennent la nouvelle version.

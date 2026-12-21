@@ -158,6 +158,10 @@ code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--sunk
 .drop{border:2px dashed var(--line);border-radius:var(--r-l);padding:22px 16px;margin:18px 0}
 .drop.over{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 6%,transparent)}
 
+.unlock{display:flex;flex-direction:column;gap:10px;max-width:340px;margin:0 auto}
+.unlock input{font:inherit;font-size:16px;padding:12px 16px;border-radius:999px;border:1px solid var(--line);background:var(--surf);color:var(--ink);min-height:48px;text-align:center}
+.unlock input:focus{outline:2px solid var(--acc);outline-offset:1px}
+
 /* boutons */
 .btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--surf);color:var(--ink);padding:11px 18px;border-radius:999px;cursor:pointer;font:inherit;font-size:15px;font-weight:500;min-height:46px;text-decoration:none}
 .btn.p{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
