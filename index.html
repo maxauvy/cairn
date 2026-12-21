@@ -236,6 +236,18 @@ td input.s{width:64px}
 .guide ul{margin:0 0 14px;padding-left:20px;max-width:80ch}.guide li{margin:5px 0}
 .guide .src{font-size:12px;color:var(--mut);margin-top:16px}.guide .src a{color:inherit}
 
+/* ---------- repères usuels (onglet Allocation) ---------- */
+.reps{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:22px 32px}
+.reps h3{margin:0 0 4px}.reps p{margin:6px 0 0;font-size:13px}
+.reps .big{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.reps label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut);margin-top:12px}
+.reps .row{display:flex;gap:12px;flex-wrap:wrap}.reps .row label{flex:1;min-width:100px}
+.reps .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.reps .presets .btn{min-height:34px;padding:6px 14px}
+.meter{position:relative;height:10px;border-radius:5px;background:var(--sunk);margin:10px 0 18px}
+.meter>i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--acc)}
+.meter>b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
+.meter>b span{position:absolute;top:15px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:400;color:var(--mut);white-space:nowrap}
+.meter>em{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:5px}
 /* ---------- bandeaux, dialogue, toast ---------- */
 #banners{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 #banners:empty{display:none}
@@ -426,6 +438,8 @@ dialog .row:last-of-type{margin:20px 0 0}
     <div class="nx"><h2 style="margin:0">Où va le prochain versement</h2><div id="aPlan"></div>
       <label>Versement à répartir (€)<input id="aAmt" inputmode="decimal" style="width:140px"></label><span class="sub" id="aAmtNote"></span></div>
   </div>
+  <div class="card block" id="aRep"><h2>Repères usuels</h2><div class="reps"><div id="aCush"></div><div id="aHz"></div><div id="aBand"></div></div>
+    <p class="note">Règles de bon sens couramment citées, pas des conseils adaptés à ta situation : à toi de les ajuster.</p></div>
   <div class="card scroll"><h2>Cibles par classe d'actifs</h2>
     <table id="tAlloc"></table><p class="note" id="aNote"></p></div>
 </section>
@@ -562,6 +576,9 @@ function render(){
   if(O.incomplete.length)b+=`<div class="banner">Comptes à compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.</div>`;
   const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
   if(stale.length)b+=`<div class="banner">${stale.length} cours automatique(s) ont plus de 7 jours : actualise, ou vérifie les actifs signalés dans l'onglet « Actifs et cours ».</div>`;
+  const AL=O.allocation;
+  if(AL&&AL.out.length){const o=AL.rows.filter(r=>r.out);
+    b+=`<div class="banner">Allocation hors tolérance : ${o.map(r=>`<b>${E(r.cls)}</b> ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard. <a href="#alloc" onclick="tab('alloc');return false" style="color:inherit">Allocation</a></div>`}
   const soon=(O.milestones||[]).filter(m=>(m.overdue||m.days<=183)&&(m.kind!="observation"||m.likely));
   soon.slice(0,3).forEach(m=>b+=`<div class="banner">${m.overdue?"Échéance dépassée":`Le ${fdate(m.date)}`} : <b>${E(m.title)}</b> (${E(m.account)}). ${m.overdue?"Mets à jour le compte d'après ton dernier relevé.":E(m.detail)} <a href="#tax" onclick="tab('tax');return false" style="color:inherit">Calendrier</a></div>`);
   if(soon.length>3)b+=`<div class="banner">${soon.length-3} autre(s) échéance(s) dans les six prochains mois : voir le calendrier dans l'onglet « Fiscalité ».</div>`;
@@ -1017,7 +1034,7 @@ function allocTab(){
   const cls=[...new Set([...rows.map(r=>r.cls),...CLASSES.filter(c=>(O.by_class[c]||0)>0.5),...CLASSES])];
   let h="<tr><th>Classe</th><th>Valeur</th><th>Actuel</th><th style=\"text-align:left\">Actuel / cible</th><th>Cible</th><th>Écart</th><th>À verser</th><th>Après versement</th></tr>";
   cls.forEach(c=>{const r=byc[c],v=O.by_class[c]||0,t=tg[c]??"";const dim=!r&&!v;
-    h+=`<tr class="${dim?"mut":""}"><td><span class="dot" style="background:${dim?"var(--line)":clsCol(c)}"></span>${E(c)}</td><td>${v?eur(v,0):"—"}</td><td>${r&&r.target!=null?pc0(r.pct):'<span class="mut">hors cible</span>'}</td>
+    h+=`<tr class="${dim?"mut":""}"><td><span class="dot" style="background:${dim?"var(--line)":clsCol(c)}"></span>${E(c)}</td><td>${v?eur(v,0):"—"}</td><td>${r&&r.target!=null?pc0(r.pct)+(r.out?'<span class="tag w" title="écart supérieur à la tolérance de ±'+pc0(r.band)+'">hors tolérance</span>':""):'<span class="mut">hors cible</span>'}</td>
     <td>${r&&r.target!=null?`<div class="gauge" title="actuel ${pc0(r.pct)}, cible ${pc0(r.target)}"><i style="width:${Math.min(100,r.pct*100)}%"></i><b style="left:${Math.min(100,r.target*100)}%"></b></div>`:""}</td>
     <td><input class="s" data-tg="${E(c)}" value="${fr(t)}" inputmode="decimal" placeholder="—" aria-label="Cible ${E(c)} (%)"> %</td>
     <td class="${r&&r.gap!=null?(r.gap>=0?"pos":"neg"):""}">${r&&r.gap!=null?(r.gap>=0?"+":"")+eur(r.gap,0):""}</td>
@@ -1028,8 +1045,46 @@ function allocTab(){
   $("#aAmt").value=S.contrib==null||S.contrib===""?"":fr(S.contrib);$("#aAmt").placeholder=fr(Math.round(O.monthly));
   $("#aAmtNote").textContent=S.contrib==null||S.contrib===""?`vide : ton épargne mensuelle programmée (${eur(O.monthly,0)})`:"";
   $("#aAmt").onchange=e=>saveSetting("targets",{contrib:e.target.value.trim()||null});
-  allocViz(al);
+  allocViz(al);repTab();
   document.querySelectorAll("[data-tg]").forEach(i=>i.onchange=()=>{const t={};document.querySelectorAll("[data-tg]").forEach(j=>{const v=j.value.trim();if(v)t[j.dataset.tg]=v});saveSetting("targets",{targets:t},"Cibles enregistrées")});
+}
+
+/* Repères usuels : épargne de précaution, part d'actions selon l'horizon, seuil de rééquilibrage « 5/25 ». */
+const PRESETS={prudent:{"Actions":20,"Obligations":20,"Immobilier":10,"Fonds euros":50},
+  "équilibré":{"Actions":50,"Obligations":15,"Immobilier":10,"Fonds euros":25},
+  dynamique:{"Actions":80,"Obligations":5,"Immobilier":10,"Fonds euros":5}};
+const num0=v=>parseFloat(String(v??"").replace(/\s/g,"").replace(",","."));
+function repTab(){
+  const B=O.benchmarks,S=O.settings.targets,C=B.cushion,H=B.horizon,al=O.allocation;
+  const mo=C.months,mx=12,w=x=>Math.min(100,x/mx*100);
+  $("#aCush").innerHTML=`<h3>Épargne de précaution</h3>
+    <div class="big">${mo==null?"—":mo.toLocaleString("fr-FR",{maximumFractionDigits:1})+" mois"}</div>
+    <div class="meter" role="img" aria-label="${mo==null?"dépenses non saisies":"épargne de précaution : "+Math.round(mo*10)/10+" mois de dépenses"}"><em style="left:${w(3)}%;width:${w(6)-w(3)}%"></em><i style="width:${mo==null?0:w(mo)}%"></i><b style="left:${w(3)}%"><span>3 mois</span></b><b style="left:${w(6)}%"><span>6 mois</span></b></div>
+    <p class="mut">${eur(C.value,0)} sur les comptes à disponibilité immédiate. Repère courant : 3 mois de dépenses avec des revenus stables, 6 à 12 mois pour un indépendant ou un revenu variable. ${mo!=null&&mo<3?"<b>En dessous du repère</b> : à constituer avant d'investir.":mo!=null&&mo>12?"Au-delà de 12 mois, le surplus pourrait être investi.":""}</p>
+    <label>Dépenses mensuelles (€)<input id="aExp" value="${C.expenses?fr(C.expenses):""}" placeholder="à saisir" inputmode="decimal" style="width:140px"></label>`;
+  const rk=B.risky,rt=B.risky_target;
+  let hz=`<h3>Part d'actions selon l'horizon</h3>`;
+  if(H){hz+=`<div class="big">${Math.round(H.low*100)} à ${Math.round(H.high*100)} %</div>
+    <p class="mut">Besoin de l'argent en ${H.year}${H.source=="PER"?" (échéance du PER)":""}, dans ${H.years} an${H.years>1?"s":""} : profil <b>${H.profile}</b>. Repère courant : moins de 3 ans en placements garantis, 3 à 8 ans en mixte, plus de 8 ans surtout en actions.</p>`}
+  else hz+=`<p class="mut">Indique l'année où tu auras besoin de cet argent (ou une échéance sur ton PER) : moins de 3 ans, plutôt garanti ; 3 à 8 ans, mixte ; plus de 8 ans, surtout en actions.</p>`;
+  hz+=`<p class="mut">Actions et non coté : ${rk==null?"—":pc0(rk)} du patrimoine aujourd'hui${rt!=null?`, ${pc0(rt)} dans ta cible`:""}${H&&rt!=null&&(rt<H.low-0.001||rt>H.high+0.001)?" (hors de la fourchette du profil)":""}.</p>
+    <label>Année du besoin<input id="aHzY" value="${S.horizon||""}" placeholder="${H&&H.source=="PER"?H.year:"ex. "+(new Date().getFullYear()+15)}" inputmode="numeric" style="width:110px"></label>
+    <div class="presets">${Object.keys(PRESETS).map(k=>`${(()=>{const d=Object.entries(PRESETS[k]).map(([c,v])=>c+" "+v+" %").join(", ");return `<button class="btn" data-preset="${k}" title="${d}" aria-label="Profil ${k} : ${d}">Profil ${k}</button>`})()}`).join("")}</div>`;
+  $("#aHz").innerHTML=hz;
+  const ba=S.band_abs??5,br=S.band_rel??25,nout=al?al.out.length:0;
+  $("#aBand").innerHTML=`<h3>Seuil de rééquilibrage</h3>
+    <div class="big">${!al?"—":nout?nout+" classe"+(nout>1?"s":"")+" hors tolérance":"Dans la tolérance"}</div>
+    <p class="mut">Règle « 5/25 » : on rééquilibre quand une classe s'écarte de sa cible de plus de 5 points, ou de plus de 25 % de sa cible si c'est moins (±2,5 points pour une cible de 10 %). Entre deux, laisser faire évite des arbitrages inutiles. ${nout?"Les versements ci-dessus remplissent d'abord les classes en retard.":""}</p>
+    <div class="row"><label>Écart en points<input id="aBA" value="${fr(ba)}" inputmode="decimal"></label><label>Écart relatif (%)<input id="aBR" value="${fr(br)}" inputmode="decimal"></label></div>`;
+  const keep=v=>{v=v.trim();return v===""?null:v};
+  $("#aExp").onchange=e=>saveSetting("targets",{expenses:keep(e.target.value)||0},"Dépenses enregistrées");
+  $("#aHzY").onchange=e=>saveSetting("targets",{horizon:keep(e.target.value)},"Horizon enregistré");
+  $("#aBA").onchange=e=>saveSetting("targets",{band_abs:keep(e.target.value)??0},"Seuil enregistré");
+  $("#aBR").onchange=e=>saveSetting("targets",{band_rel:keep(e.target.value)??0},"Seuil enregistré");
+  document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{
+    const has=Object.values(S.targets||{}).some(v=>num0(v)>0);
+    if(has&&!confirm(`Remplacer tes cibles actuelles par le profil ${b.dataset.preset} ?`))return;
+    saveSetting("targets",{targets:Object.fromEntries(Object.entries(PRESETS[b.dataset.preset]).map(([c,v])=>[c,String(v)]))},`Cibles du profil ${b.dataset.preset} appliquées`)});
 }
 
 /* Hypothèses de projection : enregistrées pendant la frappe, après une courte pause (si la valeur est un nombre
@@ -1052,20 +1107,23 @@ function projTab(){
     fig("En euros d'aujourd'hui",eur(P.final_real,0),`inflation ${fr(S.inflation)} % par an`)+
     fig("Total apporté",eur(P.contributed,0),`patrimoine actuel + ${eur(P.monthly_contrib,0)}/mois`)+
     fig("Objectif",P.goal?(P.goal_reached?fdate(P.goal_reached):"non atteint"):"—",
-      P.goal?`${eur(P.goal,0)} ${P.goal_real?"en euros d'aujourd'hui":"courants"}${P.goal_reached?"":` en ${P.years} ans`}`:"saisis un montant dans les hypothèses",P.goal&&P.goal_reached?"pos":"");
+      P.goal?`${eur(P.goal,0)} ${P.goal_real?"en euros d'aujourd'hui":"courants"}${P.goal_mode=="swr"?` (${fr(Math.round(100/num0(S.swr)*10)/10)} × tes dépenses annuelles)`:""}${P.goal_reached?"":` en ${P.years} ans`}`:
+      P.goal_mode=="swr"?"saisis tes dépenses mensuelles dans l'onglet Allocation":"saisis un montant dans les hypothèses",P.goal&&P.goal_reached?"pos":"");
   /* pendant une saisie dans les hypothèses, les champs restent en place : leur reconstruction ferait perdre le focus */
   const typing=$("#pForm").contains(document.activeElement)||$("#pRet").contains(document.activeElement);
   if(!typing){
   $("#pForm").innerHTML=`<label>Horizon (ans)<input id="pY" value="${S.years}" style="width:64px" inputmode="numeric"></label><label>Inflation (%)<input id="pI" value="${fr(S.inflation)}" style="width:64px" inputmode="decimal"></label>
   <label>Fourchette (± points)<input id="pS" value="${fr(S.spread)}" style="width:64px" inputmode="decimal"></label><label>Versement mensuel en plus (€)<input id="pE" value="${fr(S.extra)}" style="width:100px" inputmode="decimal"></label>
-  <label>Objectif (€)<input id="pG" value="${S.goal?fr(S.goal):""}" placeholder="aucun" style="width:110px" inputmode="decimal"></label><label class="chk"><input type="checkbox" id="pGR" ${S.goal_real?"checked":""}> en euros d'aujourd'hui</label>
+  <label>Objectif<select id="pGM"><option value="amount" ${S.goal_mode!="swr"?"selected":""}>montant saisi</option><option value="swr" ${S.goal_mode=="swr"?"selected":""}>vivre de ses placements (règle des 4 %)</option></select></label>
+  ${S.goal_mode=="swr"?`<label>Retrait annuel (%)<input id="pSW" value="${fr(S.swr)}" style="width:64px" inputmode="decimal"></label>`:
+  `<label>Montant (€)<input id="pG" value="${S.goal?fr(S.goal):""}" placeholder="aucun" style="width:110px" inputmode="decimal"></label><label class="chk"><input type="checkbox" id="pGR" ${S.goal_real?"checked":""}> en euros d'aujourd'hui</label>`}
   <label>À l'échéance d'un support<select id="pRI"><option value="target" ${S.reinvest!="cash"?"selected":""}>réinvesti selon la cible (ou la répartition actuelle)</option><option value="cash" ${S.reinvest=="cash"?"selected":""}>laissé en liquidités (0 %)</option></select></label>`;
   const used=CLASSES.filter(c=>(O.by_class[c]||0)>0.5||(P.final_by_class[c]||0)>0.5);
   $("#pRet").innerHTML=used.map(c=>`<label>${E(c)}<input data-ret="${E(c)}" value="${fr(S.returns[c])}" style="width:64px" inputmode="decimal"></label>`).join("")+
-    `<span style="flex-basis:100%;height:0"></span><p class="note" style="margin:0">Le versement en plus suit ton allocation cible si tu en as une, sinon la répartition actuelle. Les versements récurrents suivent leur propre répartition et s'arrêtent à leur date de fin.</p>`;
+    `<span style="flex-basis:100%;height:0"></span><p class="note" style="margin:0">Le versement en plus suit ton allocation cible si tu en as une, sinon la répartition actuelle. Les versements récurrents suivent leur propre répartition et s'arrêtent à leur date de fin.${S.goal_mode=="swr"?" Règle des 4 % : un capital de 25 fois ses dépenses annuelles permet en général d'en retirer 4 % par an, revalorisés de l'inflation, pendant 30 ans (étude dite « Trinity », sur les marchés américains) ; 3 à 3,5 % est plus prudent pour une retraite plus longue.":""}</p>`;
   }
-  [["#pY","years"],["#pI","inflation"],["#pS","spread"],["#pE","extra"],["#pG","goal"]].forEach(([s,k])=>projField($(s),k,i=>i.value));
-  projField($("#pGR"),"goal_real",i=>i.checked);projField($("#pRI"),"reinvest",i=>i.value);
+  [["#pY","years"],["#pI","inflation"],["#pS","spread"],["#pE","extra"],["#pG","goal"],["#pSW","swr"]].forEach(([s,k])=>$(s)&&projField($(s),k,i=>i.value));
+  if($("#pGR"))projField($("#pGR"),"goal_real",i=>i.checked);$("#pGM").onchange=e=>{e.target.blur();projSave("goal_mode",e.target,i=>i.value)};projField($("#pRI"),"reinvest",i=>i.value);
   document.querySelectorAll("[data-ret]").forEach(i=>projField(i,"returns",i=>Object.assign({},O.settings.projection.returns,{[i.dataset.ret]:i.value})));
   let h="<thead><tr><th>Année</th><th>Apporté</th><th>Projection</th><th>Euros d'auj.</th></tr></thead>";
   P.points.forEach((p,i)=>{if(i%5&&i!=P.points.length-1)return;h+=`<tr><td>${p.year}</td><td class="mut">${eur(p.contributed,0)}</td><td><b>${eur(p.nominal,0)}</b><small>${kfmt(p.low)} – ${kfmt(p.high)}</small></td><td>${eur(p.real,0)}</td></tr>`});
