@@ -107,6 +107,36 @@ class Objectifs(unittest.TestCase):
         self.assertIsNone(b["cushion"]["months"])
         self.assertEqual(self.c.benchmarks(accts, by_cls, {"horizon": 2027})["horizon"]["profile"], "prudent")
 
+    def test_guess_ceiling(self):
+        g = self.c.guess_ceiling
+        self.assertEqual([g(dict(name=n, kind=k)) for n, k in [("Livret A Banque", "Livret"), ("Mon LDDS", "Livret"), ("LEP", "Livret"),
+                          ("PEA-PME", "PEA"), ("PEA Bourso", "PEA"), ("Livret Avenir", "Livret"), ("Livret A", "AV")]],
+                         ["livretA", "ldds", "lep", "peapme", "pea", None, None])
+        self.assertEqual(g(dict(name="Livret A", kind="Livret", ceiling="none")), None)  # choix de la fiche prioritaire
+        self.assertEqual(g(dict(name="Épargne", kind="Livret", ceiling="ldds")), "ldds")
+
+    def test_ceilings(self):
+        accts = [dict(id="la", name="Livret A", kind="Livret", value=21950, deposits=20000, monthly=300, ceiling=None),
+                 dict(id="ld", name="LDDS", kind="Livret", value=12100, deposits=12000, monthly=0, ceiling=None),
+                 dict(id="pea", name="PEA", kind="PEA", value=90000, deposits=140000, monthly=0, ceiling=None),
+                 dict(id="pme", name="PEA-PME", kind="PEA", value=50000, deposits=90000, monthly=0, ceiling=None)]
+        r = self.c.ceilings(accts)
+        row = {x["id"]: x for x in r["rows"]}
+        self.assertEqual(row["la"]["when"], "2026-10-15")  # 1 000 € restants à 300 €/mois : 4 mois
+        self.assertTrue(row["ld"]["full"])  # intérêts capitalisés au-delà du plafond
+        self.assertEqual(row["pea"]["left"], 10000)  # sur les versements, pas la valeur
+        self.assertEqual((r["pea_combined"]["used"], r["pea_combined"]["full"]), (230000, True))
+
+    def test_concentration(self):
+        pos = lambda asset, cls, v, single: dict(asset=asset, name=asset, cls=cls, value=v, single=single)
+        accts = [dict(name="PEA", positions=[pos("LVMH", "Actions", 15000, True), pos("ETF", "Actions", 60000, False)]),
+                 dict(name="CTO", positions=[pos("LVMH", "Actions", 5000, True), pos("Crowd", "Non coté", 8000, True)])]
+        c = self.c.concentration(accts, {"Actions": 80000, "Non coté": 8000, "Livrets": 12000}, {"line_max": 10, "unlisted_max": 5})
+        self.assertEqual([(x["asset"], x["accounts"]) for x in c["lines"]], [("LVMH", ["PEA", "CTO"])])  # 20 %, l'ETF n'est pas compté
+        self.assertAlmostEqual(c["unlisted"], 0.08)
+        self.assertTrue(c["unlisted_over"])
+        self.assertEqual(self.c.concentration(accts, {"Actions": 80000, "Non coté": 8000, "Livrets": 12000}, {"line_max": 0})["lines"], [])
+
     def _acct(self, kind, value, invested, opened, **kw):
         return dict(dict(id=kind, name=kind, kind=kind, value=value, invested=invested, opened=opened, track_perf=1, status="ok"), **kw)
 
