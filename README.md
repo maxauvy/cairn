@@ -1,47 +1,64 @@
 # Cairn
 
-Suivi de patrimoine local
+**Ton patrimoine, empilé pierre par pierre, sur ta machine.**
 
-Suivi de placements (PEA, PER, assurance-vie, SCPI, livrets…) sans identifiants bancaires : base SQLite locale, cours récupérés par ISIN, versements mensuels automatiques, tableau de bord web sur `127.0.0.1`. Python 3.8+, aucune dépendance.
+Cairn suit tes placements (PEA, PER, assurance-vie, SCPI, livrets, comptes à terme, produits structurés…) dans un tableau de bord web local. Pas d'identifiants bancaires, pas de compte en ligne, pas de dépendance : un fichier Python, une base SQLite, et ton navigateur.
 
-**Le code et les données sont séparés** : ce dépôt ne contient aucune donnée personnelle. Ta base vit dans `data/` (ignoré par git) et se transporte par import/export JSON.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/apercu-dark.png">
+  <img alt="Vue d'ensemble de Cairn : patrimoine total, versé, plus-value et montant net d'impôts ; répartition par classe d'actifs dessinée en cairn de pierres ; courbe du patrimoine passé et projeté sur trois ans, avec les dates fiscales." src="docs/apercu-light.png">
+</picture>
+
+<sub>Capture faite sur la base d'exemple (`examples/exemple.json`) avec un an de cours simulés : aucune donnée réelle.</sub>
+
+<!--
+Pour refaire la capture : base d'exemple dans un fichier à part (CAIRN_DB=…), puis
+`CAIRN_MOCK=1 CAIRN_TODAY=<date> python3 cairn.py update` une fois par semaine sur un an pour l'historique,
+`serve` sur cette base, et Chrome headless à 1280×1090, échelle 2, réduit à 1920 px de large
+(--blink-settings=preferredColorScheme=1 pour le clair, 0 pour le sombre).
+-->
+
+## En bref
+
+- **Tout le patrimoine sur une page** : total, versé, plus-value, performance annualisée, montant net d'impôts si tout était retiré aujourd'hui.
+- **Cours automatiques par ISIN** (Financial Times, Boursorama, Euodia, Yahoo), avec garde-fous contre les cours aberrants ; saisie manuelle pour le reste.
+- **Versements mensuels programmés** ajoutés tout seuls, selon la répartition choisie.
+- **Allocation cible** : écart par classe d'actifs et répartition du prochain versement, sans rien vendre.
+- **Projection** mois par mois, avec fourchette, inflation, échéances et produits structurés modélisés.
+- **Fiscalité française** (barème 2026) : impôt estimé à la clôture de chaque compte, calendrier des dates où elle s'adoucit (PEA 5 ans, assurance-vie 8 ans…), guide des règles.
+- **Tes données restent chez toi** : le serveur n'écoute que sur `127.0.0.1`, la base vit dans `data/` (ignoré par git), import/export en JSON lisible.
+
+Python 3.8+, aucune dépendance à installer.
+
+## Sommaire
+
+- [Démarrage](#démarrage)
+- [Utilisation courante](#utilisation-courante)
+- [Objectifs : allocation, projection, fiscalité](#objectifs--allocation-projection-fiscalité)
+- [Produits structurés](#produits-structurés)
+- [Échéances et calendrier fiscal](#échéances-et-calendrier-fiscal)
+- [Import / export](#import--export)
+- [Règles de calcul](#règles-de-calcul) · [Limites](#limites) · [Tests](#tests) · [Sécurité](#sécurité) · [Licence](#licence)
 
 ## Démarrage
 
+```bash
+git clone https://github.com/maxauvy/cairn.git && cd cairn
+python3 cairn.py init examples/exemple.json   # base d'exemple pour découvrir (ou `init` seul : base vide)
+python3 cairn.py serve                        # ouvre http://127.0.0.1:8765
+```
+
 Le lanceur `./cairn` équivaut à `python3 cairn.py` (`./cairn serve`, `./cairn update`…).
 
-```
-python3 cairn.py init                       # base vide
-python3 cairn.py init examples/exemple.json # ou : base d'exemple
-python3 cairn.py serve                      # http://127.0.0.1:8765
-```
+Pour tes propres données : saisie directe dans l'interface (« + Opération », « Mettre à jour d'après un relevé »), ou `python3 cairn.py import mon-cairn.json` (fichier gardé hors du dépôt, voir [Import / export](#import--export)).
 
-Pour tes propres données : `python3 cairn.py import mon-cairn.json` (fichier gardé hors du dépôt, voir ci-dessous), ou saisie directe dans l'interface (« + Opération », « Mettre à jour d'après un relevé »).
+**Le code et les données sont séparés** : ce dépôt ne contient aucune donnée personnelle. Ta base vit dans `data/` et se transporte par import/export JSON.
 
 ### Port du tableau de bord
 
 Par défaut, `serve` écoute sur `127.0.0.1:8765` ; si ce port est déjà pris (un autre projet en cours), il essaie les suivants (8766, 8767…) et affiche l'URL retenue. Pour changer le port par défaut : `CAIRN_PORT=8790 ./cairn serve`. Avec `--port N`, cairn utilise ce port précis ou s'arrête s'il est occupé, sans repli.
 
 Le fichier `.claude/launch.json` fixe la commande lancée par l'aperçu de l'éditeur (`serve --port 8765 --no-browser`). Si ce port entre en conflit avec un autre de tes projets, change-le là (les deux occurrences).
-
-## Import / export
-
-| Commande | Effet |
-|---|---|
-| `export [fichier]` | écrit toute la base en JSON (par défaut `data/export-AAAA-MM-JJ.json`) |
-| `import fichier` | charge un export ou un seed dans une base **vide** ; refuse sinon |
-| `import fichier --replace` | remplace la base ; copie `.bak-<date>` faite avant |
-
-Deux formats acceptés par `import` :
-- **export** (`"format": "cairn-export"`) : restauration fidèle de toutes les tables, historique et cours compris. À utiliser pour sauvegarder, changer d'ordinateur, migrer entre versions (champs inconnus ignorés, version vérifiée).
-- **seed** : saisie simplifiée à la main (comptes, actifs, positions, versements, récurrents). Voir `examples/exemple.json`.
-
-La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ailleurs avec `CAIRN_DB=/chemin/cairn.db`, par exemple dans un dossier synchronisé et chiffré.
-
-### Où mettre ses données ?
-- Jamais dans le dépôt public. Le `.gitignore` exclut `data/`, `*.db`, `export-*.json`, `mon-*.json` et `private/`.
-- Pour les versionner quand même : un **dépôt privé séparé** pour les exports, de préférence chiffrés (`age`, `gpg`). Un export est du JSON lisible, donc diffable.
-- Sauvegarde type : `python3 cairn.py export ~/Sync/cairn-$(date +%F).json` dans un cron.
 
 ## Utilisation courante
 
@@ -123,6 +140,25 @@ Les conditions sont incluses dans les exports ; dans un seed, champ `terms` d'un
 - **Guide** (onglet Fiscalité) : règles principales par placement (PEA, assurance-vie, PER, SCPI, livrets, compte à terme, compte-titres, produits structurés, tontine), vérifiées en décembre 2026, avec leurs sources. La fiscalité de la tontine n'est pas décrite faute de source fiable.
 
 Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` ajoutées aux tables `accounts` et `assets`, colonne `terms` à `assets`). Dans un seed, `maturity` est facultatif sur un compte ou un actif.
+
+## Import / export
+
+| Commande | Effet |
+|---|---|
+| `export [fichier]` | écrit toute la base en JSON (par défaut `data/export-AAAA-MM-JJ.json`) |
+| `import fichier` | charge un export ou un seed dans une base **vide** ; refuse sinon |
+| `import fichier --replace` | remplace la base ; copie `.bak-<date>` faite avant |
+
+Deux formats acceptés par `import` :
+- **export** (`"format": "cairn-export"`) : restauration fidèle de toutes les tables, historique et cours compris. À utiliser pour sauvegarder, changer d'ordinateur, migrer entre versions (champs inconnus ignorés, version vérifiée).
+- **seed** : saisie simplifiée à la main (comptes, actifs, positions, versements, récurrents). Voir `examples/exemple.json`.
+
+La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ailleurs avec `CAIRN_DB=/chemin/cairn.db`, par exemple dans un dossier synchronisé et chiffré.
+
+### Où mettre ses données ?
+- Jamais dans le dépôt public. Le `.gitignore` exclut `data/`, `*.db`, `export-*.json`, `mon-*.json` et `private/`.
+- Pour les versionner quand même : un **dépôt privé séparé** pour les exports, de préférence chiffrés (`age`, `gpg`). Un export est du JSON lisible, donc diffable.
+- Sauvegarde type : `python3 cairn.py export ~/Sync/cairn-$(date +%F).json` dans un cron.
 
 ## Règles de calcul
 - Versé = somme des versements datés. Plus-value = valeur − versé.
