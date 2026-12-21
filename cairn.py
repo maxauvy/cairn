@@ -36,7 +36,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
   track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT,
-  anniv_exit INTEGER DEFAULT 0, ceiling TEXT);
+  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
   ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT, terms TEXT);
@@ -69,9 +69,11 @@ def connect():
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     # bases créées avant l'ajout des échéances, puis des conditions des produits structurés,
-    # puis des sorties sans pénalité aux anniversaires (compte à terme), puis du plafond réglementaire (vide : deviné du nom)
+    # puis des sorties sans pénalité aux anniversaires (compte à terme), puis du plafond réglementaire (vide : deviné du nom),
+    # puis de l'établissement et de la garantie en cas de faillite (vide : déduite du type)
     for table, col, typ in (("accounts", "maturity", "TEXT"), ("assets", "maturity", "TEXT"), ("assets", "terms", "TEXT"),
-                            ("accounts", "anniv_exit", "INTEGER DEFAULT 0"), ("accounts", "ceiling", "TEXT")):
+                            ("accounts", "anniv_exit", "INTEGER DEFAULT 0"), ("accounts", "ceiling", "TEXT"),
+                            ("accounts", "institution", "TEXT"), ("accounts", "guarantee", "TEXT")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
             conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, typ))
     return conn
@@ -769,7 +771,7 @@ def build(conn):
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
                              flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
-                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
+                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
     old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
     allf = sum(-a for d, a in glob_flows)
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
@@ -782,6 +784,7 @@ def build(conn):
     bench = benchmarks(accounts, by_cls, cfg["targets"])
     bench["concentration"] = concentration(accounts, by_cls, cfg["targets"])
     bench["ceilings"] = ceilings(accounts)
+    bench["guarantees"] = guarantees(accounts)
     ms = milestones(accounts)
     tax = tax_estimate(accounts, cfg["tax"])
     for r in tax["rows"]:  # prochain changement de fiscalité du compte
@@ -948,6 +951,64 @@ def ceilings(accounts):
         used = sum(r["used"] for r in peas)
         combined = dict(cap=PEA_COMBINED, used=used, left=PEA_COMBINED - used, full=used >= PEA_COMBINED)
     return dict(rows=rows, pea_combined=combined)
+
+
+# Garanties en cas de faillite de l'établissement (décembre 2026), par personne et par établissement.
+GUARANTEES = {"depots": ("FGDR, dépôts", 100000), "livrets": ("FGDR, Livret A, LDDS et LEP", 100000),
+              "titres": ("FGDR, titres", 70000), "fgap": ("FGAP, assurance", 70000)}
+DEPOSIT_KINDS = ("Livret", "Espèces", "CAT")
+DEPOSIT_CLASSES = ("Livrets", "Espèces", "Compte à terme")
+INSURANCE_KINDS = ("AV", "PER", "Tontine")  # PER : assurantiel par défaut ; un PER bancaire se règle « FGDR » dans sa fiche
+
+
+def guarantee_of(acc):
+    """Régime d'un compte : 'fgap' (contrat d'assurance), 'fgdr' (banque : espèces en dépôts, titres à part) ou None."""
+    g = acc.get("guarantee")
+    if g:
+        return None if g == "none" else g
+    if acc.get("kind") in INSURANCE_KINDS:
+        return "fgap"
+    if acc.get("kind") in ("SCPI",):
+        return None
+    return "fgdr"
+
+
+def guarantees(accounts):
+    """Montants couverts par garantie et par établissement, et part au-delà du plafond.
+    Un compte sans établissement saisi est compté seul, sous son propre nom."""
+    groups, missing = {}, []
+    for a in accounts:
+        g = guarantee_of(a)
+        if not g or a["value"] <= 0:
+            continue
+        inst = (a.get("institution") or "").strip()
+        if not inst:
+            missing.append(a["name"])
+        parts = {}
+        if g == "fgap":
+            parts["fgap"] = a["value"]
+        elif guess_ceiling(a) in ("livretA", "ldds", "lep"):
+            parts["livrets"] = a["value"]
+        else:
+            if a.get("kind") in DEPOSIT_KINDS:  # tout le compte est un dépôt, même saisi comme un actif « livret »
+                cash = a["value"]
+            else:
+                cash = (a.get("cash") or 0.0) + sum(p["value"] for p in a.get("positions") or () if p.get("cls") in DEPOSIT_CLASSES)
+            parts["depots"] = cash
+            parts["titres"] = a["value"] - cash
+        for k, v in parts.items():
+            if v <= 0.5:
+                continue
+            key = (k, inst.lower() or "compte:" + a["id"])
+            x = groups.setdefault(key, dict(scheme=k, label=GUARANTEES[k][0], cap=GUARANTEES[k][1], institution=inst or a["name"],
+                                            known=bool(inst), value=0.0, accounts=[]))
+            x["value"] += v
+            x["accounts"].append(a["name"])
+    rows = sorted(groups.values(), key=lambda x: (list(GUARANTEES).index(x["scheme"]), -x["value"]))
+    for x in rows:
+        x["excess"] = max(0.0, x["value"] - x["cap"])
+    return dict(rows=rows, missing=missing,
+                over=[x for x in rows if x["excess"] > 0.5 and x["scheme"] != "titres"])
 
 
 def concentration(accounts, by_cls, cfg):
@@ -1678,9 +1739,12 @@ def do_op(conn, d):
     elif t == "editaccount":
         if "ceiling" in d and d["ceiling"] not in ("", None, "none") and d["ceiling"] not in CEILINGS:
             raise ValueError("plafond inconnu : %s" % d["ceiling"])
-        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling"):
+        if d.get("guarantee") not in (None, "") and d["guarantee"] not in ("fgdr", "fgap", "none"):
+            raise ValueError("garantie inconnue : %s" % d["guarantee"])
+        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee"):
             if k in d:
-                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((d[k] or None) if k in ("maturity", "ceiling") else d[k], acct))
+                v = d[k].strip() if isinstance(d[k], str) else d[k]
+                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((v or None) if k in ("maturity", "ceiling", "institution", "guarantee") else v, acct))
     elif t == "addaccount":
         conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit) VALUES(?,?,?,?,?,?,?,0,?,?,?)",
                      (re.sub(r"\W+", "_", d["name"].lower()), d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", "",
@@ -1733,9 +1797,9 @@ def _db_empty(conn):
 def _load_seed(conn, s):
     """Format 'seed' : saisie simplifiée (voir examples/exemple.json)."""
     for a in s["accounts"]:
-        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit,ceiling) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit,ceiling,institution,guarantee) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a["kind"], a["avail"], a.get("opened"), a.get("track_perf", 1), a.get("status", "ok"), a.get("cash", 0), a.get("note", ""), a.get("maturity"),
-                      int(a.get("anniv_exit", 0)), a.get("ceiling")))
+                      int(a.get("anniv_exit", 0)), a.get("ceiling"), a.get("institution"), a.get("guarantee")))
     for a in s["assets"]:
         conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note,maturity) VALUES(?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a.get("isin", ""), a["cls"], a.get("source", "auto"), a.get("ticker"), a.get("whole_units", 0), a.get("note", ""), a.get("maturity")))
