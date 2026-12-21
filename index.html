@@ -251,9 +251,18 @@ td input.s{width:64px}
 .meter>b span{position:absolute;top:15px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:400;color:var(--mut);white-space:nowrap}
 .meter>em{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:5px}
 /* ---------- bandeaux, dialogue, toast ---------- */
-#banners{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+#banners{margin-top:14px}
 #banners:empty{display:none}
-.banner{padding:12px 18px;border-radius:var(--r-m);background:var(--warn-bg);color:var(--warn);font-size:13.5px}
+.alerts{padding:12px 18px;border-radius:var(--r-m);background:var(--warn-bg);color:var(--warn);font-size:13.5px}
+.alerts .ah{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}.alerts .ah span{font-size:12.5px;opacity:.8}
+.alerts ul{list-style:none;margin:0;padding:0}
+.alerts li{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--warn) 18%,transparent)}
+.alerts li .cat{flex:none;min-width:96px;font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;opacity:.75}
+.alerts li.l1 .cat{opacity:1}.alerts li.l1 .cat::before{content:"● ";}
+.alerts a{color:inherit;white-space:nowrap}
+.alerts summary{cursor:pointer;padding:6px 0 2px;border-top:1px solid color-mix(in srgb,var(--warn) 18%,transparent);font-size:12.5px;font-weight:500}
+.alerts details[open] summary{margin-bottom:0}
+@media (max-width:640px){.alerts li{flex-direction:column;gap:2px}}
 dialog{border:1px solid var(--card-bd);border-radius:var(--r-l);background:var(--surf);color:var(--ink);padding:24px;max-width:600px;width:94%;box-shadow:0 24px 60px rgba(10,20,20,.28)}
 dialog::backdrop{background:rgba(14,22,24,.5);backdrop-filter:blur(2px)}
 dialog[open]{animation:pop .16s ease-out}
@@ -570,30 +579,41 @@ function onEdit(i,save){
 }
 async function op(d,msg){try{await api("/api/op",d);toast(msg||"Enregistré");await load()}catch(e){toast("Erreur : "+e.message)}}
 
+/* Points à surveiller : un seul encadré, trié par urgence (1 : à faire, 2 : bientôt, 3 : repères dépassés).
+   Les trois premiers sont visibles, les autres repliés ; l'état replié/déplié est mémorisé. */
+function alerts(){
+  const L=[],lk=(t,l)=>` <a href="#${t}" onclick="tab('${t}');return false">${l}</a>`,add=(lvl,cat,html)=>L.push({lvl,cat,html,i:L.length});
+  if(O.incomplete.length)add(1,"Comptes",`À compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.`+lk("acc","Comptes"));
+  const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
+  if(stale.length)add(2,"Cours",`${stale.length} cours automatique${stale.length>1?"s ont":" a"} plus de 7 jours : actualise, ou vérifie ${stale.length>1?"les actifs signalés":"l'actif signalé"}.`+lk("assets","Actifs et cours"));
+  (O.milestones||[]).filter(m=>(m.overdue||m.days<=183)&&(m.kind!="observation"||m.likely)).forEach(m=>
+    add(m.overdue?1:2,"Échéance",`${m.overdue?"Dépassée":`Le ${fdate(m.date)}`} : <b>${E(m.title)}</b> (${E(m.account)}). ${m.overdue?"Mets à jour le compte d'après ton dernier relevé.":E(m.detail)}`+lk("tax","Calendrier")));
+  const CE=O.benchmarks.ceilings;
+  CE.rows.filter(r=>r.monthly>0&&(r.full||r.when&&(new Date(r.when)-new Date(O.today))/864e5<=183)).forEach(r=>
+    add(r.full?1:2,"Plafond",(r.full?`<b>${E(r.name)}</b> est plein (${E(r.label)}, ${eur(r.cap,0)}) mais reçoit encore ${eur(r.monthly,0)} par mois : réoriente ce versement.`:
+      `<b>${E(r.name)}</b> sera plein (${E(r.label)}, ${eur(r.cap,0)}) vers ${mois(r.when)} au rythme de ${eur(r.monthly,0)} par mois.`)+lk("rec","Versements récurrents")));
+  if(CE.pea_combined&&CE.pea_combined.full)add(2,"Plafond",`Tes versements sur PEA et PEA-PME atteignent le plafond commun de ${eur(CE.pea_combined.cap,0)}.`+lk("alloc","Repères"));
+  const GA=O.benchmarks.guarantees;
+  if(GA.over.length)add(1,"Garantie",`Au-delà de la garantie en cas de faillite : ${GA.over.map(x=>`<b>${E(x.institution)}</b> ${eur(x.excess,0)} non couverts (${E(x.label)})`).join(", ")}.`+lk("alloc","Repères"));
+  const CO=O.benchmarks.concentration;
+  if(CO.lines.length)add(3,"Concentration",`${CO.lines.map(x=>`<b>${E(x.name)}</b> pèse ${pc0(x.pct)} du patrimoine`).join(", ")} (repère : ${pc0(CO.line_max)} au plus par ligne).`+lk("alloc","Repères"));
+  if(CO.unlisted_over)add(3,"Concentration",`Le non coté représente ${pc0(CO.unlisted)} du patrimoine (repère : ${pc0(CO.unlisted_max)} au plus).`+lk("alloc","Repères"));
+  const AL=O.allocation;
+  if(AL&&AL.out.length)add(3,"Allocation",`Hors tolérance : ${AL.rows.filter(r=>r.out).map(r=>`<b>${E(r.cls)}</b> ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard.`+lk("alloc","Allocation"));
+  if(!L.length)return "";
+  L.sort((a,b)=>a.lvl-b.lvl||a.i-b.i);
+  const li=x=>`<li class="l${x.lvl}"><span class="cat">${x.cat}</span><span>${x.html}</span></li>`,n1=L.filter(x=>x.lvl==1).length,rest=L.slice(3);
+  const open=localStorage.getItem("cairn.alerts")=="open";
+  return `<div class="alerts" role="region" aria-label="À surveiller"><div class="ah"><b>À surveiller</b><span>${L.length} point${L.length>1?"s":""}${n1?` · ${n1} à faire`:""}</span></div>
+    <ul>${L.slice(0,3).map(li).join("")}</ul>
+    ${rest.length?`<details ${open?"open":""} ontoggle="localStorage.setItem('cairn.alerts',this.open?'open':'')"><summary>${rest.length} autre${rest.length>1?"s":""} point${rest.length>1?"s":""}</summary><ul>${rest.map(li).join("")}</ul></details>`:""}</div>`;
+}
+
 function render(){
   const lu=O.meta.last_price_update;
   $("#status").innerHTML=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu.slice(0,10))} à ${E(lu.slice(11))}`:", cours jamais actualisés : utilise « Actualiser les cours »")+
     `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>`;
-  let b="";
-  if(O.incomplete.length)b+=`<div class="banner">Comptes à compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.</div>`;
-  const stale=O.accounts.flatMap(a=>a.positions).filter(p=>p.stale);
-  if(stale.length)b+=`<div class="banner">${stale.length} cours automatique(s) ont plus de 7 jours : actualise, ou vérifie les actifs signalés dans l'onglet « Actifs et cours ».</div>`;
-  const CO=O.benchmarks.concentration,CE=O.benchmarks.ceilings;
-  if(CO.lines.length)b+=`<div class="banner">Concentration : ${CO.lines.map(x=>`<b>${E(x.name)}</b> pèse ${pc0(x.pct)} du patrimoine`).join(", ")} (repère : ${pc0(CO.line_max)} au plus par ligne non diversifiée). <a href="#alloc" onclick="tab('alloc');return false" style="color:inherit">Repères</a></div>`;
-  if(CO.unlisted_over)b+=`<div class="banner">Le non coté représente ${pc0(CO.unlisted)} du patrimoine (repère : ${pc0(CO.unlisted_max)} au plus). <a href="#alloc" onclick="tab('alloc');return false" style="color:inherit">Repères</a></div>`;
-  CE.rows.filter(r=>r.monthly>0&&(r.full||r.when&&(new Date(r.when)-new Date(O.today))/864e5<=183)).forEach(r=>
-    b+=`<div class="banner">${r.full?`<b>${E(r.name)}</b> a atteint son plafond (${E(r.label)}, ${eur(r.cap,0)}) mais reçoit encore ${eur(r.monthly,0)} par mois : réoriente ce versement récurrent.`:
-      `<b>${E(r.name)}</b> atteindra son plafond (${E(r.label)}, ${eur(r.cap,0)}) vers ${mois(r.when)} au rythme de ${eur(r.monthly,0)} par mois.`} <a href="#rec" onclick="tab('rec');return false" style="color:inherit">Versements récurrents</a></div>`);
-  if(CE.pea_combined&&CE.pea_combined.full)b+=`<div class="banner">Tes versements sur PEA et PEA-PME atteignent le plafond commun de ${eur(CE.pea_combined.cap,0)}.</div>`;
-  const GA=O.benchmarks.guarantees;
-  if(GA.over.length)b+=`<div class="banner">Au-delà de la garantie en cas de faillite : ${GA.over.map(x=>`<b>${E(x.institution)}</b> ${eur(x.excess,0)} non couverts (${E(x.label)}, ${eur(x.cap,0)})`).join(", ")}. <a href="#alloc" onclick="tab('alloc');return false" style="color:inherit">Repères</a></div>`;
-  const AL=O.allocation;
-  if(AL&&AL.out.length){const o=AL.rows.filter(r=>r.out);
-    b+=`<div class="banner">Allocation hors tolérance : ${o.map(r=>`<b>${E(r.cls)}</b> ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard. <a href="#alloc" onclick="tab('alloc');return false" style="color:inherit">Allocation</a></div>`}
-  const soon=(O.milestones||[]).filter(m=>(m.overdue||m.days<=183)&&(m.kind!="observation"||m.likely));
-  soon.slice(0,3).forEach(m=>b+=`<div class="banner">${m.overdue?"Échéance dépassée":`Le ${fdate(m.date)}`} : <b>${E(m.title)}</b> (${E(m.account)}). ${m.overdue?"Mets à jour le compte d'après ton dernier relevé.":E(m.detail)} <a href="#tax" onclick="tab('tax');return false" style="color:inherit">Calendrier</a></div>`);
-  if(soon.length>3)b+=`<div class="banner">${soon.length-3} autre(s) échéance(s) dans les six prochains mois : voir le calendrier dans l'onglet « Fiscalité ».</div>`;
-  $("#banners").innerHTML=b;
+  $("#banners").innerHTML=alerts();
   if(!O.accounts.length){
     $("#t_over").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
   }else{kpis();cairn();pies();tableAcc();prof()}
