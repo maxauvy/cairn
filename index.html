@@ -1021,13 +1021,13 @@ function download(text,name){const u=URL.createObjectURL(new Blob([text],{type:"
 function exportDialog(){
   const ok=!!(window.crypto&&crypto.subtle);
   $("#opForm").innerHTML=`<h2>Exporter</h2>
-  <p class="sub">Pour la version mobile, l'export est chiffré par une phrase de passe : sans elle, le fichier est illisible, même s'il passe par un cloud ou une messagerie. Elle te sera demandée sur le téléphone. Note-la (gestionnaire de mots de passe) : elle n'est enregistrée nulle part et ne peut pas être retrouvée.</p>
+  <p class="sub">L'export est chiffré par une phrase de passe : sans elle, le fichier est illisible, même s'il passe par un cloud ou une messagerie. Il s'ouvre dans la version mobile et sert aussi de sauvegarde : <code>./cairn import</code> le restaure avec la phrase de passe. Note-la (gestionnaire de mots de passe) : elle n'est enregistrée nulle part et ne peut pas être retrouvée.</p>
   ${ok?`<div class="row"><label style="flex:1">Phrase de passe (12 caractères au moins)<input type="password" id="xP" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label>
   <label style="flex:1">Confirmation<input type="password" id="xC" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label></div>
   <div class="row" style="margin-top:-4px"><button class="link" type="button" id="xG">Proposer une phrase de passe</button><label class="chk"><input type="checkbox" id="xS"> afficher</label></div>`
   :`<p class="hint">Chiffrement indisponible dans ce navigateur : ouvre le tableau de bord à l'adresse 127.0.0.1 ou localhost.</p>`}
   <div class="row">${ok?`<button class="btn p" id="xOk" value="ok">Exporter chiffré</button>`:""}<button class="btn" value="cancel">Annuler</button></div>
-  <p class="note">Sauvegarde ou changement d'ordinateur : <a class="link" href="/api/export" download id="xRaw">export sans chiffrement</a>, restaurable par <code>./cairn import</code>. Garde-le hors des clouds non chiffrés.</p>`;
+  <p class="note">Au besoin : <a class="link" href="/api/export" download id="xRaw">export sans chiffrement</a>, en JSON lisible. Garde-le hors des clouds non chiffrés.</p>`;
   $("#dlg").showModal();
   $("#xRaw").onclick=()=>$("#dlg").close();
   if(!ok)return;

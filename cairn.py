@@ -6,13 +6,15 @@ ton ordinateur, sauf les requêtes de cours (ISIN -> prix) vers des sites public
 
 Commandes :
   python3 cairn.py init [fichier]     crée la base (vide, ou chargée depuis un export / seed)
-  python3 cairn.py import fichier     charge un export ou un seed (--replace : remplace la base)
+  python3 cairn.py import fichier     charge un export (chiffré ou non) ou un seed (--replace : remplace la base)
   python3 cairn.py serve [--port N]   ouvre le tableau de bord (http://127.0.0.1:8765)
                                       sans --port : CAIRN_PORT ou 8765, puis les ports suivants s'il est pris
   python3 cairn.py update             cours + versements récurrents + photo du jour
   python3 cairn.py export [fichier]   exporte toute la base en JSON (restaurable par import, lisible par la version mobile)
+                                      --encrypt : chiffré par une phrase de passe (demandée, ou CAIRN_PASSPHRASE)
 """
-import argparse, calendar, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
+import argparse, base64, calendar, getpass, hashlib, hmac, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
+import unicodedata
 import threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 from html import unescape as html_unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1820,6 +1822,159 @@ def do_op(conn, d):
     return note
 
 
+# ---------------------------------------------------------------- export chiffré
+# Même format que le tableau de bord (encryptExport dans index.html) et que la version mobile (decryptExport dans
+# mobile/app.js) : PBKDF2-SHA256 (600 000 itérations, sel de 16 octets) puis AES-256-GCM (IV de 12 octets, tag de
+# 16 octets à la fin de 'data'), en base64. La bibliothèque standard n'a pas AES : AES (FIPS-197) et GCM
+# (NIST SP 800-38D) sont implémentés ci-dessous d'après leur spécification, vérifiés par les vecteurs de test
+# officiels et par un aller-retour avec WebCrypto (tests/test_cairn.py). Pas de protection contre les attaques par
+# canal auxiliaire (temps d'exécution) : sans objet pour chiffrer un fichier sur son propre ordinateur.
+ENC_FORMAT, ENC_VERSION, ENC_ITER, ENC_MIN_PASS = "cairn-chiffre", 1, 600000, 12
+
+
+def _aes_tables():
+    sbox, p, q = [0] * 256, 1, 1
+    while True:  # parcours du groupe multiplicatif de GF(2^8) : p * 3, q / 3, transformation affine
+        p ^= ((p << 1) & 0xFF) ^ (0x1B if p & 0x80 else 0)
+        q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 0xFF
+        if q & 0x80:
+            q ^= 0x09
+        r = lambda v, n: ((v << n) | (v >> (8 - n))) & 0xFF
+        sbox[p] = q ^ r(q, 1) ^ r(q, 2) ^ r(q, 3) ^ r(q, 4) ^ 0x63
+        if p == 1:
+            break
+    sbox[0] = 0x63
+    x2 = lambda v: ((v << 1) ^ (0x1B if v & 0x80 else 0)) & 0xFF
+    t0 = [(x2(s) << 24) | (s << 16) | (s << 8) | (x2(s) ^ s) for s in sbox]  # colonne MixColumns (2, 1, 1, 3)
+    ror = lambda w, n: ((w >> n) | (w << (32 - n))) & 0xFFFFFFFF
+    return sbox, t0, [ror(w, 8) for w in t0], [ror(w, 16) for w in t0], [ror(w, 24) for w in t0]
+
+
+_SBOX, _T0, _T1, _T2, _T3 = _aes_tables()
+
+
+def _aes256_keys(key):
+    sub = lambda w: (_SBOX[w >> 24] << 24) | (_SBOX[(w >> 16) & 255] << 16) | (_SBOX[(w >> 8) & 255] << 8) | _SBOX[w & 255]
+    w, rcon = [int.from_bytes(key[i:i + 4], "big") for i in range(0, 32, 4)], 1
+    for i in range(8, 60):
+        t = w[i - 1]
+        if i % 8 == 0:
+            t = sub(((t << 8) | (t >> 24)) & 0xFFFFFFFF) ^ (rcon << 24)
+            rcon = ((rcon << 1) ^ (0x1B if rcon & 0x80 else 0)) & 0xFF
+        elif i % 8 == 4:
+            t = sub(t)
+        w.append(w[i - 8] ^ t)
+    return w
+
+
+def _aes_block(rk, b):
+    """Chiffre un bloc de 16 octets donné en entier (big-endian) ; rend un entier."""
+    S, T0, T1, T2, T3 = _SBOX, _T0, _T1, _T2, _T3
+    s0, s1, s2, s3 = (b >> 96) ^ rk[0], ((b >> 64) & 0xFFFFFFFF) ^ rk[1], ((b >> 32) & 0xFFFFFFFF) ^ rk[2], (b & 0xFFFFFFFF) ^ rk[3]
+    for r in range(4, 56, 4):
+        s0, s1, s2, s3 = (T0[s0 >> 24] ^ T1[(s1 >> 16) & 255] ^ T2[(s2 >> 8) & 255] ^ T3[s3 & 255] ^ rk[r],
+                          T0[s1 >> 24] ^ T1[(s2 >> 16) & 255] ^ T2[(s3 >> 8) & 255] ^ T3[s0 & 255] ^ rk[r + 1],
+                          T0[s2 >> 24] ^ T1[(s3 >> 16) & 255] ^ T2[(s0 >> 8) & 255] ^ T3[s1 & 255] ^ rk[r + 2],
+                          T0[s3 >> 24] ^ T1[(s0 >> 16) & 255] ^ T2[(s1 >> 8) & 255] ^ T3[s2 & 255] ^ rk[r + 3])
+    f = lambda a, b, c, d, k: ((S[a >> 24] << 24) | (S[(b >> 16) & 255] << 16) | (S[(c >> 8) & 255] << 8) | S[d & 255]) ^ k
+    return ((f(s0, s1, s2, s3, rk[56]) << 96) | (f(s1, s2, s3, s0, rk[57]) << 64)
+            | (f(s2, s3, s0, s1, rk[58]) << 32) | f(s3, s0, s1, s2, rk[59]))
+
+
+def _ghash_table(h):
+    """Multiplication par H dans GF(2^128) (convention GCM) : 16 tables de 256 valeurs, une par octet."""
+    v = [h]
+    for _ in range(127):  # v[i] = H · x^i
+        x = v[-1]
+        v.append((x >> 1) ^ (0xE1 << 120) if x & 1 else x >> 1)
+    tab = []
+    for j in range(16):
+        t = [0] * 256
+        for b in range(1, 256):
+            low = b & -b
+            t[b] = t[b ^ low] ^ v[8 * j + 7 - low.bit_length() + 1]
+        tab.append(t)
+    return tab
+
+
+def _ghash(tab, data):
+    y = 0
+    for i in range(0, len(data), 16):
+        x = y ^ int.from_bytes(data[i:i + 16].ljust(16, b"\0"), "big")
+        y = 0
+        for j in range(16):
+            y ^= tab[j][(x >> (8 * (15 - j))) & 255]
+    return y
+
+
+def _gcm(key, iv, data, aad=b"", decrypt=False, tag=None):
+    """AES-256-GCM, IV de 12 octets. Chiffrement : rend (chiffré, tag). Déchiffrement : vérifie le tag puis rend le clair."""
+    rk = _aes256_keys(key)
+    tab = _ghash_table(_aes_block(rk, 0))
+    j0 = (int.from_bytes(iv, "big") << 32) | 1
+
+    def ctr(src):
+        out, c = bytearray(len(src)), j0
+        for i in range(0, len(src), 16):
+            c = (c & ~0xFFFFFFFF) | ((c + 1) & 0xFFFFFFFF)
+            ks = _aes_block(rk, c).to_bytes(16, "big")
+            blk = src[i:i + 16]
+            out[i:i + len(blk)] = bytes(a ^ b for a, b in zip(blk, ks))
+        return bytes(out)
+
+    def auth(ct):
+        pad = lambda d: d + b"\0" * (-len(d) % 16)
+        s = _ghash(tab, pad(aad) + pad(ct) + (len(aad) * 8).to_bytes(8, "big") + (len(ct) * 8).to_bytes(8, "big"))
+        return (s ^ _aes_block(rk, j0)).to_bytes(16, "big")
+
+    if not decrypt:
+        ct = ctr(data)
+        return ct, auth(ct)
+    if not hmac.compare_digest(auth(data), tag):
+        raise ValueError("tag GCM invalide")
+    return ctr(data)
+
+
+def _pass_key(passphrase, salt, iterations):
+    p = unicodedata.normalize("NFC", passphrase.strip()).encode("utf-8")
+    return hashlib.pbkdf2_hmac("sha256", p, salt, iterations, 32)
+
+
+def encrypt_export(text, passphrase):
+    salt, iv = os.urandom(16), os.urandom(12)
+    ct, tag = _gcm(_pass_key(passphrase, salt, ENC_ITER), iv, text.encode("utf-8"))
+    b64 = lambda b: base64.b64encode(b).decode("ascii")
+    return json.dumps({"format": ENC_FORMAT, "version": ENC_VERSION, "kdf": "PBKDF2-SHA256", "iterations": ENC_ITER,
+                       "salt": b64(salt), "cipher": "AES-256-GCM", "iv": b64(iv), "data": b64(ct + tag)})
+
+
+def decrypt_export(s, passphrase):
+    """s : le JSON chiffré déjà lu (dict). Rend le texte de l'export ; ValueError si la phrase de passe est fausse."""
+    if (s.get("version", 0) > ENC_VERSION or s.get("kdf") != "PBKDF2-SHA256" or s.get("cipher") != "AES-256-GCM"
+            or not 0 < s.get("iterations", 0) <= 10 ** 7):
+        raise ValueError("chiffrement inconnu de cette version de Cairn : mets-la à jour")
+    raw = base64.b64decode(s["data"])
+    key = _pass_key(passphrase, base64.b64decode(s["salt"]), s["iterations"])
+    try:
+        return _gcm(key, base64.b64decode(s["iv"]), raw[:-16], decrypt=True, tag=raw[-16:]).decode("utf-8")
+    except ValueError:
+        raise ValueError("phrase de passe incorrecte")
+
+
+def ask_passphrase(confirm=False):
+    """CAIRN_PASSPHRASE si définie (tâches planifiées), sinon saisie au clavier, sans écho."""
+    p = os.environ.get("CAIRN_PASSPHRASE")
+    if p is None:
+        if not sys.stdin.isatty():
+            sys.exit("Phrase de passe requise : lance la commande dans un terminal, ou définis CAIRN_PASSPHRASE.")
+        p = getpass.getpass("Phrase de passe : ")
+        if confirm and getpass.getpass("Confirmation : ").strip() != p.strip():
+            sys.exit("Les deux saisies diffèrent.")
+    if confirm and len(p.strip()) < ENC_MIN_PASS:
+        sys.exit("Phrase de passe trop courte : %d caractères au moins." % ENC_MIN_PASS)
+    return p
+
+
 # ---------------------------------------------------------------- initialisation
 TABLES = ("accounts", "assets", "positions", "prices", "flows", "recurring", "snapshots", "meta")
 FORMAT = "cairn-export"
@@ -1866,9 +2021,11 @@ def _load_full(conn, s):
 def import_json(path, replace=False):
     """Charge un export complet ou un seed. Base non vide : refuse, sauf --replace (sauvegarde .bak d'abord)."""
     s = json.load(open(path, encoding="utf-8"))
-    if s.get("format") == "cairn-chiffre":
-        sys.exit("Export chiffré pour la version mobile : il ne se restaure pas. Importe un export sans chiffrement "
-                 "(« Exporter » → « export sans chiffrement », ou ./cairn export).")
+    if s.get("format") == ENC_FORMAT:
+        try:
+            s = json.loads(decrypt_export(s, ask_passphrase()))
+        except ValueError as e:
+            sys.exit("Export chiffré : %s." % e)
     if "accounts" not in s:
         sys.exit("Fichier non reconnu : clé 'accounts' absente.")
     conn = connect()
@@ -1906,12 +2063,17 @@ def export_data(conn):
     return out
 
 
-def export_json(path):
+def export_json(path, encrypt=False):
+    """encrypt : phrase de passe demandée (ou CAIRN_PASSPHRASE), fichier au format lu par la version mobile et par import."""
+    passphrase = ask_passphrase(confirm=True) if encrypt else None
     conn = connect()
-    out = export_data(conn)
+    text = json.dumps(export_data(conn), ensure_ascii=False, indent=1)
+    if encrypt:
+        text = encrypt_export(text, passphrase)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    json.dump(out, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print("Export écrit :", path)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    print("Export%s écrit : %s" % (" chiffré" if encrypt else "", path))
 
 
 def update_all(log=_nolog):
@@ -2086,7 +2248,7 @@ if __name__ == "__main__":
     p = sub.add_parser("import"); p.add_argument("fichier"); p.add_argument("--replace", action="store_true")
     p = sub.add_parser("serve"); p.add_argument("--port", type=int); p.add_argument("--no-browser", action="store_true")
     sub.add_parser("update")
-    p = sub.add_parser("export"); p.add_argument("path", nargs="?", default=os.path.join(HERE, "data", "export-%s.json" % today()))
+    p = sub.add_parser("export"); p.add_argument("path", nargs="?"); p.add_argument("--encrypt", action="store_true")
     a = ap.parse_args()
     if a.cmd == "init":
         if a.fichier:
@@ -2106,6 +2268,6 @@ if __name__ == "__main__":
         lines = recap_lines(r["prices"])
         print("\n== À vérifier\n" + "\n".join("  " + l for l in lines) if lines else "Rien à vérifier.")
     elif a.cmd == "export":
-        export_json(a.path)
+        export_json(a.path or os.path.join(HERE, "data", "export-%s%s.json" % (today(), "-chiffre" if a.encrypt else "")), a.encrypt)
     else:
         ap.print_help()

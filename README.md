@@ -155,19 +155,28 @@ Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` a
 | Commande | Effet |
 |---|---|
 | `export [fichier]` | écrit toute la base en JSON (par défaut `data/export-AAAA-MM-JJ.json`) ; aussi par « Exporter » → « export sans chiffrement » dans le tableau de bord |
-| `import fichier` | charge un export ou un seed dans une base **vide** ; refuse sinon |
+| `export --encrypt [fichier]` | idem, chiffré par une phrase de passe (par défaut `data/export-AAAA-MM-JJ-chiffre.json`) ; même fichier que « Exporter chiffré » du tableau de bord |
+| `import fichier` | charge un export (chiffré ou non) ou un seed dans une base **vide** ; refuse sinon |
 | `import fichier --replace` | remplace la base ; copie `.bak-<date>` faite avant |
 
 Deux formats acceptés par `import` :
 - **export** (`"format": "cairn-export"`) : restauration fidèle de toutes les tables, historique et cours compris. À utiliser pour sauvegarder, changer d'ordinateur, migrer entre versions (champs inconnus ignorés, version vérifiée). Il contient aussi, sous `view`, le tableau de bord calculé le jour de l'export, lu par la [version mobile](#version-mobile-lecture-seule) et ignoré par `import`.
+- **export chiffré** (`"format": "cairn-chiffre"`) : le même export, chiffré ; `import` demande la phrase de passe.
 - **seed** : saisie simplifiée à la main (comptes, actifs, positions, versements, récurrents). Voir `examples/exemple.json`.
 
 La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ailleurs avec `CAIRN_DB=/chemin/cairn.db`, par exemple dans un dossier synchronisé et chiffré.
 
 ### Où mettre ses données ?
 - Jamais dans le dépôt public. Le `.gitignore` exclut `data/`, `*.db`, `export-*.json`, `mon-*.json` et `private/`.
-- Pour les versionner quand même : un **dépôt privé séparé** pour les exports, de préférence chiffrés (`age`, `gpg`). Un export est du JSON lisible, donc diffable.
-- Sauvegarde type : `python3 cairn.py export ~/Sync/cairn-$(date +%F).json` dans un cron.
+- Pour les versionner quand même : un **dépôt privé séparé** pour les exports. Un export en clair est du JSON lisible, donc diffable ; un export chiffré ne l'est pas.
+- Sauvegarde type : `python3 cairn.py export --encrypt ~/Sync/cairn-$(date +%F).json` dans un cron, avec la phrase de passe dans `CAIRN_PASSPHRASE` (sinon elle est demandée au clavier, sans écho). Ne mets pas la phrase de passe dans la ligne de commande elle-même : elle resterait dans l'historique du shell.
+
+### Chiffrement
+
+PBKDF2-SHA256 (600 000 itérations, sel aléatoire) puis AES-256-GCM, qui détecte aussi toute modification du fichier. Phrase de passe de 12 caractères au moins, débarrassée des espaces de début et de fin ; elle n'est enregistrée nulle part : perdue, l'export est illisible. Le même format est produit par `export --encrypt` et par le tableau de bord, et lu par `import` et par la version mobile.
+
+- Tableau de bord et version mobile : WebCrypto, le chiffrement natif du navigateur. Le serveur Python ne voit jamais la phrase de passe.
+- `./cairn` : la bibliothèque standard de Python n'a pas AES ; il est implémenté dans `cairn.py` d'après sa spécification (FIPS-197, NIST SP 800-38D), vérifié par les vecteurs de test officiels et par un aller-retour avec WebCrypto (`tests/test_cairn.py`). Environ 1 s par Mo d'export.
 
 ## Version mobile (lecture seule)
 
@@ -177,7 +186,7 @@ La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ail
 2. Envoyer le fichier sur le téléphone (AirDrop, iCloud Drive, câble…) et l'ouvrir dans la page avec « Ouvrir un export Cairn », puis saisir la phrase de passe.
 3. Pour mettre à jour : refaire un export et l'ouvrir à la place (menu « … »).
 
-- **Chiffrement** : PBKDF2-SHA256 (600 000 itérations) puis AES-256-GCM, avec WebCrypto, dans le navigateur de l'ordinateur à l'export et dans celui du téléphone à l'ouverture. Le serveur Python ne voit jamais la phrase de passe, qui n'est enregistrée nulle part : perdue, il suffit de refaire un export avec une nouvelle. Un export chiffré ne se restaure pas par `import` ; pour une sauvegarde, utiliser l'export sans chiffrement ou `./cairn export` (en clair : à chiffrer soi-même, voir [Où mettre ses données ?](#où-mettre-ses-données-)).
+- **Chiffrement** : voir [Chiffrement](#chiffrement). `./cairn export --encrypt` produit aussi un fichier lisible par la version mobile. Phrase de passe perdue : il suffit de refaire un export avec une nouvelle.
 - **Données** : la page est un lecteur vide ; elle n'envoie rien (sa politique de sécurité interdit toute requête vers un autre site). Un export chiffré reste chiffré dans le stockage du navigateur ; le contenu déchiffré n'est gardé que le temps de la session, et la phrase de passe est redemandée à chaque ouverture de l'app (ou après « Verrouiller »). Un export en clair est accepté aussi, et gardé tel quel. « Effacer les données de ce téléphone » dans le menu « … ».
 - **Rien n'est recalculé** : les chiffres sont ceux du desktop le jour de l'export (date affichée en haut, en orange après 30 jours). Un export fait avant la version mobile n'a pas de `view` : la page demande d'en refaire un.
 - **Comme une app** : « Sur l'écran d'accueil » (Safari : Partager) ou « Installer l'application » (Chrome). La page marche ensuite hors connexion.
