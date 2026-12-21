@@ -81,6 +81,32 @@ class Objectifs(unittest.TestCase):
         self.assertAlmostEqual(row["Actions"]["plan"], 100)
         self.assertIsNone(self.c.allocation({"Actions": 1}, {"targets": {}}, 0))
 
+    def test_rebalancing_band_5_25(self):
+        # Actions 56 % pour 50 % visés : au-delà de 5 points ; Obligations 8 % pour 10 % : au-delà de 2,5 points (25 % de 10)
+        a = self.c.allocation({"Actions": 560, "Obligations": 80, "Fonds euros": 360}, {"targets": {"Actions": 50, "Obligations": 10, "Fonds euros": 40}}, 0)
+        row = {r["cls"]: r for r in a["rows"]}
+        self.assertAlmostEqual(row["Obligations"]["band"], 0.025)
+        self.assertEqual(sorted(a["out"]), ["Actions"])  # Obligations : 2 points d'écart, dans la tolérance
+        a = self.c.allocation({"Actions": 600, "Obligations": 70, "Fonds euros": 330}, {"targets": {"Actions": 50, "Obligations": 10, "Fonds euros": 40}, "band_abs": 15}, 0)
+        self.assertEqual(a["out"], ["Obligations"])  # seuil absolu relevé : Actions dans la tolérance, Obligations à 3 points
+        a = self.c.allocation({"Actions": 900, "Fonds euros": 100}, {"targets": {"Actions": 50, "Fonds euros": 50}, "band_abs": 0, "band_rel": 0}, 0)
+        self.assertEqual(a["out"], [])  # seuils à 0 : désactivé
+
+    def test_benchmarks_cushion_and_horizon(self):
+        accts = [dict(kind="Livret", avail="Immédiat", value=9000, maturity=None),
+                 dict(kind="PER", avail="Bloqué", value=20000, maturity="2031-09-01"),
+                 dict(kind="PEA", avail="Disponible", value=21000, maturity=None)]
+        by_cls = {"Livrets": 9000, "Actions": 30000, "Fonds euros": 11000}
+        b = self.c.benchmarks(accts, by_cls, {"expenses": "2 000", "targets": {"Actions": 70, "Fonds euros": 30}})
+        self.assertAlmostEqual(b["cushion"]["months"], 4.5)
+        self.assertEqual((b["horizon"]["year"], b["horizon"]["source"], b["horizon"]["profile"]), (2031, "PER", "équilibré"))
+        self.assertAlmostEqual(b["risky"], 0.6)
+        self.assertAlmostEqual(b["risky_target"], 0.7)
+        b = self.c.benchmarks(accts, by_cls, {"horizon": 2050})
+        self.assertEqual((b["horizon"]["source"], b["horizon"]["profile"], b["horizon"]["high"]), ("réglage", "dynamique", 1.0))
+        self.assertIsNone(b["cushion"]["months"])
+        self.assertEqual(self.c.benchmarks(accts, by_cls, {"horizon": 2027})["horizon"]["profile"], "prudent")
+
     def _acct(self, kind, value, invested, opened, **kw):
         return dict(dict(id=kind, name=kind, kind=kind, value=value, invested=invested, opened=opened, track_perf=1, status="ok"), **kw)
 
@@ -135,6 +161,18 @@ class ObjectifsBase(unittest.TestCase):
         bad = subprocess.run([sys.executable, "-c", "import cairn;cairn.do_op(cairn.connect(),{'type':'settings','key':'x','value':{}})"],
                              capture_output=True, text=True, env=e, cwd=ROOT)
         self.assertNotEqual(bad.returncode, 0)
+
+
+    def test_goal_from_4_percent_rule(self):
+        d = tempfile.mkdtemp(); db = os.path.join(d, "p.db")
+        run(db, "init", EX)
+        code = ("import cairn,json;c=cairn.connect();"
+                "cairn.do_op(c,{'type':'settings','key':'targets','value':{'expenses':2000}});"
+                "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':1,'goal_real':False,'goal_mode':'swr','swr':4}});"
+                "p=cairn.build(c)['projection'];print(json.dumps([p['goal'],p['goal_real'],p['goal_mode']]))")
+        e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
+        self.assertEqual(json.loads(r.stdout), [600000, True, "swr"])  # 25 × 24 000 €, en euros d'aujourd'hui
 
 
 class Echeances(unittest.TestCase):
