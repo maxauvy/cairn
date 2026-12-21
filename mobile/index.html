@@ -48,10 +48,11 @@
   <p class="sub" id="menuInfo"></p>
   <div class="stack">
     <label class="btn p file">Ouvrir un autre export<input type="file" accept=".json,application/json" id="fMenu"></label>
+    <button class="btn" type="button" id="bLock" hidden>Verrouiller</button>
     <button class="btn danger" type="button" id="bForget">Effacer les données de ce téléphone</button>
     <button class="btn" type="button" id="bClose">Fermer</button>
   </div>
-  <p class="note">Lecture seule. Le fichier est lu et gardé dans ce navigateur, sur ce téléphone : il n'est envoyé nulle part.</p>
+  <p class="note">Lecture seule. Le fichier est lu et gardé dans ce navigateur, sur ce téléphone : il n'est envoyé nulle part. Un export chiffré y reste chiffré.</p>
 </dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>

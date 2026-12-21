@@ -1829,6 +1829,9 @@ def _load_full(conn, s):
 def import_json(path, replace=False):
     """Charge un export complet ou un seed. Base non vide : refuse, sauf --replace (sauvegarde .bak d'abord)."""
     s = json.load(open(path, encoding="utf-8"))
+    if s.get("format") == "cairn-chiffre":
+        sys.exit("Export chiffré pour la version mobile : il ne se restaure pas. Importe un export sans chiffrement "
+                 "(« Exporter » → « export sans chiffrement », ou ./cairn export).")
     if "accounts" not in s:
         sys.exit("Fichier non reconnu : clé 'accounts' absente.")
     conn = connect()

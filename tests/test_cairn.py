@@ -40,6 +40,13 @@ class T(unittest.TestCase):
         db2 = os.path.join(self.d, "q.db")
         self.assertEqual(run(db2, "import", a).returncode, 0)
 
+    def test_import_refuses_encrypted_export(self):
+        f = os.path.join(self.d, "c.json")
+        json.dump({"format": "cairn-chiffre", "version": 1, "data": ""}, open(f, "w"))
+        r = run(self.db, "import", f)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("chiffré", r.stderr)
+
     def test_refuse_then_replace(self):
         run(self.db, "init", EX)
         self.assertNotEqual(run(self.db, "import", EX).returncode, 0)
