@@ -147,6 +147,18 @@ class Objectifs(unittest.TestCase):
         self.assertEqual((p["me"]["excess"], p["partner"]["excess"]), (5000, 65000))
         self.assertEqual(self.c.guarantees([A("Seul", "Espèces", 120000, "Banque X")])["rows"][0]["excess"], 20000)
 
+    def test_guarantees_uneven_joint(self):
+        A = lambda id, value, share=None: dict(id=id, name=id, kind="Espèces", value=value, institution="Banque X", holder="joint",
+                                              joint_share=share, cash=value, positions=[], guarantee=None, ceiling=None)
+        row = self.c.guarantees([A("Joint", 200000, 70)])["rows"][0]  # 140 000 € à toi, 60 000 € au conjoint
+        p = {x["who"]: x for x in row["people"]}
+        self.assertAlmostEqual(p["me"]["excess"], 40000)
+        self.assertAlmostEqual(p["partner"]["excess"], 0)
+        self.assertEqual(row["accounts"], ["Joint (joint, 70/30)"])
+        self.assertEqual(self.c.guarantees([A("Joint", 200000)])["rows"][0]["excess"], 0)  # vide : parts égales
+        row = self.c.guarantees([A("Joint", 120000, 100)])["rows"][0]
+        self.assertEqual(([x["who"] for x in row["people"]], row["excess"]), (["me"], 20000))  # part nulle : le conjoint disparaît
+
     def test_concentration(self):
         pos = lambda asset, cls, v, single: dict(asset=asset, name=asset, cls=cls, value=v, single=single)
         accts = [dict(name="PEA", positions=[pos("LVMH", "Actions", 15000, True), pos("ETF", "Actions", 60000, False)]),

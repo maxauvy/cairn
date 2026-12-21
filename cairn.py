@@ -36,7 +36,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
   track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT,
-  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT, holder TEXT);
+  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT, holder TEXT, joint_share REAL);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
   ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT, terms TEXT);
@@ -70,11 +70,11 @@ def connect():
     conn.executescript(SCHEMA)
     # bases créées avant l'ajout des échéances, puis des conditions des produits structurés,
     # puis des sorties sans pénalité aux anniversaires (compte à terme), puis du plafond réglementaire (vide : deviné du nom),
-    # puis de l'établissement et de la garantie en cas de faillite (vide : déduite du type), puis du titulaire
+    # puis de l'établissement et de la garantie en cas de faillite (vide : déduite du type), puis du titulaire et de sa part d'un compte joint
     for table, col, typ in (("accounts", "maturity", "TEXT"), ("assets", "maturity", "TEXT"), ("assets", "terms", "TEXT"),
                             ("accounts", "anniv_exit", "INTEGER DEFAULT 0"), ("accounts", "ceiling", "TEXT"),
                             ("accounts", "institution", "TEXT"), ("accounts", "guarantee", "TEXT"),
-                            ("accounts", "holder", "TEXT")):
+                            ("accounts", "holder", "TEXT"), ("accounts", "joint_share", "REAL")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
             conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, typ))
     return conn
@@ -772,7 +772,7 @@ def build(conn):
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
                              flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
-                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], holder=a["holder"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
+                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], holder=a["holder"], joint_share=a["joint_share"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
     old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
     allf = sum(-a for d, a in glob_flows)
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
@@ -974,7 +974,8 @@ def guarantee_of(acc):
     return "fgdr"
 
 
-# Titulaire d'un compte (vide : toi). Un compte joint ou un contrat co-souscrit est réparti à parts égales :
+# Titulaire d'un compte (vide : toi). Un compte joint ou un contrat co-souscrit est réparti à parts égales,
+# sauf si la convention prévoit une autre clé (joint_share : ta part, en %) :
 # chaque moitié s'ajoute aux comptes personnels de chacun chez le même établissement, avec son propre plafond.
 HOLDERS = ("partner", "joint")
 PEOPLE = (("me", "toi"), ("partner", "ton conjoint"))
@@ -983,7 +984,17 @@ PEOPLE = (("me", "toi"), ("partner", "ton conjoint"))
 def shares(acc):
     """Part de chaque personne dans un compte."""
     h = acc.get("holder")
-    return {"me": 0.5, "partner": 0.5} if h == "joint" else {"partner": 1.0} if h == "partner" else {"me": 1.0}
+    if h == "joint":
+        js = acc.get("joint_share")
+        mine = 0.5 if js in (None, "") else min(1.0, max(0.0, fnum(js) / 100))
+        return {k: v for k, v in (("me", mine), ("partner", 1.0 - mine)) if v > 0}
+    return {"partner": 1.0} if h == "partner" else {"me": 1.0}
+
+
+def joint_label(acc):
+    """« (joint) », ou « (joint, 70/30) » quand la répartition n'est pas égale."""
+    mine = round(shares(acc).get("me", 0.0) * 100)
+    return " (joint)" if mine == 50 else " (joint, %d/%d)" % (mine, 100 - mine)
 
 
 def guarantees(accounts):
@@ -1016,7 +1027,7 @@ def guarantees(accounts):
             x = groups.setdefault(key, dict(scheme=k, label=GUARANTEES[k][0], cap=GUARANTEES[k][1], institution=inst or a["name"],
                                             known=bool(inst), value=0.0, accounts=[], by={}))
             x["value"] += v
-            x["accounts"].append(a["name"] + (" (joint)" if a.get("holder") == "joint" else ""))
+            x["accounts"].append(a["name"] + (joint_label(a) if a.get("holder") == "joint" else ""))
             for who, f in shares(a).items():
                 x["by"][who] = x["by"].get(who, 0.0) + v * f
     rows = sorted(groups.values(), key=lambda x: (list(GUARANTEES).index(x["scheme"]), -x["value"]))
@@ -1762,10 +1773,15 @@ def do_op(conn, d):
             raise ValueError("garantie inconnue : %s" % d["guarantee"])
         if d.get("holder") not in (None, "") and d["holder"] not in HOLDERS:
             raise ValueError("titulaire inconnu : %s" % d["holder"])
-        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee", "holder"):
+        if d.get("joint_share") not in (None, ""):
+            d["joint_share"] = num(d["joint_share"])
+            if not 0 <= d["joint_share"] <= 100:
+                raise ValueError("part d'un compte joint entre 0 et 100 %")
+        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee", "holder", "joint_share"):
             if k in d:
                 v = d[k].strip() if isinstance(d[k], str) else d[k]
-                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((v or None) if k in ("maturity", "ceiling", "institution", "guarantee", "holder") else v, acct))
+                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((v or None) if k in ("maturity", "ceiling", "institution", "guarantee", "holder") else
+                             None if k == "joint_share" and v == "" else v, acct))
     elif t == "addaccount":
         conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit) VALUES(?,?,?,?,?,?,?,0,?,?,?)",
                      (re.sub(r"\W+", "_", d["name"].lower()), d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", "",
@@ -1818,9 +1834,9 @@ def _db_empty(conn):
 def _load_seed(conn, s):
     """Format 'seed' : saisie simplifiée (voir examples/exemple.json)."""
     for a in s["accounts"]:
-        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit,ceiling,institution,guarantee,holder) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit,ceiling,institution,guarantee,holder,joint_share) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a["kind"], a["avail"], a.get("opened"), a.get("track_perf", 1), a.get("status", "ok"), a.get("cash", 0), a.get("note", ""), a.get("maturity"),
-                      int(a.get("anniv_exit", 0)), a.get("ceiling"), a.get("institution"), a.get("guarantee"), a.get("holder")))
+                      int(a.get("anniv_exit", 0)), a.get("ceiling"), a.get("institution"), a.get("guarantee"), a.get("holder"), a.get("joint_share")))
     for a in s["assets"]:
         conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note,maturity) VALUES(?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a.get("isin", ""), a["cls"], a.get("source", "auto"), a.get("ticker"), a.get("whole_units", 0), a.get("note", ""), a.get("maturity")))
