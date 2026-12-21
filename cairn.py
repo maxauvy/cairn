@@ -8,6 +8,7 @@ Commandes :
   python3 cairn.py init [fichier]     crée la base (vide, ou chargée depuis un export / seed)
   python3 cairn.py import fichier     charge un export ou un seed (--replace : remplace la base)
   python3 cairn.py serve [--port N]   ouvre le tableau de bord (http://127.0.0.1:8765)
+                                      sans --port : CAIRN_PORT ou 8765, puis les ports suivants s'il est pris
   python3 cairn.py update             cours + versements récurrents + photo du jour
   python3 cairn.py export [fichier]   exporte toute la base en JSON (restaurable par import)
 """
@@ -18,6 +19,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.environ.get("CAIRN_DB", os.path.join(HERE, "data", "cairn.db"))
+PORT = int(os.environ.get("CAIRN_PORT") or 8765)  # port par défaut du tableau de bord
+PORT_TRIES = 20  # sans --port : ports essayés à la suite si le premier est déjà pris
 MOCK = os.environ.get("CAIRN_MOCK") == "1"  # cours simulés, pour tester sans réseau
 MOCK_DELAY = float(os.environ.get("CAIRN_MOCK_DELAY", "0"))  # délai simulé par cours (s), pour voir la progression
 NO_PERF_CLASSES = ("Produits structurés", "Tontine", "Compte à terme")  # jamais achetés par un versement automatique
@@ -1796,13 +1799,25 @@ class H(BaseHTTPRequestHandler):
             self._send(400, json.dumps({"ok": False, "error": str(e)}))
 
 
-def serve(port, open_browser=True):
+def bind(port, strict):
+    """Serveur local sur port ; sans strict, essaie les ports suivants s'il est déjà pris."""
+    for p in range(port, port + (1 if strict else PORT_TRIES)):
+        try:
+            return ThreadingHTTPServer(("127.0.0.1", p), H)  # écoute uniquement en local
+        except OSError as e:
+            if strict:
+                sys.exit("Port %d indisponible (%s) : choisis-en un autre avec --port." % (p, e.strerror))
+            print("Port %d déjà pris, essai du suivant." % p)
+    sys.exit("Aucun port libre de %d à %d : choisis-en un avec --port ou CAIRN_PORT." % (port, port + PORT_TRIES - 1))
+
+
+def serve(port=None, open_browser=True):
+    srv = bind(port or PORT, strict=port is not None)  # --port explicite : ce port ou rien (aperçu de Claude)
     conn = connect()
     process_recurring(conn)  # rattrape les versements dus à l'ouverture
     snapshot(conn)
     conn.close()
-    srv = ThreadingHTTPServer(("127.0.0.1", port), H)  # écoute uniquement en local
-    url = "http://127.0.0.1:%d" % port
+    url = "http://127.0.0.1:%d" % srv.server_address[1]
     print("Tableau de bord : %s   (Ctrl+C pour arrêter)" % url)
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
@@ -1817,7 +1832,7 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd")
     p = sub.add_parser("init"); p.add_argument("fichier", nargs="?")
     p = sub.add_parser("import"); p.add_argument("fichier"); p.add_argument("--replace", action="store_true")
-    p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8765); p.add_argument("--no-browser", action="store_true")
+    p = sub.add_parser("serve"); p.add_argument("--port", type=int); p.add_argument("--no-browser", action="store_true")
     sub.add_parser("update")
     p = sub.add_parser("export"); p.add_argument("path", nargs="?", default=os.path.join(HERE, "data", "export-%s.json" % today()))
     a = ap.parse_args()
