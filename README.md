@@ -22,7 +22,7 @@ Pour tes propres données : `python3 cairn.py import mon-cairn.json` (fichier ga
 
 Par défaut, `serve` écoute sur `127.0.0.1:8765` ; si ce port est déjà pris (un autre projet en cours), il essaie les suivants (8766, 8767…) et affiche l'URL retenue. Pour changer le port par défaut : `CAIRN_PORT=8790 ./cairn serve`. Avec `--port N`, cairn utilise ce port précis ou s'arrête s'il est occupé, sans repli.
 
-Le fichier `.claude/launch.json` fixe la commande que Claude Code lance pour l'aperçu (`serve --port 8765 --no-browser`). Si ce port entre en conflit avec un autre de tes projets, change-le là (les deux occurrences).
+Le fichier `.claude/launch.json` fixe la commande lancée par l'aperçu de l'éditeur (`serve --port 8765 --no-browser`). Si ce port entre en conflit avec un autre de tes projets, change-le là (les deux occurrences).
 
 ## Import / export
 
