@@ -13,12 +13,14 @@
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,sans-serif;
   --r-s:10px;--r-m:16px;--r-l:24px;
   --seg:#E0E4DD;--on:#fff;--pos-bg:#DCEBE2;--card-bd:transparent;
+  --pos-inv:#6CC28F;--neg-inv:#EE8a70;
   --shadow:0 1px 2px rgba(20,30,30,.06),0 8px 24px rgba(20,30,30,.05);
 }
 @media(prefers-color-scheme:dark){:root{
   --bg:#141A1B;--surf:#1B2224;--sunk:#11171A;--ink:#E4E9E5;--mut:#93A1A2;--line:#2C3638;
   --acc:#6FB3A0;--acc-ink:#0F1A17;--pos:#6CC28F;--neg:#EE8a70;--warn:#E0B055;--warn-bg:#2A2416;
   --seg:#11171A;--on:#2A3537;--pos-bg:#1E3328;--card-bd:#263032;--shadow:none;
+  --pos-inv:#2E7A4E;--neg-inv:#B0432C;
 }}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -142,6 +144,9 @@ td select{padding:5px 7px}
 .pick button b{font-size:14px;font-weight:600}.pick button span{font-size:12.5px;color:var(--mut)}
 .pick button:hover{border-color:var(--line)}
 .pick button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.pick button.on span{color:color-mix(in srgb,var(--bg) 75%,transparent)}
+.pick button span em{font-style:normal;font-weight:600;margin-left:8px;white-space:nowrap}
+.pick button span em i{font-style:normal;font-size:.8em;margin-right:3px}
+.pick button.on span em.pos{color:var(--pos-inv)}.pick button.on span em.neg{color:var(--neg-inv)}
 .two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
 .flows{list-style:none;margin:0;padding:0}
 .flows li{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -729,10 +734,16 @@ function selectAcc(){
   const s=$("#accPick");if(!O.accounts.length){s.innerHTML="";$("#accDetail").innerHTML=`<p class="mut">Aucun compte.</p>`;return}
   if(!cur||!O.accounts.some(a=>a.id==cur))cur=O.accounts[0].id;
   const keep=s.scrollLeft;
-  s.innerHTML=O.accounts.map(a=>`<button data-id="${E(a.id)}" class="${a.id==cur?"on":""}" aria-pressed="${a.id==cur}"><b>${E(a.name)}</b><span>${eur(a.value,0)}</span></button>`).join("");
+  s.innerHTML=O.accounts.map(a=>`<button data-id="${E(a.id)}" class="${a.id==cur?"on":""}" aria-pressed="${a.id==cur}"><b>${E(a.name)}</b><span>${eur(a.value,0)}${pickPerf(a)}</span></button>`).join("");
   s.querySelectorAll("button").forEach(b=>b.onclick=()=>{if(b.dataset.id==cur)return;cur=b.dataset.id;flowsAll=false;pickOn();accDetail()});
   s.style.scrollBehavior="auto";s.scrollLeft=keep;s.style.scrollBehavior="";
   pickInit();pickOn();accDetail();
+}
+/* plus-value totale du compte, pour les seuls comptes dont la performance est suivie */
+function pickPerf(a){
+  const g=a.gain_pct;if(!a.track_perf||g==null||a.kind=="Tontine")return"";
+  const c=g>0?"pos":g<0?"neg":"mut",ic=g>0?"▲":g<0?"▼":"";
+  return `<em class="${c}" title="plus-value totale : ${a.gain==null?"":eur(a.gain,0)+", "}${pct(g)}">${ic?`<i aria-hidden="true">${ic}</i>`:""}${pct(g)}</em>`;
 }
 /* bande des comptes : molette, flèches et clavier, sans reconstruire la bande à chaque clic */
 function pickOn(){
