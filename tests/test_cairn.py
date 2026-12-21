@@ -1,5 +1,5 @@
 """Tests sans réseau : python3 -m unittest discover -s tests"""
-import json, os, subprocess, sys, tempfile, unittest
+import importlib.util, json, os, shutil, subprocess, sys, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples", "exemple.json")
@@ -9,6 +9,12 @@ def run(db, *args, **env):
     e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", **env)
     r = subprocess.run([sys.executable, os.path.join(ROOT, "cairn.py"), *args], capture_output=True, text=True, env=e)
     return r
+
+
+def load_cairn():
+    spec = importlib.util.spec_from_file_location("cairn_mod", os.path.join(ROOT, "cairn.py"))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
 
 
 class T(unittest.TestCase):
@@ -40,12 +46,64 @@ class T(unittest.TestCase):
         db2 = os.path.join(self.d, "q.db")
         self.assertEqual(run(db2, "import", a).returncode, 0)
 
-    def test_import_refuses_encrypted_export(self):
-        f = os.path.join(self.d, "c.json")
-        json.dump({"format": "cairn-chiffre", "version": 1, "data": ""}, open(f, "w"))
-        r = run(self.db, "import", f)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("chiffré", r.stderr)
+    def test_encrypted_export_roundtrip(self):
+        """export --encrypt : rien de lisible dans le fichier ; import le restaure avec la bonne phrase de passe seulement."""
+        run(self.db, "init", EX)
+        c = os.path.join(self.d, "c.json"); a = os.path.join(self.d, "a.json")
+        self.assertEqual(run(self.db, "export", c, "--encrypt", CAIRN_PASSPHRASE="phrase de passe de test").returncode, 0)
+        run(self.db, "export", a)
+        with open(c, encoding="utf-8") as fh:
+            raw = fh.read()
+        self.assertEqual(json.loads(raw)["format"], "cairn-chiffre")
+        self.assertNotIn("PEA", raw)
+        db2 = os.path.join(self.d, "q.db")
+        r = run(db2, "import", c, CAIRN_PASSPHRASE="mauvaise phrase de passe")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("phrase de passe incorrecte", r.stderr)
+        self.assertEqual(run(db2, "import", c, CAIRN_PASSPHRASE="  phrase de passe de test ").returncode, 0)
+        b = os.path.join(self.d, "b.json"); run(db2, "export", b)
+        ja, jb = json.load(open(a)), json.load(open(b))
+        self.assertEqual(ja["accounts"], jb["accounts"]); self.assertEqual(ja["flows"], jb["flows"])
+        r = run(self.db, "export", c, "--encrypt", CAIRN_PASSPHRASE="courte")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("trop courte", r.stderr)
+
+    def test_aes_gcm_vectors(self):
+        """AES-256 (FIPS-197, annexe C.3) et GCM (cas de test 13 et 14 de la spécification GCM)."""
+        m = load_cairn()
+        k = bytes(range(32))
+        self.assertEqual(m._aes_block(m._aes256_keys(k), 0x00112233445566778899aabbccddeeff), 0x8ea2b7ca516745bfeafc49904b496089)
+        self.assertEqual(m._gcm(bytes(32), bytes(12), b"")[1].hex(), "530f8afbc74536b9a963b4f1c4cb738b")
+        ct, tag = m._gcm(bytes(32), bytes(12), bytes(16))
+        self.assertEqual((ct + tag).hex(), "cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919")
+        with self.assertRaises(ValueError):
+            m._gcm(bytes(32), bytes(12), ct, decrypt=True, tag=bytes(16))
+
+    @unittest.skipUnless(shutil.which("node"), "node absent")
+    def test_encryption_matches_webcrypto(self):
+        """Même format des deux côtés : Python ↔ tableau de bord (encryptExport) ↔ mobile (decryptExport), via WebCrypto."""
+        m = load_cairn()
+        text = json.dumps({"format": "cairn-export", "accounts": [], "note": "é€ " * 500}, ensure_ascii=False)
+        pw = "phrase-de-passe-commune"
+        js = r"""
+import fs from "node:fs";
+const [html, app, inp, pw] = process.argv.slice(2);
+const grab = (f, a, b) => { const s = fs.readFileSync(f, "utf8"), i = s.indexOf(a); return s.slice(i, s.indexOf(b, i)); };
+globalThis.window = globalThis;
+const {encryptExport, decryptExport} = new Function(grab(html, "const ENC_FORMAT=", "function genPass") +
+  grab(app, "const unb64", "const storedEnc") + "return {encryptExport, decryptExport}")();
+const fromPy = await decryptExport(JSON.parse(fs.readFileSync(inp, "utf8")), pw);
+process.stdout.write(JSON.stringify({fromPy, toPy: await encryptExport(fromPy, pw)}));
+"""
+        f, script = os.path.join(self.d, "py.json"), os.path.join(self.d, "rt.mjs")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(m.encrypt_export(text, pw))
+        with open(script, "w", encoding="utf-8") as fh:
+            fh.write(js)
+        r = subprocess.run(["node", script, os.path.join(ROOT, "index.html"), os.path.join(ROOT, "mobile", "app.js"), f, pw],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual(out["fromPy"], text)
+        self.assertEqual(m.decrypt_export(json.loads(out["toPy"]), pw), text)
 
     def test_refuse_then_replace(self):
         run(self.db, "init", EX)
