@@ -4,8 +4,28 @@
     {
       "name": "cairn",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["cairn.py", "serve", "--port", "8765", "--no-browser"],
+      "runtimeArgs": [
+        "cairn.py",
+        "serve",
+        "--port",
+        "8765",
+        "--no-browser"
+      ],
       "port": 8765
+    },
+    {
+      "name": "cairn-mobile",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8770",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "mobile"
+      ],
+      "port": 8770
     }
   ]
 }

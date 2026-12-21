@@ -23,3 +23,5 @@ jobs:
         run: |
           python3 -c "import re, sys; js = re.findall(r'<script>(.*?)</script>', open('index.html', encoding='utf-8').read(), re.S); js or sys.exit('aucun script trouvé dans index.html'); open('/tmp/page.js', 'w', encoding='utf-8').write('\n'.join(js))"
           node --check /tmp/page.js
+      - name: Syntaxe JavaScript de la version mobile
+        run: node --check mobile/app.js && node --check mobile/sw.js

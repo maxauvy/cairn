@@ -10,7 +10,7 @@ Commandes :
   python3 cairn.py serve [--port N]   ouvre le tableau de bord (http://127.0.0.1:8765)
                                       sans --port : CAIRN_PORT ou 8765, puis les ports suivants s'il est pris
   python3 cairn.py update             cours + versements récurrents + photo du jour
-  python3 cairn.py export [fichier]   exporte toute la base en JSON (restaurable par import)
+  python3 cairn.py export [fichier]   exporte toute la base en JSON (restaurable par import, lisible par la version mobile)
 """
 import argparse, calendar, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
 import threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
@@ -1850,6 +1850,9 @@ def _load_full(conn, s):
 def import_json(path, replace=False):
     """Charge un export complet ou un seed. Base non vide : refuse, sauf --replace (sauvegarde .bak d'abord)."""
     s = json.load(open(path, encoding="utf-8"))
+    if s.get("format") == "cairn-chiffre":
+        sys.exit("Export chiffré pour la version mobile : il ne se restaure pas. Importe un export sans chiffrement "
+                 "(« Exporter » → « export sans chiffrement », ou ./cairn export).")
     if "accounts" not in s:
         sys.exit("Fichier non reconnu : clé 'accounts' absente.")
     conn = connect()
@@ -1877,11 +1880,19 @@ def import_json(path, replace=False):
     print("Import (%s) dans %s : %s" % (kind, DB, ", ".join("%d %s" % (v, k) for k, v in n.items())))
 
 
-def export_json(path):
-    conn = connect()
+def export_data(conn):
+    """Toute la base (restaurable par import) et, sous 'view', le tableau de bord calculé ce jour-là :
+    c'est ce que lit la version mobile (mobile/), qui ne refait aucun calcul. L'import ignore 'view'."""
     out = {"format": FORMAT, "version": FORMAT_VERSION, "exported": today()}
     for t in TABLES:
         out[t] = [dict(r) for r in conn.execute("SELECT * FROM %s" % t).fetchall()]
+    out["view"] = build(conn)
+    return out
+
+
+def export_json(path):
+    conn = connect()
+    out = export_data(conn)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     json.dump(out, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("Export écrit :", path)
@@ -1980,6 +1991,18 @@ class H(BaseHTTPRequestHandler):
                 conn.close()
         if self.path == "/api/refresh":
             return self._send(200, json.dumps(job_status()))
+        if self.path == "/api/export":
+            conn = connect()
+            try:
+                b = json.dumps(export_data(conn), ensure_ascii=False, indent=1).encode("utf-8")
+            finally:
+                conn.close()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="export-cairn-%s.json"' % today())
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            return self.wfile.write(b)
         if self.path == "/api/assets":
             conn = connect()
             rows = []
