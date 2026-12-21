@@ -36,7 +36,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
   track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT,
-  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT);
+  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT, holder TEXT);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
   ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT, terms TEXT);
@@ -70,10 +70,11 @@ def connect():
     conn.executescript(SCHEMA)
     # bases créées avant l'ajout des échéances, puis des conditions des produits structurés,
     # puis des sorties sans pénalité aux anniversaires (compte à terme), puis du plafond réglementaire (vide : deviné du nom),
-    # puis de l'établissement et de la garantie en cas de faillite (vide : déduite du type)
+    # puis de l'établissement et de la garantie en cas de faillite (vide : déduite du type), puis du titulaire
     for table, col, typ in (("accounts", "maturity", "TEXT"), ("assets", "maturity", "TEXT"), ("assets", "terms", "TEXT"),
                             ("accounts", "anniv_exit", "INTEGER DEFAULT 0"), ("accounts", "ceiling", "TEXT"),
-                            ("accounts", "institution", "TEXT"), ("accounts", "guarantee", "TEXT")):
+                            ("accounts", "institution", "TEXT"), ("accounts", "guarantee", "TEXT"),
+                            ("accounts", "holder", "TEXT")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
             conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, typ))
     return conn
@@ -771,7 +772,7 @@ def build(conn):
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
                              flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
-                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
+                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], holder=a["holder"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
     old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
     allf = sum(-a for d, a in glob_flows)
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
@@ -973,9 +974,21 @@ def guarantee_of(acc):
     return "fgdr"
 
 
+# Titulaire d'un compte (vide : toi). Un compte joint ou un contrat co-souscrit est réparti à parts égales :
+# chaque moitié s'ajoute aux comptes personnels de chacun chez le même établissement, avec son propre plafond.
+HOLDERS = ("partner", "joint")
+PEOPLE = (("me", "toi"), ("partner", "ton conjoint"))
+
+
+def shares(acc):
+    """Part de chaque personne dans un compte."""
+    h = acc.get("holder")
+    return {"me": 0.5, "partner": 0.5} if h == "joint" else {"partner": 1.0} if h == "partner" else {"me": 1.0}
+
+
 def guarantees(accounts):
-    """Montants couverts par garantie et par établissement, et part au-delà du plafond.
-    Un compte sans établissement saisi est compté seul, sous son propre nom."""
+    """Montants couverts par garantie et par établissement, et part au-delà du plafond, calculée par personne
+    (le plafond s'applique à chacun). Un compte sans établissement saisi est compté seul, sous son propre nom."""
     groups, missing = {}, []
     for a in accounts:
         g = guarantee_of(a)
@@ -1001,12 +1014,18 @@ def guarantees(accounts):
                 continue
             key = (k, inst.lower() or "compte:" + a["id"])
             x = groups.setdefault(key, dict(scheme=k, label=GUARANTEES[k][0], cap=GUARANTEES[k][1], institution=inst or a["name"],
-                                            known=bool(inst), value=0.0, accounts=[]))
+                                            known=bool(inst), value=0.0, accounts=[], by={}))
             x["value"] += v
-            x["accounts"].append(a["name"])
+            x["accounts"].append(a["name"] + (" (joint)" if a.get("holder") == "joint" else ""))
+            for who, f in shares(a).items():
+                x["by"][who] = x["by"].get(who, 0.0) + v * f
     rows = sorted(groups.values(), key=lambda x: (list(GUARANTEES).index(x["scheme"]), -x["value"]))
     for x in rows:
-        x["excess"] = max(0.0, x["value"] - x["cap"])
+        x["people"] = [dict(who=who, label=lab, value=x["by"][who], excess=max(0.0, x["by"][who] - x["cap"]))
+                       for who, lab in PEOPLE if who in x["by"]]
+        x["cap_total"] = x["cap"] * len(x["people"])
+        x["excess"] = sum(p["excess"] for p in x["people"])
+        del x["by"]
     return dict(rows=rows, missing=missing,
                 over=[x for x in rows if x["excess"] > 0.5 and x["scheme"] != "titres"])
 
@@ -1741,10 +1760,12 @@ def do_op(conn, d):
             raise ValueError("plafond inconnu : %s" % d["ceiling"])
         if d.get("guarantee") not in (None, "") and d["guarantee"] not in ("fgdr", "fgap", "none"):
             raise ValueError("garantie inconnue : %s" % d["guarantee"])
-        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee"):
+        if d.get("holder") not in (None, "") and d["holder"] not in HOLDERS:
+            raise ValueError("titulaire inconnu : %s" % d["holder"])
+        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee", "holder"):
             if k in d:
                 v = d[k].strip() if isinstance(d[k], str) else d[k]
-                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((v or None) if k in ("maturity", "ceiling", "institution", "guarantee") else v, acct))
+                conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((v or None) if k in ("maturity", "ceiling", "institution", "guarantee", "holder") else v, acct))
     elif t == "addaccount":
         conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit) VALUES(?,?,?,?,?,?,?,0,?,?,?)",
                      (re.sub(r"\W+", "_", d["name"].lower()), d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", "",
@@ -1797,9 +1818,9 @@ def _db_empty(conn):
 def _load_seed(conn, s):
     """Format 'seed' : saisie simplifiée (voir examples/exemple.json)."""
     for a in s["accounts"]:
-        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit,ceiling,institution,guarantee) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit,ceiling,institution,guarantee,holder) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a["kind"], a["avail"], a.get("opened"), a.get("track_perf", 1), a.get("status", "ok"), a.get("cash", 0), a.get("note", ""), a.get("maturity"),
-                      int(a.get("anniv_exit", 0)), a.get("ceiling"), a.get("institution"), a.get("guarantee")))
+                      int(a.get("anniv_exit", 0)), a.get("ceiling"), a.get("institution"), a.get("guarantee"), a.get("holder")))
     for a in s["assets"]:
         conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note,maturity) VALUES(?,?,?,?,?,?,?,?,?)",
                      (a["id"], a["name"], a.get("isin", ""), a["cls"], a.get("source", "auto"), a.get("ticker"), a.get("whole_units", 0), a.get("note", ""), a.get("maturity")))

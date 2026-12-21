@@ -153,6 +153,20 @@ class Objectifs(unittest.TestCase):
         self.assertEqual(sorted(x["scheme"] for x in g["over"]), ["depots", "fgap"])
         self.assertEqual(g["missing"], ["Seul"])
 
+    def test_guarantees_joint_and_partner(self):
+        A = lambda id, kind, value, inst, holder=None: dict(id=id, name=id, kind=kind, value=value, institution=inst, holder=holder,
+                                                           cash=value, positions=[], guarantee=None, ceiling=None)
+        # compte joint de 120 000 € : 60 000 € chacun, ajoutés aux 70 000 € de livret à toi -> 30 000 € au-delà pour toi seul
+        g = self.c.guarantees([A("Joint", "Espèces", 120000, "Banque X", "joint"), A("Livret", "Livret", 70000, "Banque X"),
+                               A("AV couple", "AV", 150000, "Assureur Y", "joint"), A("AV conjoint", "AV", 60000, "Assureur Y", "partner")])
+        row = {x["scheme"]: x for x in g["rows"]}
+        p = {x["who"]: x for x in row["depots"]["people"]}
+        self.assertEqual((p["me"]["value"], p["partner"]["value"], row["depots"]["excess"]), (130000, 60000, 30000))
+        self.assertEqual(row["depots"]["cap_total"], 200000)
+        p = {x["who"]: x for x in row["fgap"]["people"]}  # co-souscription : 75 000 € chacun, + 60 000 € au conjoint
+        self.assertEqual((p["me"]["excess"], p["partner"]["excess"]), (5000, 65000))
+        self.assertEqual(self.c.guarantees([A("Seul", "Espèces", 120000, "Banque X")])["rows"][0]["excess"], 20000)
+
     def test_concentration(self):
         pos = lambda asset, cls, v, single: dict(asset=asset, name=asset, cls=cls, value=v, single=single)
         accts = [dict(name="PEA", positions=[pos("LVMH", "Actions", 15000, True), pos("ETF", "Actions", 60000, False)]),
