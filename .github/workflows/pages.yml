@@ -1,0 +1,33 @@
+name: Version mobile (GitHub Pages)
+
+# Publie seulement le dossier mobile/ : un lecteur vide, sans aucune donnée.
+on:
+  push:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: mobile
+      - id: deploy
+        uses: actions/deploy-pages@v5

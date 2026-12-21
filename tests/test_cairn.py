@@ -27,6 +27,26 @@ class T(unittest.TestCase):
         ja.pop("exported"); jb.pop("exported")
         self.assertEqual(ja, jb)
 
+    def test_export_view_for_mobile(self):
+        """L'export embarque le tableau de bord calculé (lu par mobile/) ; l'import l'ignore."""
+        run(self.db, "init", EX); run(self.db, "update")
+        a = os.path.join(self.d, "a.json"); run(self.db, "export", a)
+        v = json.load(open(a))["view"]
+        for k in ("today", "total", "accounts", "by_class", "history", "allocation", "projection", "tax", "milestones"):
+            self.assertIn(k, v)
+        self.assertEqual(v["today"], "2026-06-15")
+        self.assertAlmostEqual(v["total"], sum(x["value"] for x in v["accounts"]), places=2)
+        self.assertTrue(all("positions" in x for x in v["accounts"]))
+        db2 = os.path.join(self.d, "q.db")
+        self.assertEqual(run(db2, "import", a).returncode, 0)
+
+    def test_import_refuses_encrypted_export(self):
+        f = os.path.join(self.d, "c.json")
+        json.dump({"format": "cairn-chiffre", "version": 1, "data": ""}, open(f, "w"))
+        r = run(self.db, "import", f)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("chiffré", r.stderr)
+
     def test_refuse_then_replace(self):
         run(self.db, "init", EX)
         self.assertNotEqual(run(self.db, "import", EX).returncode, 0)

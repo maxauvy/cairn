@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Aucune requête hors de ce site : les données ouvertes restent dans le navigateur. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Cairn</title>
+<meta name="description" content="Lecteur mobile en lecture seule d'un export Cairn.">
+<meta name="theme-color" content="#ECEEEA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141A1B" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cairn">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="brand" href="#over" aria-label="Cairn, vue d'ensemble">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="22" width="24" height="7" rx="3.5" fill="#2D6A5C"/><rect x="7" y="14.5" width="17" height="6.5" rx="3.25" fill="#B08A4E"/><rect x="10.5" y="7.5" width="11" height="6" rx="3" fill="#4F6D8A"/><rect x="13" y="2" width="6" height="5" rx="2.5" fill="#A9573B"/></svg>
+      <h1>Cairn</h1>
+    </a>
+    <div class="stamp" id="stamp"></div>
+    <button class="icon" id="bMenu" type="button" aria-label="Fichier et réglages" aria-haspopup="dialog" hidden>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main" tabindex="-1"></main>
+
+<nav id="tabs" aria-label="Sections" hidden>
+  <a href="#over" data-t="over"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg><span>Ensemble</span></a>
+  <a href="#acc" data-t="acc"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg><span>Comptes</span></a>
+  <a href="#obj" data-t="obj"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg><span>Objectifs</span></a>
+  <a href="#cal" data-t="cal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendrier</span></a>
+</nav>
+
+<dialog id="menu" aria-labelledby="menuT">
+  <h2 id="menuT">Données</h2>
+  <p class="sub" id="menuInfo"></p>
+  <div class="stack">
+    <label class="btn p file">Ouvrir un autre export<input type="file" accept=".json,application/json" id="fMenu"></label>
+    <button class="btn" type="button" id="bLock" hidden>Verrouiller</button>
+    <button class="btn danger" type="button" id="bForget">Effacer les données de ce téléphone</button>
+    <button class="btn" type="button" id="bClose">Fermer</button>
+  </div>
+  <p class="note">Lecture seule. Le fichier est lu et gardé dans ce navigateur, sur ce téléphone : il n'est envoyé nulle part. Un export chiffré y reste chiffré.</p>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
