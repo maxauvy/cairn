@@ -134,6 +134,25 @@ class Objectifs(unittest.TestCase):
         self.assertEqual(row["pea"]["left"], 10000)  # sur les versements, pas la valeur
         self.assertEqual((r["pea_combined"]["used"], r["pea_combined"]["full"]), (230000, True))
 
+    def test_guarantees(self):
+        A = lambda id, kind, value, inst=None, cash=0.0, positions=(), **kw: dict(dict(id=id, name=id, kind=kind, value=value, institution=inst,
+                                                                                  cash=cash, positions=list(positions), guarantee=None, ceiling=None), **kw)
+        accts = [A("Livret A", "Livret", 22950, "Banque X"), A("LDDS", "Livret", 12000, "banque x "),
+                 A("Livret+", "Livret", 60000, "Banque X", positions=[dict(cls="Livrets", value=60000)]), A("CAT", "CAT", 50000, "Banque X", cash=50000),
+                 A("PEA", "PEA", 120000, "Banque X", cash=5000, positions=[dict(cls="Actions", value=115000)]),
+                 A("AV1", "AV", 50000, "Assureur Y"), A("AV2", "AV", 40000, "Assureur Y"),
+                 A("PER", "PER", 30000, "Banque X", guarantee="fgdr", cash=0, positions=[dict(cls="Actions", value=30000)]),
+                 A("SCPI", "SCPI", 20000, "Gérant"), A("Seul", "Espèces", 3000)]
+        g = self.c.guarantees(accts)
+        row = {(x["scheme"], x["institution"].lower().strip()): x for x in g["rows"]}
+        self.assertAlmostEqual(row[("livrets", "banque x")]["value"], 34950)  # établissement comparé sans casse ni espaces
+        self.assertAlmostEqual(row[("depots", "banque x")]["excess"], 15000)  # 60 000 + 50 000 + 5 000 d'espèces du PEA
+        self.assertAlmostEqual(row[("titres", "banque x")]["value"], 145000)  # PEA + PER bancaire : pas d'alerte sur les titres
+        self.assertAlmostEqual(row[("fgap", "assureur y")]["excess"], 20000)  # 70 000 € tous contrats confondus
+        self.assertNotIn(("fgap", "gérant"), row)  # SCPI : aucune garantie
+        self.assertEqual(sorted(x["scheme"] for x in g["over"]), ["depots", "fgap"])
+        self.assertEqual(g["missing"], ["Seul"])
+
     def test_concentration(self):
         pos = lambda asset, cls, v, single: dict(asset=asset, name=asset, cls=cls, value=v, single=single)
         accts = [dict(name="PEA", positions=[pos("LVMH", "Actions", 15000, True), pos("ETF", "Actions", 60000, False)]),
