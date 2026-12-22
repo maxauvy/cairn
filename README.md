@@ -210,7 +210,7 @@ python3 -m unittest discover -s tests     # sans réseau (cours simulés)
 `CAIRN_MOCK=1` simule les cours ; `CAIRN_TODAY=AAAA-MM-JJ` force la date.
 
 ## Sécurité
-Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Seules sorties réseau : requêtes de cours (ISIN, symboles, taux de change) vers FT, Boursorama, Euodia et Yahoo, niveaux d'indices vers SGX (`api.sgx.com`) et taux vers la BCE (`data-api.ecb.europa.eu`).
+Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Il refuse les requêtes envoyées par un autre site ouvert dans ton navigateur (en-tête `Origin`) et celles adressées à un autre nom que `127.0.0.1` ou `localhost` (en-tête `Host`). Seules sorties réseau : requêtes de cours (ISIN, symboles, taux de change) vers FT, Boursorama, Euodia et Yahoo, niveaux d'indices vers SGX (`api.sgx.com`) et taux vers la BCE (`data-api.ecb.europa.eu`).
 
 ## Licence
 [MIT](LICENSE) : réutilisation, modification et redistribution libres, à condition de conserver la mention de copyright. Logiciel fourni sans garantie : les calculs (performance, projection, fiscalité) sont des estimations, pas des conseils financiers ou fiscaux.

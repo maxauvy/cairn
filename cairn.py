@@ -2193,6 +2193,21 @@ def start_refresh():
 
 
 # ---------------------------------------------------------------- serveur web
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def local_request(host, origin):
+    """Vrai si la requête s'adresse au serveur par un nom local et, si elle vient d'une page web, si cette page est le
+    tableau de bord lui-même. Sans ce contrôle, un site ouvert dans le même navigateur pourrait envoyer des opérations
+    (requête d'une autre origine) ou lire la base en faisant pointer son nom de domaine vers 127.0.0.1 (DNS rebinding)."""
+    try:
+        if urllib.parse.urlsplit("//" + (host or "")).hostname not in LOCAL_HOSTS:
+            return False
+    except ValueError:
+        return False
+    return origin is None or origin.lower() == "http://" + host.lower()  # pas d'Origin : navigation directe, curl
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -2205,7 +2220,16 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def _refused(self):
+        if local_request(self.headers.get("Host"), self.headers.get("Origin")):
+            return False
+        self.close_connection = True
+        self._send(403, json.dumps({"ok": False, "error": "requête refusée : elle ne vient pas du tableau de bord local"}))
+        return True
+
     def do_GET(self):
+        if self._refused():
+            return
         if self.path in ("/", "/index.html"):
             return self._send(200, open(os.path.join(HERE, "index.html"), "rb").read(), "text/html; charset=utf-8")
         if self.path == "/api/overview":
@@ -2240,6 +2264,8 @@ class H(BaseHTTPRequestHandler):
         self._send(404, "{}")
 
     def do_POST(self):
+        if self._refused():
+            return
         try:
             n = int(self.headers.get("Content-Length", 0))
             d = json.loads(self.rfile.read(n) or b"{}")

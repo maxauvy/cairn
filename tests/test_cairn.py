@@ -1,5 +1,5 @@
 """Tests sans réseau : python3 -m unittest discover -s tests"""
-import importlib.util, json, os, shutil, subprocess, sys, tempfile, unittest
+import http.client, importlib.util, json, os, shutil, subprocess, sys, tempfile, threading, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples", "exemple.json")
@@ -871,6 +871,42 @@ class Cours(unittest.TestCase):
         self.assertEqual([tuple(r) for r in conn.execute("SELECT date, price FROM prices ORDER BY date")],
                          [("2026-06-01", 7.3), ("2026-06-15", 7.49)])
         self.assertEqual(conn.execute("SELECT qty FROM positions").fetchone()[0], 12)
+
+
+class Serveur(unittest.TestCase):
+    """Serveur réel sur un port libre : seul le tableau de bord local peut lire ou modifier la base."""
+    def setUp(self):
+        self.c = load_cairn()
+        self.c.DB = os.path.join(tempfile.mkdtemp(), "p.db")
+        self.srv = self.c.ThreadingHTTPServer(("127.0.0.1", 0), self.c.H)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+
+    def req(self, method, path, body=None, **headers):
+        h = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            h.request(method, path, json.dumps(body) if body is not None else None, headers)
+            r = h.getresponse()
+            return r.status, json.loads(r.read())
+        finally:
+            h.close()
+
+    def test_only_local_dashboard(self):
+        add = {"type": "addaccount", "name": "Livret", "kind": "Livret", "avail": "Immédiat"}
+        for origin in ("https://evil.example", "null", "http://127.0.0.1:1", "http://127.0.0.1"):
+            self.assertEqual(self.req("POST", "/api/op", add, Origin=origin)[0], 403, origin)
+        for host in ("evil.example:%d" % self.port, "127.0.0.1.evil.example", "[", ""):
+            self.assertEqual(self.req("GET", "/api/export", Host=host)[0], 403, host)
+            self.assertEqual(self.req("POST", "/api/op", add, Host=host, Origin="http://" + host)[0], 403, host)
+        self.assertEqual(self.req("GET", "/api/overview")[1]["accounts"], [])
+        for host in ("127.0.0.1", "localhost", "[::1]"):
+            host += ":%d" % self.port
+            self.assertEqual(self.req("GET", "/api/overview", Host=host)[0], 200)
+            self.assertEqual(self.req("POST", "/api/op", dict(add, name=host), Host=host, Origin="http://" + host)[0], 200)
+        self.assertEqual(self.req("POST", "/api/op", add)[0], 200)  # sans navigateur (curl)
+        self.assertEqual(len(self.req("GET", "/api/overview")[1]["accounts"]), 4)
 
 
 class Actualisation(unittest.TestCase):
