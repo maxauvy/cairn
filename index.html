@@ -283,7 +283,8 @@ dialog::backdrop{background:rgba(14,22,24,.5);backdrop-filter:blur(2px)}
 dialog[open]{animation:pop .16s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}
 dialog .row:last-of-type{margin:20px 0 0}
-#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:var(--r-s);display:none;z-index:20;max-width:90%;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt label.chk{padding:0}
+#toast{position:fixed;inset:auto auto 22px 50%;margin:0;border:0;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:var(--r-s);display:none;z-index:20;max-width:90%;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 
 /* ---------- historique ---------- */
 .chart{position:relative}
@@ -571,7 +572,7 @@ dialog .row:last-of-type{margin:20px 0 0}
 </main>
 
 <dialog id="dlg"><form method="dialog" id="opForm"></form></dialog>
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <aside id="job" class="drawer" aria-labelledby="jobT">
   <div class="dhead"><div><h2 id="jobT">Actualisation</h2><div class="sub" id="jobSub" aria-live="polite"></div></div><button class="btn x" id="jobX" aria-label="Fermer le panneau">×</button></div>
   <div class="dbody"><ol class="steps" id="jobSteps"></ol><div id="jobProg"></div><div id="jobRecap"></div><ol class="log" id="jobLog"></ol></div>
@@ -593,7 +594,10 @@ let O=null,A=null,cur=null;
 
 async function api(path,body){const r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
   const j=await r.json();if(j.ok===false)throw new Error(j.error);return j}
-function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",4500)}
+/* popover : affiché dans la couche supérieure du navigateur, donc au-dessus d'un dialogue ouvert et de son voile flou ;
+   le masquer puis le rouvrir le replace devant un dialogue ouvert entre-temps. */
+function toast(m){const t=$("#toast"),pop=!!t.showPopover,hide=()=>{if(pop&&t.matches(":popover-open"))t.hidePopover();t.style.display="none"};
+  hide();t.textContent=m;t.style.display="block";if(pop)t.showPopover();clearTimeout(toast.h);toast.h=setTimeout(hide,4500)}
 async function load(){O=await api("/api/overview");A=await api("/api/assets");render();if(J&&J.result)renderJob()}
 /* Champ enregistré à la volée. Une date n'est enregistrée qu'en quittant le champ ou avec Entrée :
    le navigateur la juge complète dès le premier chiffre de l'année (0002), et l'enregistrement redessine la page. */
@@ -1063,20 +1067,20 @@ function exportDialog(){
   $("#opForm").innerHTML=`<h2>Exporter</h2>
   <p class="sub">L'export est chiffré par une phrase de passe : sans elle, le fichier est illisible, même s'il passe par un cloud ou une messagerie. Il s'ouvre dans la version mobile et sert aussi de sauvegarde : <code>./cairn import</code> le restaure avec la phrase de passe. Note-la (gestionnaire de mots de passe) : elle n'est enregistrée nulle part et ne peut pas être retrouvée.</p>
   ${ok?`<div class="row"><label style="flex:1">Phrase de passe (12 caractères au moins)<input type="password" id="xP" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label>
-  <label style="flex:1">Confirmation<input type="password" id="xC" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label></div>
-  <div class="row" style="margin-top:-4px"><button class="link" type="button" id="xG">Proposer une phrase de passe</button><label class="chk"><input type="checkbox" id="xS"> afficher</label></div>`
+  <label style="flex:1">Confirmation<input type="password" id="xP2" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label></div>
+  <div class="row pwopt"><label class="chk"><input type="checkbox" id="xS"> Afficher les deux saisies</label><button class="link" type="button" id="xG">Proposer une phrase de passe</button></div>`
   :`<p class="hint">Chiffrement indisponible dans ce navigateur : ouvre le tableau de bord à l'adresse 127.0.0.1 ou localhost.</p>`}
   <div class="row">${ok?`<button class="btn p" id="xOk" value="ok">Exporter chiffré</button>`:""}<button class="btn" value="cancel">Annuler</button></div>
   <p class="note">Au besoin : <a class="link" href="/api/export" download id="xRaw">export sans chiffrement</a>, en JSON lisible. Garde-le hors des clouds non chiffrés.</p>`;
   $("#dlg").showModal();
   $("#xRaw").onclick=()=>$("#dlg").close();
   if(!ok)return;
-  const show=v=>{$("#xP").type=$("#xC").type=v?"text":"password";$("#xS").checked=v};
+  const show=v=>{$("#xP").type=$("#xP2").type=v?"text":"password";$("#xS").checked=v};
   $("#xS").onchange=e=>show(e.target.checked);
-  $("#xG").onclick=()=>{$("#xP").value=$("#xC").value=genPass();show(true);$("#xP").select()};
+  $("#xG").onclick=()=>{$("#xP").value=$("#xP2").value=genPass();show(true);$("#xP").select()};
   $("#xOk").onclick=async ev=>{ev.preventDefault();const p=$("#xP").value.trim(),b=ev.target;
     if(p.length<12){toast("Phrase de passe trop courte : 12 caractères au moins");return}
-    if(p!=$("#xC").value.trim()){toast("Les deux saisies diffèrent");return}
+    if(p!=$("#xP2").value.trim()){toast("Les deux saisies diffèrent");return}
     b.disabled=true;b.textContent="Chiffrement…";
     try{const r=await fetch("/api/export");if(!r.ok)throw new Error("HTTP "+r.status);
       download(await encryptExport(await r.text(),p),`export-cairn-${O.today}-chiffre.json`);
