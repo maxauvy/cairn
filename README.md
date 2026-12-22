@@ -21,6 +21,7 @@ Pour refaire la capture : base d'exemple dans un fichier à part (CAIRN_DB=…),
 ## En bref
 
 - **Tout le patrimoine sur une page** : total, versé, plus-value, performance annualisée, montant net d'impôts si tout était retiré aujourd'hui.
+- **Patrimoine net** : biens immobiliers et crédits à côté des placements, avec le capital restant dû calculé mois par mois.
 - **Cours automatiques par ISIN** (Financial Times, Boursorama, Euodia, Yahoo), avec garde-fous contre les cours aberrants ; saisie manuelle pour le reste.
 - **Versements mensuels programmés** ajoutés tout seuls, selon la répartition choisie.
 - **Allocation cible** : écart par classe d'actifs, ventilation des versements programmés et répartition d'un versement ponctuel, sans rien vendre.
@@ -35,6 +36,7 @@ Python 3.8+, aucune dépendance à installer.
 - [Démarrage](#démarrage)
 - [Utilisation courante](#utilisation-courante)
 - [Objectifs : allocation, projection, fiscalité](#objectifs--allocation-projection-fiscalité)
+- [Immobilier et crédits](#immobilier-et-crédits)
 - [Produits structurés](#produits-structurés)
 - [Échéances et calendrier fiscal](#échéances-et-calendrier-fiscal)
 - [Import / export](#import--export)
@@ -114,6 +116,18 @@ Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, cl�
 
   Estimation simplifiée : gain = valeur − versements nets, pas de report de moins-values, prélèvements sociaux déjà payés sur le fonds euros non déduits, surtaxe immobilière ignorée. Les taux sont modifiables dans l'onglet.
 
+## Immobilier et crédits
+
+Onglet **Immobilier**. Dès qu'un bien ou un crédit est saisi, la vue d'ensemble affiche le patrimoine net : placements + biens − capital restant dû. Les montants se saisissent pour le bien ou le crédit entier, avec ta quote-part en %.
+
+- **Bien** : usage, valeur estimée à la main et date de l'estimation (rappel dans « À surveiller » au bout d'un an), prix et date d'achat facultatifs pour la plus-value. Impôt estimé en cas de vente : aucun pour la résidence principale, sinon plus-value immobilière avec abattements pour durée de détention, sans compter frais d'achat, travaux ni surtaxe.
+- **Crédit amortissable** : le capital restant dû est la valeur actuelle des mensualités restantes, d'après le taux, la mensualité hors assurance et la dernière échéance. Taux fixe et mensualités constantes supposés : un prêt à paliers ou à taux variable n'est pas suivi exactement. Pour un différé, saisir la première mensualité ; les intérêts de la période de différé sont supposés payés au fur et à mesure. Après un remboursement anticipé, corriger la date de fin ou la mensualité.
+- **Crédit in fine** : tout le capital reste dû jusqu'à la dernière échéance.
+- **Hors placements** : le total des comptes, l'allocation, les repères, la courbe, l'objectif et la règle des 4 % ne comptent ni les biens (même loués) ni les crédits. Les SCPI restent des placements.
+- **Projection** : une carte à part montre le patrimoine net année par année. Les biens évoluent à un taux réglable (1 % par an par défaut) ; une mensualité qui prend fin n'est pas supposée placée. La fin de chaque crédit apparaît dans le calendrier.
+
+Les loyers, charges et taxes ne sont pas suivis. Dans un seed : listes `properties` (`name`, `usage` : `principale`, `secondaire`, `locatif` ou `autre`, `value`, et `value_date`, `share`, `bought`, `price` facultatifs) et `loans` (`name`, `rate`, `payment`, `end`, et `insurance`, `share`, `first`, `property` facultatifs, ce dernier étant le nom du bien ; in fine : `kind` = `infine` et `amount` au lieu de `payment`).
+
 ## Produits structurés
 
 Bouton « Saisir les conditions » sous le produit dans « Actifs et cours », d'après le DIC ou la brochure. Deux exemples réels :
@@ -186,7 +200,7 @@ PBKDF2-SHA256 (600 000 itérations, sel aléatoire) puis AES-256-GCM, qui détec
 
 ## Version mobile (lecture seule)
 
-[maxauvy.github.io/cairn](https://maxauvy.github.io/cairn/) affiche un export sur le téléphone : patrimoine, points « À surveiller », courbe et projection avec les jalons, répartition, comptes et supports (établissement, titulaire, plafond, garantie), allocation et tolérance, repères (épargne de précaution, horizon, concentration, plafonds, garanties), fiscalité, calendrier. Rien ne s'y modifie : les réglages (cibles, dépenses, année du besoin…) se font sur l'ordinateur.
+[maxauvy.github.io/cairn](https://maxauvy.github.io/cairn/) affiche un export sur le téléphone : patrimoine, biens et crédits, points « À surveiller », courbe et projection avec les jalons, répartition, comptes et supports (établissement, titulaire, plafond, garantie), allocation et tolérance, repères (épargne de précaution, horizon, concentration, plafonds, garanties), fiscalité, calendrier. Rien ne s'y modifie : les réglages (cibles, dépenses, année du besoin…) se font sur l'ordinateur.
 
 1. Sur l'ordinateur : « Exporter » sous l'en-tête du tableau de bord, puis « Exporter chiffré » avec une phrase de passe (12 caractères au moins, ou « Proposer une phrase de passe »).
 2. Envoyer le fichier sur le téléphone (AirDrop, iCloud Drive, câble…) et l'ouvrir dans la page avec « Ouvrir un export Cairn », puis saisir la phrase de passe.

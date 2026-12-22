@@ -178,7 +178,7 @@ td select{padding:5px 7px}
 .viz .nx label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}
 .key i.sw{width:12px;height:8px;border:0;border-radius:2px;background:var(--acc);vertical-align:0}.key i.sw.t{background:var(--neg)}
 .split{display:flex;gap:2px;height:8px;min-width:120px;border-radius:4px;overflow:hidden}.split i{background:var(--acc)}.split i.t{background:var(--neg)}
-#tTax td small,#tProj td small{display:block;font-size:12px;color:var(--mut)}
+#tTax td small,#tProj td small,#t_immo td small{display:block;font-size:12px;color:var(--mut)}
 tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .tl{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:26px 24px;position:relative}
 .tl li{position:relative;padding-top:30px}
@@ -419,7 +419,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <h1>Cairn</h1>
     </a>
     <nav id="nav">
-      <button data-t="over" class="on">Vue d'ensemble</button><button data-t="acc">Comptes</button>
+      <button data-t="over" class="on">Vue d'ensemble</button><button data-t="acc">Comptes</button><button data-t="immo" title="Biens immobiliers et crédits">Immobilier</button>
       <button data-t="alloc">Allocation</button><button data-t="proj">Projection</button><button data-t="tax">Fiscalité</button>
       <button data-t="assets">Actifs et cours</button><button data-t="rec" title="Versements récurrents">Récurrents</button>
     </nav>
@@ -433,7 +433,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 <section id="t_over">
   <div class="hero">
     <div class="card total" id="kpis"></div>
-    <div class="card cairnc"><h2 style="margin:0">Le cairn</h2><div class="sub">Répartition par classe d'actifs</div>
+    <div class="card cairnc"><h2 style="margin:0">Le cairn</h2><div class="sub" id="cairnSub">Répartition par classe d'actifs</div>
       <div id="cairn" role="img" aria-label="Répartition par classe d'actifs"></div></div>
   </div>
   <div class="card block" id="prof">
@@ -459,6 +459,15 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <button class="pnav next" type="button" aria-label="Comptes suivants" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
   </div>
   <div id="accDetail"></div>
+</section>
+
+<section id="t_immo" class="hide"><div class="acchead"><div><h2>Immobilier et crédits</h2>
+  <p class="sub">Tes biens et ce qu'il te reste à rembourser, pour connaître ton patrimoine net. Ils restent hors des placements : l'allocation, les repères et l'objectif ne portent que sur tes comptes.</p></div>
+  <div class="acts"><button class="btn" id="bLoan">+ Crédit</button><button class="btn p" id="bProp">+ Bien</button></div></div>
+  <div class="figs" id="iKpis"></div>
+  <div class="card block scroll"><h2>Biens</h2><table id="tProp"></table></div>
+  <div class="card scroll"><h2>Crédits</h2><table id="tLoan"></table>
+    <p class="note">Le capital restant dû est calculé d'après le taux, la mensualité et la date de fin, en supposant un taux fixe et des mensualités constantes : compare-le à ton tableau d'amortissement. Après un remboursement anticipé, corrige la date de fin ou la mensualité.</p></div>
 </section>
 
 <section id="t_alloc" class="hide"><div class="acchead"><div><h2>Allocation cible</h2>
@@ -492,6 +501,10 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <h3>Rendement annuel supposé par classe (%)</h3><div class="row" id="pRet"></div>
       <p class="note">Simulation à rendement constant, avant impôts et frais non inclus dans les cours. La fourchette applique ± l'écart choisi aux classes non garanties (pas aux livrets, espèces ni fonds euros). Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div>
   <div class="card scroll"><h2>Étapes</h2><table id="tProj"></table></div></div>
+  <div class="card block" id="pNet"><div class="head"><div><h2>Patrimoine net, avec l'immobilier et les crédits</h2>
+      <div class="sub">Placements projetés ci-dessus, plus les biens, moins le capital restant dû. Une mensualité qui prend fin n'est pas supposée placée.</div></div><span class="key" id="nKey"></span></div>
+    <div id="nChart"></div><div class="row" style="margin-top:14px"><label>Évolution des biens (% par an)<input id="nG" style="width:64px" inputmode="decimal"></label></div>
+    <div class="scroll"><table id="tNet"></table></div></div>
   <div class="card scroll" id="pMatCard"><h2>Échéances prises en compte</h2>
     <p class="sub">Supports et comptes à durée limitée (produits structurés, tontine…). À leur échéance, la projection réinvestit leur capital selon le réglage « À l'échéance » ci-dessus. Saisis les dates dans « Actifs et cours » (par support) ou dans la fiche du compte. Un produit structuré dont les conditions sont saisies suit son sous-jacent : un indice au rendement de la classe Actions, moins son décrément ; un taux à son niveau du jour (± 1 point dans les scénarios bas et haut). Il sort au premier rappel, à l'objectif de coupons ou à l'échéance, et garde sa valeur d'aujourd'hui jusque-là.</p>
     <table id="tMat"></table></div>
@@ -621,6 +634,8 @@ function alerts(){
   if(stale.length)add(2,"Cours",`${stale.length} cours automatique${stale.length>1?"s ont":" a"} plus de 7 jours : actualise, ou vérifie ${stale.length>1?"les actifs signalés":"l'actif signalé"}.`+lk("assets","Actifs et cours"));
   (O.milestones||[]).filter(m=>(m.overdue||m.days<=183)&&(m.kind!="observation"||m.likely)).forEach(m=>
     add(m.overdue?1:2,"Échéance",`${m.overdue?"Dépassée":`Le ${fdate(m.date)}`} : <b>${E(m.title)}</b> (${E(m.account)}). ${m.overdue?"Mets à jour le compte d'après ton dernier relevé.":E(m.detail)}`+lk("tax","Calendrier")));
+  const old=O.wealth.properties.filter(p=>p.stale);
+  if(old.length)add(3,"Immobilier",`Valeur estimée il y a plus d'un an : ${old.map(p=>`<b>${E(p.name)}</b>`).join(", ")}.`+lk("immo","Immobilier"));
   const CE=O.benchmarks.ceilings;
   CE.rows.filter(r=>r.monthly>0&&(r.full||r.when&&(new Date(r.when)-new Date(O.today))/864e5<=183)).forEach(r=>
     add(r.full?1:2,"Plafond",(r.full?`<b>${E(r.name)}</b> est plein (${E(r.label)}, ${eur(r.cap,0)}) mais reçoit encore ${eur(r.monthly,0)} par mois : réoriente ce versement.`:
@@ -629,8 +644,8 @@ function alerts(){
   const GA=O.benchmarks.guarantees;
   if(GA.over.length)add(1,"Garantie",`Au-delà de la garantie en cas de faillite : ${GA.over.map(x=>`<b>${E(x.institution)}</b> ${eur(x.excess,0)} non couverts (${E(x.label)})`).join(", ")}.`+lk("alloc","Repères"));
   const CO=O.benchmarks.concentration;
-  if(CO.lines.length)add(3,"Concentration",`${CO.lines.map(x=>`<b>${E(x.name)}</b> pèse ${pc0(x.pct)} du patrimoine`).join(", ")} (repère : ${pc0(CO.line_max)} au plus par ligne).`+lk("alloc","Repères"));
-  if(CO.unlisted_over)add(3,"Concentration",`Le non coté représente ${pc0(CO.unlisted)} du patrimoine (repère : ${pc0(CO.unlisted_max)} au plus).`+lk("alloc","Repères"));
+  if(CO.lines.length)add(3,"Concentration",`${CO.lines.map(x=>`<b>${E(x.name)}</b> pèse ${pc0(x.pct)} des placements`).join(", ")} (repère : ${pc0(CO.line_max)} au plus par ligne).`+lk("alloc","Repères"));
+  if(CO.unlisted_over)add(3,"Concentration",`Le non coté représente ${pc0(CO.unlisted)} des placements (repère : ${pc0(CO.unlisted_max)} au plus).`+lk("alloc","Repères"));
   const AL=O.allocation;
   if(AL&&AL.out.length)add(3,"Allocation",`Hors tolérance : ${AL.rows.filter(r=>r.out).map(r=>`<b>${E(r.cls)}</b> ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard.`+lk("alloc","Allocation"));
   if(!L.length)return "";
@@ -651,7 +666,7 @@ function render(){
   if(!O.accounts.length){
     $("#t_over").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
   }else{kpis();cairn();pies();tableAcc();prof()}
-  selectAcc();assets();rec();allocTab();projTab();taxTab();
+  selectAcc();immoTab();assets();rec();allocTab();projTab();netCard();taxTab();
 }
 function kpis(){
   const g=O.tracked_gain,ent=eur(O.total,0).replace(/\s€$/,"");
@@ -659,14 +674,19 @@ function kpis(){
   const t30=new Date(O.today+"T12:00");t30.setDate(t30.getDate()-30);
   const old=O.history.filter(h=>new Date(h.date+"T12:00")<=t30).pop()||(O.history.length&&new Date(O.history[0].date+"T12:00")<=new Date(+t30+10*864e5)?O.history[0]:null);
   const d=old?O.total-old.total:null;
-  $("#kpis").innerHTML=`<div class="l">Patrimoine total au ${fdate(O.today)}, tous comptes et livrets inclus</div>
-  <div class="v">${ent}<small>€</small></div>
-  <div class="chips">${d!=null&&Math.abs(d)>=1?`<span class="chip ${d>=0?"pos":"neg"}" title="depuis le ${fdate(old.date)}, versements compris">${d>=0?"+":"−"}${eur(Math.abs(d),0)} sur 30 jours</span>`:""}
+  const w=O.wealth,on30=w.any?"placements : ":"";
+  $("#cairnSub").textContent=w.any?"Répartition des placements par classe d'actifs":"Répartition par classe d'actifs";
+  $("#kpis").innerHTML=(w.any?`<div class="l">Patrimoine net au ${fdate(O.today)}, crédits déduits</div>
+  <div class="v">${eur(w.net,0).replace(/\s€$/,"")}<small>€</small></div>
+  <div class="sub" style="margin:8px 0 10px">Placements ${eur(O.total,0)}${w.property?` + <a href="#immo" onclick="tab('immo');return false" style="color:inherit">immobilier</a> ${eur(w.property,0)}`:""}${w.debt?` − <a href="#immo" onclick="tab('immo');return false" style="color:inherit">crédits</a> ${eur(w.debt,0)}`:""}</div>`:
+  `<div class="l">Patrimoine total au ${fdate(O.today)}, tous comptes et livrets inclus</div>
+  <div class="v">${ent}<small>€</small></div>`)+`
+  <div class="chips">${d!=null&&Math.abs(d)>=1?`<span class="chip ${d>=0?"pos":"neg"}" title="depuis le ${fdate(old.date)}, versements compris">${on30}${d>=0?"+":"−"}${eur(Math.abs(d),0)} sur 30 jours</span>`:""}
     ${O.tracked_gain_pct!=null?`<span class="chip" title="plus-value des comptes d'investissement">${pct(O.tracked_gain_pct)} sur l'investi</span>`:""}</div>
   <dl class="stats">
     <div><dt title="sur les comptes d'investissement, hors tontines dont la valeur n'est connue qu'au dénouement">Versé</dt><dd>${eur(O.tracked_invested,0)}<span>valeur ${eur(O.tracked_value,0)}<br>${eur(O.monthly,0)} programmés par mois</span></dd></div>
     <div><dt>Plus-value</dt><dd class="${sg(g)}">${eur(g,0)}<span class="${O.irr==null?"":sg(O.irr)}">${O.irr==null?"performance annualisée affichée quand la moitié du capital a plus d'un an":pct(O.irr)+" par an"}</span></dd></div>
-    <div><dt title="si tout était retiré aujourd'hui">Net d'impôts</dt><dd>${O.tax?eur(O.tax.net,0):"—"}<span>${O.tax?`impôts estimés ${eur(O.tax.tax,0)} · <a href="#tax" onclick="tab('tax');return false">détail</a>`:""}</span></dd></div>
+    <div><dt title="si tout était retiré aujourd'hui${w.any?", hors immobilier et crédits":""}">${w.any?"Placements nets d'impôts":"Net d'impôts"}</dt><dd>${O.tax?eur(O.tax.net,0):"—"}<span>${O.tax?`impôts estimés ${eur(O.tax.tax,0)} · <a href="#tax" onclick="tab('tax');return false">détail</a>`:""}</span></dd></div>
   </dl>`;
 }
 const share=(v,t)=>(v/t*100).toFixed(1).replace(".",",")+" %";
@@ -737,7 +757,7 @@ function prof(){
   const ms=HZ?(O.milestones||[]).filter(m=>!m.overdue&&mi(m.date)<=t1):[];
   const hasInv=PH.some(p=>p.inv);
   /* légende et note */
-  const k=[`<span><i></i>patrimoine</span>`];
+  const k=[`<span><i></i>${O.wealth.any?"placements (hors immobilier et crédits)":"patrimoine"}</span>`];
   if(hasInv)k.push(`<span><i class="d"></i>versé sur les investissements</span>`);
   if(HZ){k.push(`<span><i style="border-top-style:dashed"></i>projection</span>`);if(spread)k.push(`<span><i class="f"></i>fourchette ± ${fr(spread)} points</span>`)}
   if(goalLine)k.push(`<span><i class="g" style="border-top-style:dotted"></i>objectif</span>`);
@@ -765,7 +785,7 @@ function prof(){
   const Y=v=>pt+(Hh-pt-pb)*(1-(v-mn)/(mx-mn));
   const at=t=>{if(!F.length)return null;const i=Math.max(0,Math.min(F.length-2,Math.floor(t-now))),a=F[i],b=F[i+1]||a,f=Math.max(0,Math.min(1,t-a.t));return a.v+(b.v-a.v)*f};
   const pts=[...PH.map(p=>({...p,kind:"past"})),...F.slice(past?1:0).map(p=>({...p,kind:"proj"}))];
-  c.setAttribute("aria-label",`Patrimoine : ${eur(O.total,0)} aujourd'hui`+(HZ&&F.length?`, ${eur(F[F.length-1].v,0)} projetés dans ${HZ} ans (entre ${eur(F[F.length-1].lo,0)} et ${eur(F[F.length-1].hi,0)})`:""));
+  c.setAttribute("aria-label",`${O.wealth.any?"Placements":"Patrimoine"} : ${eur(O.total,0)} aujourd'hui`+(HZ&&F.length?`, ${eur(F[F.length-1].v,0)} projetés dans ${HZ} ans (entre ${eur(F[F.length-1].lo,0)} et ${eur(F[F.length-1].hi,0)})`:""));
   const draw=(hov,hm)=>{  /* hov : point survolé de la courbe ; hm : jalon survolé */
     x.clearRect(0,0,W,Hh);x.font="12px "+css("--sans");x.lineWidth=1;x.textBaseline="alphabetic";
     for(let i=0;i<=nl;i++){const v=mn+stp*i,y=Math.round(Y(v))+.5;x.strokeStyle=line;x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();
@@ -1402,6 +1422,77 @@ function taxTab(){
   $("#xC").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
   $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"});
   document.querySelectorAll("[data-x]").forEach(i=>i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value}));
+}
+
+/* ---------- immobilier et crédits ---------- */
+const USAGE={principale:"Résidence principale",secondaire:"Résidence secondaire",locatif:"Location",autre:"Autre bien"};
+const shareTag=x=>x.share<100?`<small>ta part : ${fr(x.share)} %</small>`:"";
+function immoTab(){
+  const w=O.wealth,L=w.loans,on=L.filter(l=>l.balance>0),end=on.map(l=>l.end).sort().pop();
+  $("#iKpis").innerHTML=fig("Patrimoine net",eur(w.net,0),`placements ${eur(O.total,0)} compris`)+fig("Immobilier",eur(w.property,0),w.property?`${pc0(w.property/w.gross)} du patrimoine brut (${eur(w.gross,0)})`:"aucun bien saisi")+
+    fig("Capital restant dû",eur(w.debt,0),w.debt?`${pc0(w.debt/w.gross)} du patrimoine brut`:"aucun crédit en cours")+fig("Mensualités",eur(w.monthly,0),end?`assurance comprise, jusqu'en ${mois(end)}`:"");
+  $("#tProp").innerHTML=`<tr><th>Bien</th><th>Valeur</th><th>Crédits liés</th><th>Valeur nette</th><th>Plus-value</th><th>Impôt si vendu</th><th></th></tr>`+(w.properties.map(p=>`<tr><td><b>${E(p.name)}</b><small>${E(p.usage_label)}</small>${shareTag(p)}</td>
+    <td>${eur(p.mine,0)}<small class="${p.stale?"warn":"mut"}">estimé le ${fdate(p.value_date)}</small></td><td class="mut">${p.debt?eur(p.debt,0):"—"}</td><td><b>${eur(p.net,0)}</b></td>
+    <td class="${sg(p.gain)}">${eur(p.gain,0)}${p.bought?`<small class="mut">achat le ${fdate(p.bought)}</small>`:""}</td><td>${p.usage=="principale"?'<span class="mut">exonéré</span>':p.tax==null?`<span class="mut" title="saisis la date et le prix d'achat">—</span>`:eur(p.tax,0)}</td>
+    <td><button class="btn x" data-pe="${p.id}" aria-label="Modifier ${E(p.name)}" title="Modifier">✎</button><button class="btn x" data-pd="${p.id}" aria-label="Supprimer ${E(p.name)}" title="Supprimer">×</button></td></tr>`).join("")||
+    `<tr><td colspan="7" class="mut">Aucun bien. Ajoute ta résidence ou un logement loué avec « + Bien ».</td></tr>`)+
+    (w.properties.some(p=>p.tax)?`<tr><td colspan="7" class="sub" style="white-space:normal;text-align:left">Impôt estimé sur la plus-value, abattements pour durée de détention compris ; frais d'achat, travaux et surtaxe non pris en compte.</td></tr>`:"");
+  $("#tLoan").innerHTML=`<tr><th>Crédit</th><th>Restant dû</th><th>Taux</th><th>Mensualité</th><th>Fin</th><th>Intérêts restants</th><th></th></tr>`+(L.map(l=>{const b=w.properties.find(p=>p.id==l.property);
+    return `<tr><td><b>${E(l.name)}</b><small>${l.kind=="infine"?"in fine":"amortissable"}${b?" · "+E(b.name):""}</small>${shareTag(l)}</td><td><b>${eur(l.balance,0)}</b>${l.deferred?`<small class="mut">différé jusqu'au ${fdate(l.first)}</small>`:""}</td><td>${fr(l.rate)} %</td>
+    <td>${eur(l.monthly,0)}${l.insurance&&l.monthly?`<small class="mut">dont assurance ${eur(l.insurance*l.share/100,0)}</small>`:""}</td><td>${fdate(l.end)}<small class="mut">${l.left?`${l.left} mensualité${l.left>1?"s":""}`:"terminé"}</small></td><td class="mut">${eur(l.interest_left,0)}</td>
+    <td><button class="btn x" data-le="${l.id}" aria-label="Modifier ${E(l.name)}" title="Modifier">✎</button><button class="btn x" data-ld="${l.id}" aria-label="Supprimer ${E(l.name)}" title="Supprimer">×</button></td></tr>`}).join("")||
+    `<tr><td colspan="7" class="mut">Aucun crédit. Ajoute-le avec « + Crédit » : taux, mensualité et date de fin suffisent.</td></tr>`);
+  const on2=(k,f)=>document.querySelectorAll(`[data-${k}]`).forEach(b=>b.onclick=()=>f(+b.dataset[k]));
+  on2("pe",i=>propDialog(w.properties.find(p=>p.id==i)));on2("le",i=>loanDialog(L.find(l=>l.id==i)));
+  on2("pd",i=>{const p=w.properties.find(p=>p.id==i);if(confirm(`Supprimer « ${p.name} » ?${p.debt?" Ses crédits sont conservés.":""}`))op({type:"deleteproperty",id:i},"Bien supprimé")});
+  on2("ld",i=>{if(confirm(`Supprimer le crédit « ${L.find(l=>l.id==i).name} » ?`))op({type:"deleteloan",id:i},"Crédit supprimé")});
+}
+/* Fenêtre de saisie d'un bien ou d'un crédit : reste ouverte, avec sa saisie, si l'enregistrement est refusé. */
+function formDialog(title,html,read){
+  $("#opForm").innerHTML=`<h2>${title}</h2>${html}<div class="row"><button class="btn p" id="iOk" value="ok">Enregistrer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
+  $("#dlg").showModal();
+  $("#iOk").onclick=async ev=>{ev.preventDefault();const b=$("#iOk");b.disabled=true;
+    try{await api("/api/op",read());$("#dlg").close();toast("Enregistré");await load()}catch(e){toast("Erreur : "+e.message)}finally{b.disabled=false}};
+}
+const inp=(id,l,v,w,t)=>`<label${t?` title="${t}"`:""}>${l}<input id="${id}" value="${v==null?"":E(fr(v))}" inputmode="decimal" style="width:${w||130}px"></label>`;
+const din=(id,l,v,t)=>`<label${t?` title="${t}"`:""}>${l}<input type="date" id="${id}" value="${v||""}"></label>`;
+const opt=(o,v)=>Object.entries(o).map(([k,l])=>`<option value="${k}" ${k==v?"selected":""}>${E(l)}</option>`).join("");
+function propDialog(p){
+  const n=!p;p=p||{usage:"principale",value_date:O.today,share:100};
+  formDialog(n?"Ajouter un bien":"Modifier le bien",`<div class="row"><label>Nom<input id="iN" value="${E(p.name||"")}"></label><label>Usage<select id="iU">${opt(USAGE,p.usage)}</select></label></div>
+    <div class="row">${inp("iV","Valeur estimée du bien entier (€)",p.value,190)}${din("iVD","Estimée le",p.value_date)}${inp("iS","Ta quote-part (%)",p.share,90)}</div>
+    <div class="row">${inp("iP","Prix d'achat (facultatif, €)",p.price,170)}${din("iB","Date d'achat (facultatif)",p.bought)}</div>
+    <p class="note">Saisis la valeur et le prix du bien entier : Cairn applique ta quote-part.</p>`,
+    ()=>({type:"saveproperty",id:p.id,name:$("#iN").value,usage:$("#iU").value,value:$("#iV").value,value_date:$("#iVD").value,share:$("#iS").value,price:$("#iP").value,bought:$("#iB").value}));
+  /* une nouvelle valeur est une nouvelle estimation */
+  if(!n){const d0=p.value_date;$("#iV").oninput=()=>{if($("#iVD").value==d0)$("#iVD").value=O.today}}
+}
+function loanDialog(l){
+  const n=!l,P=O.wealth.properties;l=l||{kind:"amort",share:100,property:P.length==1?P[0].id:""};
+  formDialog(n?"Ajouter un crédit":"Modifier le crédit",`<div class="row"><label>Nom<input id="iN" value="${E(l.name||"")}"></label><label>Type<select id="iK">${opt({amort:"Amortissable (mensualités constantes)",infine:"In fine (capital remboursé à la fin)"},l.kind)}</select></label></div>
+    <div class="row">${inp("iR","Taux annuel, hors assurance (%)",l.rate,150)}<span id="iPay">${inp("iM","Mensualité hors assurance (€)",l.payment,170)}</span><span id="iAm">${inp("iA","Capital emprunté (€)",l.amount,150)}</span>${inp("iI","Assurance par mois (€)",l.insurance||"",130)}</div>
+    <div class="row">${din("iE","Dernière échéance",l.end)}<span id="iFi">${din("iF","Première mensualité, si différé",l.first,"à remplir seulement si le remboursement du capital n'a pas encore commencé")}</span></div>
+    <div class="row"><label>Bien financé<select id="iB"><option value="">aucun ou autre</option>${P.map(p=>`<option value="${p.id}" ${p.id==l.property?"selected":""}>${E(p.name)}</option>`).join("")}</select></label>${inp("iS","Ta quote-part (%)",l.share,90)}</div>
+    <p class="note">Saisis les montants du crédit entier : Cairn applique ta quote-part. Un prêt à taux zéro se saisit avec un taux de 0.</p>`,
+    ()=>({type:"saveloan",id:l.id,name:$("#iN").value,kind:$("#iK").value,rate:$("#iR").value,payment:$("#iM").value,amount:$("#iA").value,insurance:$("#iI").value,end:$("#iE").value,first:$("#iF").value,property:$("#iB").value,share:$("#iS").value}));
+  const k=()=>{const f=$("#iK").value=="infine";$("#iPay").classList.toggle("hide",f);$("#iFi").classList.toggle("hide",f);$("#iAm").classList.toggle("hide",!f)};$("#iK").onchange=k;k();
+}
+$("#bProp").onclick=()=>propDialog();$("#bLoan").onclick=()=>loanDialog();
+/* Projection : patrimoine net année par année. */
+function netCard(){
+  const w=O.wealth,P=w.points,last=P[P.length-1];$("#pNet").classList.toggle("hide",!w.any);if(!w.any)return;
+  const W=1000,H=280,pl=70,pr=12,pt=12,pb=26,S=[["placements","Placements","var(--mut)","5 4"],["property","Immobilier",COL[1],""],["debt","Crédits restants",COL[3],""],["net","Patrimoine net","var(--acc)",""]].filter(x=>x[0]!="property"||w.property);
+  const v=P.flatMap(p=>S.map(x=>p[x[0]])),lo=Math.min(0,...v),hi=Math.max(...v,1),raw=(hi-lo)/4,mag=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw),mn=Math.floor(lo/st)*st,mx=Math.ceil(hi/st)*st;
+  const X=i=>pl+(W-pl-pr)*i/((P.length-1)||1),Y=y=>pt+(H-pt-pb)*(1-(y-mn)/(mx-mn));let g="";
+  for(let y=mn;y<=mx+st/2;y+=st)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${pl-10}" y="${Y(y)+4}" text-anchor="end">${kfmt(y)}</text>`;
+  const step=Math.ceil(P.length/10);P.forEach((p,i)=>{if(i%step==0&&(P.length-1-i>=step||i==P.length-1)||i==P.length-1)g+=`<text x="${Math.min(X(i),W-pr-14)}" y="${H-6}" text-anchor="middle">${p.year}</text>`});
+  S.forEach(([k,l,c,d])=>g+=`<polyline fill="none" stroke="${c}" stroke-width="${k=="net"?3:1.8}" stroke-dasharray="${d}" stroke-linejoin="round" points="${P.map((p,i)=>X(i).toFixed(1)+","+Y(p[k]).toFixed(1)).join(" ")}"/>`);
+  P.forEach((p,i)=>{const bw=(W-pl-pr)/Math.max(1,P.length-1);g+=`<rect x="${X(i)-bw/2}" y="${pt}" width="${bw}" height="${H-pt-pb}" fill="transparent"><title>${p.year} : ${S.map(([k,l])=>`${l} ${eur(p[k],0)}`).join(" · ")}</title></rect>`});
+  $("#nChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-size="12.5" fill="var(--mut)" role="img" aria-label="Patrimoine net : ${eur(w.net,0)} aujourd'hui, ${eur(last.net,0)} en ${last.year}">${g}</svg>`;
+  $("#nKey").innerHTML=S.map(([k,l,c,d])=>`<span><i style="border-color:${c};${d?"border-top-style:dashed":""}"></i>${l.toLowerCase()}</span>`).join("");
+  if(document.activeElement!=$("#nG"))$("#nG").value=fr(O.settings.projection.property_growth);
+  $("#nG").onchange=e=>saveSetting("projection",{property_growth:e.target.value});
+  $("#tNet").innerHTML=`<tr><th>Année</th><th>Placements</th><th>Immobilier</th><th>Crédits restants</th><th>Patrimoine net</th><th>Euros d'auj.</th></tr>`+P.filter((p,i)=>i%5==0||i==P.length-1).map(p=>`<tr><td>${p.year}</td><td class="mut">${eur(p.placements,0)}</td><td class="mut">${eur(p.property,0)}</td><td class="mut">${p.debt>.5?"−"+eur(p.debt,0):"0 €"}</td><td><b>${eur(p.net,0)}</b></td><td>${eur(p.net_real,0)}</td></tr>`).join("");
 }
 
 function opDialog(kind,pre){

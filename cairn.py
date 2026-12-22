@@ -54,6 +54,11 @@ CREATE TABLE IF NOT EXISTS recurring(
   next_due TEXT, end TEXT, alloc TEXT DEFAULT 'prorata', active INTEGER DEFAULT 1, note TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS snapshots(date TEXT PRIMARY KEY, total REAL, tracked_value REAL, tracked_invested REAL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS properties(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, usage TEXT, value REAL, value_date TEXT, share REAL DEFAULT 100, bought TEXT, price REAL);
+CREATE TABLE IF NOT EXISTS loans(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, kind TEXT, rate REAL, payment REAL, amount REAL, first TEXT, end TEXT,
+  insurance REAL DEFAULT 0, share REAL DEFAULT 100, property INTEGER);
 CREATE TABLE IF NOT EXISTS undo(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, label TEXT, diff TEXT);
 """
 
@@ -790,18 +795,19 @@ def build(conn):
     bench["concentration"] = concentration(accounts, by_cls, cfg["targets"])
     bench["ceilings"] = ceilings(accounts)
     bench["guarantees"] = guarantees(accounts)
-    ms = milestones(accounts)
+    loans = loan_rows(conn)
+    ms = milestones(accounts, loans)
     tax = tax_estimate(accounts, cfg["tax"])
     for r in tax["rows"]:  # prochain changement de fiscalité du compte
         r["next"] = next((m for m in ms if m["account_id"] == r["id"] and m["kind"] == "fiscal"), None)
+    proj = projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts)
     return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tv - ti,
                 tracked_gain_pct=(tv - ti) / ti if ti else None, irr=g_irr, accounts=accounts,
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
-                projection=projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts),
-                tax=tax, milestones=ms)
+                projection=proj, wealth=wealth(conn, total, loans, proj, cfg), tax=tax, milestones=ms)
 
 
 # ---------------------------------------------------------------- objectifs : réglages
@@ -815,7 +821,7 @@ DEFAULTS = {
     "targets": {"targets": {}, "contrib": None, "band_abs": 5.0, "band_rel": 25.0, "expenses": 0, "cushion_months": 6, "horizon": None,
                 "line_max": 10.0, "unlisted_max": 10.0},
     "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True, "reinvest": "target",
-                   "goal_mode": "amount", "swr": 4.0,
+                   "goal_mode": "amount", "swr": 4.0, "property_growth": 1.0,
                    "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
                                "Livrets": 1.7, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0, "Compte à terme": 2.0}},
     "tax": {"ps": 18.6, "ps_av": 17.2, "ps_immo": 17.2, "pfu_ir": 12.8, "av_ir_8y": 7.5, "av_ir_8y_high": 12.8,
@@ -1635,7 +1641,148 @@ def fdate_fr(s):
     return "%s/%s/%s" % (s[8:10], s[5:7], s[:4]) if s else "?"
 
 
-def milestones(accounts):
+# ---------------------------------------------------------------- biens immobiliers et crédits
+# Hors placements : 'total', l'allocation, les repères et l'objectif ne portent que sur les comptes. 'wealth' ajoute les
+# biens et retranche les crédits, pour le patrimoine net. Tous les montants y sont comptés pour la quote-part saisie.
+PROPERTY_USAGES = {"principale": "Résidence principale", "secondaire": "Résidence secondaire", "locatif": "Location", "autre": "Autre bien"}
+LOAN_KINDS = ("amort", "infine")
+PROPERTY_COLS = ("name", "usage", "value", "value_date", "share", "bought", "price")
+LOAN_COLS = ("name", "kind", "rate", "payment", "amount", "first", "end", "insurance", "share", "property")
+
+
+def payments_left(end, on, first=None):
+    """Nombre de mensualités après la date 'on', jusqu'à 'end' (la dernière) ; jamais avant 'first' (différé)."""
+    day = min(end.day, calendar.monthrange(on.year, on.month)[1])
+    n = (end.year - on.year) * 12 + end.month - on.month + (1 if day > on.day else 0)
+    if first:
+        n = min(n, (end.year - first.year) * 12 + end.month - first.month + 1)
+    return max(0, n)
+
+
+def loan_balance(l, on):
+    """Capital restant dû après les mensualités échues à la date 'on' : valeur actuelle des mensualités restantes (hors
+    assurance). Crédit in fine : tout le capital jusqu'à la dernière échéance."""
+    end = D(l["end"])
+    if l["kind"] == "infine":
+        return l["amount"] if on < end else 0.0
+    n, i = payments_left(end, on, D(l["first"]) if l["first"] else None), (l["rate"] or 0) / 1200.0
+    return l["payment"] * (n if not i else (1 - (1 + i) ** -n) / i)
+
+
+def loan_rows(conn):
+    t, out = D(today()), []
+    for r in conn.execute("SELECT * FROM loans ORDER BY end, id").fetchall():
+        l = dict(r)
+        k, end, first = l["share"] / 100.0, D(l["end"]), D(l["first"]) if l["first"] else None
+        l["balance_full"] = loan_balance(l, t)
+        l["balance"] = l["balance_full"] * k
+        l["left"] = payments_left(end, t, first)
+        pay = l["amount"] * (l["rate"] or 0) / 1200.0 if l["kind"] == "infine" else l["payment"]
+        l["monthly"] = (pay + (l["insurance"] or 0)) * k if t < end else 0.0
+        l["interest_left"] = max(0.0, (pay * l["left"] - (0 if l["kind"] == "infine" else l["balance_full"])) * k)
+        l["deferred"] = bool(first and first > t)
+        out.append(l)
+    return out
+
+
+def wealth(conn, placements, loans, proj, cfg):
+    """Patrimoine net : placements + biens − capital restant dû, aujourd'hui et chaque année de la projection."""
+    t, tx, props = D(today()), cfg["tax"], []
+    for r in conn.execute("SELECT * FROM properties ORDER BY value*share DESC, id").fetchall():
+        p = dict(r)
+        k = p["share"] / 100.0
+        p["mine"] = p["value"] * k
+        p["usage_label"] = PROPERTY_USAGES.get(p["usage"], p["usage"])
+        p["debt"] = sum(l["balance"] for l in loans if l["property"] == p["id"])
+        p["net"] = p["mine"] - p["debt"]
+        p["gain"] = p["mine"] - p["price"] * k if p["price"] else None
+        p["stale"] = (t - D(p["value_date"])).days > 365
+        p["tax"] = None  # impôt sur la plus-value en cas de vente, si on peut l'estimer
+        if p["usage"] == "principale":
+            p["tax"] = 0.0
+        elif p["gain"] is not None and p["bought"]:
+            ab_ir, ab_ps = immo_abatt(max(0, years_between(D(p["bought"]), t)))
+            p["tax"] = max(0.0, p["gain"]) * (fnum(tx["immo_ir"]) * (1 - ab_ir) + fnum(tx["ps_immo"]) * (1 - ab_ps)) / 100
+        props.append(p)
+    prop, debt = sum(p["mine"] for p in props), sum(l["balance"] for l in loans)
+    growth, infl = max(-0.99, fnum(cfg["projection"].get("property_growth")) / 100), fnum(cfg["projection"].get("inflation")) / 100
+    points = []
+    for y, pt in enumerate(proj["points"]):
+        v, on = prop * (1 + growth) ** y, add_years(t, y)
+        d = sum(loan_balance(l, on) * l["share"] / 100.0 for l in loans)
+        net = pt["nominal"] + v - d
+        points.append(dict(year=pt["year"], placements=pt["nominal"], property=v, debt=d, net=net, net_real=net / (1 + infl) ** y))
+    return dict(any=bool(props or loans), placements=placements, property=prop, debt=debt, gross=placements + prop, net=placements + prop - debt,
+                monthly=sum(l["monthly"] for l in loans), properties=props, loans=loans, points=points)
+
+
+def _pos(d, k, label, required=False, top=None):
+    v = d.get(k)
+    if v in (None, ""):
+        if required:
+            raise ValueError("%s : à renseigner" % label)
+        return None
+    try:
+        v = num(v)
+    except ValueError:
+        raise ValueError("%s : nombre attendu" % label)
+    if not math.isfinite(v) or v < 0 or (required and v == 0) or (top is not None and v > top):
+        raise ValueError("%s : valeur invalide" % label)
+    return v
+
+
+def _date(d, k, label, required=False):
+    v = d.get(k) or None
+    if not v and not required:
+        return None
+    try:
+        return D(v).isoformat()
+    except (TypeError, ValueError):
+        raise ValueError("%s : date à renseigner" % label)
+
+
+def _save_row(conn, table, cols, row, rid):
+    vals = [row[c] for c in cols]
+    if rid in (None, ""):
+        return conn.execute("INSERT INTO %s(%s) VALUES(%s)" % (table, ",".join(cols), ",".join("?" * len(cols))), vals).lastrowid
+    if not conn.execute("UPDATE %s SET %s WHERE id=?" % (table, ",".join("%s=?" % c for c in cols)), vals + [rid]).rowcount:
+        raise ValueError("bien ou crédit introuvable : recharge la page")
+    return rid
+
+
+def save_property(conn, d):
+    name = str(d.get("name") or "").strip()
+    if not name:
+        raise ValueError("nom du bien : à renseigner")
+    if d.get("usage") not in PROPERTY_USAGES:
+        raise ValueError("usage du bien inconnu : %s" % d.get("usage"))
+    share = _pos(d, "share", "quote-part (%)", top=100)
+    row = dict(name=name, usage=d["usage"], value=_pos(d, "value", "valeur du bien", True), value_date=_date(d, "value_date", "date de l'estimation") or today(),
+               share=100.0 if share is None else share, bought=_date(d, "bought", "date d'achat"), price=_pos(d, "price", "prix d'achat"))
+    return _save_row(conn, "properties", PROPERTY_COLS, row, d.get("id"))
+
+
+def save_loan(conn, d):
+    name, kind = str(d.get("name") or "").strip(), d.get("kind") or "amort"
+    if not name:
+        raise ValueError("nom du crédit : à renseigner")
+    if kind not in LOAN_KINDS:
+        raise ValueError("type de crédit inconnu : %s" % kind)
+    share, fine = _pos(d, "share", "quote-part (%)", top=100), kind == "infine"
+    row = dict(name=name, kind=kind, rate=_pos(d, "rate", "taux (%)", top=100) or 0.0,
+               payment=None if fine else _pos(d, "payment", "mensualité hors assurance", True),
+               amount=_pos(d, "amount", "capital emprunté", True) if fine else None,
+               first=None if fine else _date(d, "first", "première mensualité"), end=_date(d, "end", "dernière échéance", True),
+               insurance=_pos(d, "insurance", "assurance") or 0.0, share=100.0 if share is None else share,
+               property=int(d["property"]) if d.get("property") not in (None, "") else None)
+    if row["first"] and row["first"] > row["end"]:
+        raise ValueError("la première mensualité est après la dernière")
+    if row["property"] is not None and not conn.execute("SELECT 1 FROM properties WHERE id=?", (row["property"],)).fetchone():
+        raise ValueError("bien financé introuvable")
+    return _save_row(conn, "loans", LOAN_COLS, row, d.get("id"))
+
+
+def milestones(accounts, loans=()):
     """Dates à venir où la fiscalité d'un compte change, et échéances de comptes ou de supports.
     Les échéances déjà passées d'un support encore détenu restent listées (à mettre à jour).
     event : libellé court, à lire après le nom du compte (« PEA Untel : 5 ans »)."""
@@ -1731,6 +1878,14 @@ def milestones(accounts):
                 if st and st["missing"]:
                     detail += " Conditions du produit incomplètes (%s) : la projection ne peut pas les suivre." % ", ".join(st["missing"])
                 add(D(p["maturity"]), a, "echeance", "Échéance : %s" % p["name"], detail, p["value"])
+    for l in loans:
+        if D(l["end"]) > t:
+            if l["kind"] == "infine":
+                add(D(l["end"]), l, "echeance", "Crédit in fine : capital à rembourser",
+                    "%s sont à rembourser en une seule fois : prévois la somme." % fmt_eur(l["balance"]), event="capital à rembourser")
+            else:
+                add(D(l["end"]), l, "echeance", "Crédit : dernière mensualité",
+                    "%s par mois, assurance comprise, seront disponibles ensuite." % fmt_eur(l["monthly"]), event="dernière mensualité")
     keep = [m for m in out if not m["overdue"] or (m["kind"] == "echeance" and (m["value"] or 0) > 0 and m["title"] != "PER : départ à la retraite")]
     return sorted(keep, key=lambda m: m["date"])
 
@@ -1773,7 +1928,7 @@ def save_terms(conn, raw):
 # Chaque opération enregistre dans la table 'undo' les seules valeurs qu'elle a changées : l'annuler ne touche pas aux
 # cours et versements récurrents arrivés depuis. Les photos (snapshots) sont exclues : celle du jour est refaite.
 UNDO_KEYS = {"accounts": ("id",), "assets": ("id",), "positions": ("account", "asset"), "prices": ("asset", "date"),
-             "flows": ("id",), "recurring": ("id",), "meta": ("key",)}
+             "flows": ("id",), "recurring": ("id",), "properties": ("id",), "loans": ("id",), "meta": ("key",)}
 UNDO_KEEP, BACKUP_KEEP = 50, 20
 # colonnes que l'actualisation des cours réécrit d'elle-même : leur changement n'empêche pas d'annuler
 UNDO_VOLATILE = {("assets", "last_status"), ("assets", "ticker")}
@@ -1845,6 +2000,11 @@ def op_label(conn, d):
         what = {"deleteflow": "suppression du versement", "editrecurring": "modification du versement récurrent",
                 "deleterecurring": "suppression du versement récurrent"}[t]
         return "%s de %s, %s" % (what, fmt_eur(r["amount"]), name("accounts", r["account"])) if r else what
+    if t in ("saveproperty", "saveloan"):
+        what = "bien" if t == "saveproperty" else "crédit"
+        return ("nouveau %s %s" if d.get("id") in (None, "") else "modification du %s %s") % (what, d["name"])
+    if t in ("deleteproperty", "deleteloan"):
+        return "suppression de " + name("properties" if t == "deleteproperty" else "loans", d["id"])
     if t == "settings":
         return "réglages : " + {"targets": "allocation", "projection": "projection", "tax": "fiscalité"}.get(d.get("key"), "")
     return t
@@ -2003,6 +2163,15 @@ def apply_op(conn, d):
         conn.execute("DELETE FROM flows WHERE id=?", (d["id"],))
     elif t == "deleterecurring":
         conn.execute("DELETE FROM recurring WHERE id=?", (d["id"],))
+    elif t == "saveproperty":
+        save_property(conn, d)
+    elif t == "saveloan":
+        save_loan(conn, d)
+    elif t == "deleteproperty":  # ses crédits restent dus : ils sont seulement détachés
+        conn.execute("UPDATE loans SET property=NULL WHERE property=?", (d["id"],))
+        conn.execute("DELETE FROM properties WHERE id=?", (d["id"],))
+    elif t == "deleteloan":
+        conn.execute("DELETE FROM loans WHERE id=?", (d["id"],))
     elif t == "settings":  # réglages : allocation cible, hypothèses de projection, paramètres fiscaux
         if d.get("key") not in DEFAULTS or not isinstance(d.get("value"), dict):
             raise ValueError("réglage inconnu : %s" % d.get("key"))
@@ -2166,14 +2335,14 @@ def ask_passphrase(confirm=False):
 
 
 # ---------------------------------------------------------------- initialisation
-TABLES = ("accounts", "assets", "positions", "prices", "flows", "recurring", "snapshots", "meta")
+TABLES = ("accounts", "assets", "positions", "prices", "flows", "recurring", "properties", "loans", "snapshots", "meta")
 FORMAT = "cairn-export"
 LEGACY_FORMATS = ("patrimoine-export",)
 FORMAT_VERSION = 1
 
 
 def _db_empty(conn):
-    return not conn.execute("SELECT COUNT(*) c FROM accounts").fetchone()["c"]
+    return not any(conn.execute("SELECT 1 FROM %s LIMIT 1" % t).fetchone() for t in ("accounts", "properties", "loans"))
 
 
 def _load_seed(conn, s):
@@ -2196,6 +2365,11 @@ def _load_seed(conn, s):
     for r in s.get("recurring", []):
         conn.execute("INSERT INTO recurring(account,amount,day,next_due,end,alloc,active,note) VALUES(?,?,?,?,?,?,1,?)",
                      (r["account"], r["amount"], r["day"], r["next_due"], r.get("end"), r.get("alloc", "prorata"), r.get("note", "")))
+    ids = {p["name"]: save_property(conn, p) for p in s.get("properties", [])}
+    for l in s.get("loans", []):  # 'property' : nom du bien financé
+        if l.get("property") and l["property"] not in ids:
+            raise ValueError("crédit %s : bien inconnu (%s)" % (l.get("name"), l["property"]))
+        save_loan(conn, dict(l, property=ids.get(l.get("property"))))
 
 
 def _load_full(conn, s):

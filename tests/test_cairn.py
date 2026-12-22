@@ -87,6 +87,10 @@ class T(unittest.TestCase):
         "benchmarks.guarantees.rows[].accounts", "benchmarks.guarantees.rows[].people[].who",
         "benchmarks.guarantees.rows[].people[].label", "benchmarks.guarantees.rows[].people[].value",
         "benchmarks.guarantees.rows[].people[].excess",
+        "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
+        "wealth.properties[].share", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
+        "wealth.properties[].debt", "wealth.loans[].name", "wealth.loans[].rate", "wealth.loans[].share", "wealth.loans[].end",
+        "wealth.loans[].balance", "wealth.loans[].monthly",
     )
 
     def test_mobile_reads_fields_present_in_export(self):
@@ -96,7 +100,9 @@ class T(unittest.TestCase):
         code = ("import cairn;c=cairn.connect();"
                 "cairn.do_op(c,{'type':'settings','key':'targets','value':{'targets':{'Actions':50,'Fonds euros':30,'Immobilier':20},"
                 "'expenses':2000,'horizon':2040}});"
-                "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':100000}})")
+                "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':100000}});"
+                "cairn.do_op(c,{'type':'saveproperty','name':'Maison','usage':'principale','value':300000});"
+                "cairn.do_op(c,{'type':'saveloan','name':'Prêt','rate':2,'payment':900,'end':'2040-01-05','property':1})")
         e = dict(os.environ, CAIRN_DB=self.db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
         self.assertEqual(subprocess.run([sys.executable, "-c", code], capture_output=True, env=e, cwd=ROOT).returncode, 0)
         a = os.path.join(self.d, "a.json"); run(self.db, "export", a)
@@ -943,7 +949,10 @@ class Annulation(unittest.TestCase):
                ("addaccount", dict(name="Neuf", kind="Livret", avail="Immédiat")), ("addasset", dict(name="Truc", cls="Actions")),
                ("editasset", dict(asset=self.asset, name="Autre", ticker="ft:x")),
                ("addrecurring", dict(account=self.pea, amount=5, day=1, next_due="2030-01-01")), ("editrecurring", dict(id=rec, amount=1)),
-               ("deleterecurring", dict(id=rec)), ("deleteflow", dict(id=flow)), ("settings", dict(key="tax", value={"tmi": 41}))]
+               ("deleterecurring", dict(id=rec)), ("deleteflow", dict(id=flow)),
+               ("saveproperty", dict(name="Maison", usage="principale", value=300000)), ("saveproperty", dict(id=1, name="Maison", usage="autre", value=1)),
+               ("saveloan", dict(name="Prêt", rate=2, payment=900, end="2040-01-05", property=1)),
+               ("deleteproperty", dict(id=1)), ("deleteloan", dict(id=1)), ("settings", dict(key="tax", value={"tmi": 41}))]
         states = []
         for t, k in ops:
             states.append(self.c._db_state(self.conn))
@@ -1005,6 +1014,107 @@ class Annulation(unittest.TestCase):
             self.op("income", account=self.pea, amount=1)
         self.assertEqual(len(self.copies()), 3)
         self.assertNotIn(first, self.copies())
+
+
+class ImmobilierCredits(unittest.TestCase):
+    def setUp(self):
+        self.c = load_cairn()
+        self.d = tempfile.mkdtemp()
+        self.c.DB = os.path.join(self.d, "p.db")
+        self.c.today = lambda: "2026-06-15"
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def w(self):
+        return self.c.build(self.conn)["wealth"]
+
+    def loan(self, **k):
+        return dict(dict(kind="amort", rate=0.0, payment=None, amount=None, first=None, end="2030-01-05"), **k)
+
+    def test_balance_matches_amortization_table(self):
+        """Tableau d'amortissement recalculé mois par mois : 200 000 € à 3 % sur 20 ans, première mensualité le 05/02/2020."""
+        import datetime as dt
+        i, n = 0.03 / 12, 240
+        pay = 200000 * i / (1 - (1 + i) ** -n)
+        l, left, y, m = self.loan(rate=3, payment=pay, end="2040-01-05"), 200000.0, 2020, 2
+        self.assertAlmostEqual(self.c.loan_balance(l, dt.date(2020, 2, 4)), left, places=4)
+        for _ in range(n):
+            left = left * (1 + i) - pay
+            self.assertAlmostEqual(self.c.loan_balance(l, dt.date(y, m, 5)), left, places=3)
+            self.assertAlmostEqual(self.c.loan_balance(l, dt.date(y, m, 28)), left, places=3)
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        self.assertEqual(self.c.loan_balance(l, dt.date(2041, 1, 1)), 0)
+
+    def test_zero_rate_deferred_infine_and_month_end(self):
+        import datetime as dt
+        b = self.c.loan_balance
+        self.assertEqual(b(self.loan(payment=100, end="2026-12-05"), dt.date(2026, 6, 15)), 600)
+        late = self.loan(payment=100, first="2030-01-05", end="2030-10-05")
+        self.assertEqual(b(late, dt.date(2026, 6, 15)), 1000)  # différé : rien n'est encore remboursé
+        self.assertEqual(b(late, dt.date(2030, 1, 5)), 900)
+        fine = self.loan(kind="infine", amount=50000, rate=2)
+        self.assertEqual([b(fine, dt.date(2030, 1, 4)), b(fine, dt.date(2030, 1, 5))], [50000, 0])
+        eom = self.loan(payment=100, end="2026-08-31")
+        self.assertEqual([b(eom, dt.date(2026, 6, 29)), b(eom, dt.date(2026, 6, 30))], [300, 200])
+
+    def test_net_wealth_and_share(self):
+        self.op("addaccount", name="L", kind="Livret", avail="Immédiat")
+        self.op("deposit", account="l", amount=10000, mode="cash")
+        before = self.c.build(self.conn)
+        self.assertFalse(before["wealth"]["any"])
+        self.assertEqual(before["wealth"]["net"], 10000)
+        self.op("saveproperty", name="Maison", usage="principale", value="300 000", share=50)
+        self.op("saveloan", name="Prêt", rate=0, payment=1000, insurance=20, end="2027-06-05", share=50, property=1)
+        o = self.c.build(self.conn)
+        w = o["wealth"]
+        self.assertEqual([w["property"], w["debt"], w["net"], w["monthly"]], [150000, 6000, 154000, 510])
+        self.assertEqual(w["properties"][0]["net"], 144000)
+        for k in ("total", "by_class", "allocation", "benchmarks", "projection"):  # les placements ne bougent pas
+            self.assertEqual(o[k], before[k], k)
+        self.assertAlmostEqual(w["points"][0]["net"], w["net"])
+        self.assertAlmostEqual(w["points"][1]["property"], 151500)
+        self.assertEqual(w["points"][1]["debt"], 0)
+        self.assertEqual([m["event"] for m in o["milestones"]], ["dernière mensualité"])
+        self.op("deleteproperty", id=1)
+        self.assertEqual([l["property"] for l in self.w()["loans"]], [None])
+
+    def test_sale_tax(self):
+        self.op("saveproperty", name="A", usage="principale", value=200000, price=100000, bought="2020-01-01")
+        self.op("saveproperty", name="B", usage="locatif", value=200000, price=100000, bought="2024-01-01")
+        self.op("saveproperty", name="C", usage="locatif", value=200000, price=100000, bought="1990-01-01")
+        self.op("saveproperty", name="D", usage="locatif", value=200000)
+        self.assertEqual({p["name"]: p["tax"] and round(p["tax"], 6) for p in self.w()["properties"]}, {"A": 0, "B": 36200, "C": 0, "D": None})
+
+    def test_rejects_bad_input(self):
+        p, l = dict(name="M", usage="principale", value=1), dict(name="P", rate=1, payment=1, end="2030-01-01")
+        for bad in ({"name": " "}, {"usage": "x"}, {"value": ""}, {"value": "abc"}, {"value": -1}, {"share": 101}, {"bought": "hier"}, {"id": 99}):
+            with self.assertRaises(ValueError, msg=bad):
+                self.op("saveproperty", **dict(p, **bad))
+        for bad in ({"end": ""}, {"payment": ""}, {"rate": -1}, {"first": "2031-01-01"}, {"property": 9}, {"kind": "infine"}, {"id": 99}):
+            with self.assertRaises(ValueError, msg=bad):
+                self.op("saveloan", **dict(l, **bad))
+        self.assertFalse(self.w()["any"])
+
+    def test_export_import_and_seed(self):
+        seed = os.path.join(self.d, "s.json")
+        with open(seed, "w", encoding="utf-8") as f:
+            json.dump({"accounts": [], "assets": [], "properties": [{"name": "Maison", "usage": "principale", "value": 300000}],
+                       "loans": [{"name": "Prêt", "rate": 2, "payment": 900, "end": "2040-01-05", "property": "Maison"}]}, f)
+        db, db2 = os.path.join(self.d, "a.db"), os.path.join(self.d, "b.db")
+        out, out2 = os.path.join(self.d, "a.json"), os.path.join(self.d, "b.json")
+        self.assertEqual(run(db, "init", seed).returncode, 0)
+        self.assertNotEqual(run(db, "import", seed).returncode, 0)  # base non vide, même sans compte
+        run(db, "export", out)
+        self.assertEqual(run(db2, "import", out).returncode, 0)
+        run(db2, "export", out2)
+        with open(out, encoding="utf-8") as f, open(out2, encoding="utf-8") as g:
+            a, b = json.load(f), json.load(g)
+        self.assertEqual(a["loans"], b["loans"])
+        self.assertEqual(a["view"]["wealth"], b["view"]["wealth"])
+        self.assertEqual(a["loans"][0]["property"], a["properties"][0]["id"])
 
 
 class Actualisation(unittest.TestCase):
