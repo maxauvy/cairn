@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS recurring(
   next_due TEXT, end TEXT, alloc TEXT DEFAULT 'prorata', active INTEGER DEFAULT 1, note TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS snapshots(date TEXT PRIMARY KEY, total REAL, tracked_value REAL, tracked_invested REAL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS undo(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, label TEXT, diff TEXT);
 """
 
 
@@ -1768,7 +1769,151 @@ def save_terms(conn, raw):
     return json.dumps(t, ensure_ascii=False)
 
 
+# ---------------------------------------------------------------- annulation et sauvegardes automatiques
+# Chaque opération enregistre dans la table 'undo' les seules valeurs qu'elle a changées : l'annuler ne touche pas aux
+# cours et versements récurrents arrivés depuis. Les photos (snapshots) sont exclues : celle du jour est refaite.
+UNDO_KEYS = {"accounts": ("id",), "assets": ("id",), "positions": ("account", "asset"), "prices": ("asset", "date"),
+             "flows": ("id",), "recurring": ("id",), "meta": ("key",)}
+UNDO_KEEP, BACKUP_KEEP = 50, 20
+# colonnes que l'actualisation des cours réécrit d'elle-même : leur changement n'empêche pas d'annuler
+UNDO_VOLATILE = {("assets", "last_status"), ("assets", "ticker")}
+
+
+def _db_state(conn):
+    return {t: {tuple(r[k] for k in ks): dict(r) for r in conn.execute("SELECT * FROM %s" % t)} for t, ks in UNDO_KEYS.items()}
+
+
+def _db_diff(a, b):
+    """[table, clé, avant, après] par ligne changée ; avant ou après vaut None pour une ligne ajoutée ou supprimée,
+    et ne contient que les colonnes changées pour une ligne modifiée."""
+    out = []
+    for t in UNDO_KEYS:
+        for k in list(a[t]) + [k for k in b[t] if k not in a[t]]:
+            x, y = a[t].get(k), b[t].get(k)
+            if x != y:
+                if x and y:
+                    cols = [c for c in x if x[c] != y[c]]
+                    x, y = {c: x[c] for c in cols}, {c: y[c] for c in cols}
+                out.append([t, list(k), x, y])
+    return out
+
+
+def backup_db(conn):
+    """Copie la base telle qu'enregistrée (sans l'opération en cours) dans 'sauvegardes', à côté d'elle ; garde les dernières."""
+    path = conn.execute("PRAGMA database_list").fetchone()["file"]
+    if not path:
+        return  # base en mémoire
+    d = os.path.join(os.path.dirname(path), "sauvegardes")
+    os.makedirs(d, exist_ok=True)
+    base = os.path.splitext(os.path.basename(path))[0]
+    dst = os.path.join(d, "%s-%s.db" % (base, dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")))
+    a, b = sqlite3.connect(path), sqlite3.connect(dst)
+    try:
+        a.backup(b)
+    finally:
+        a.close()
+        b.close()
+    shutil.copymode(path, dst)
+    mine = sorted(f for f in os.listdir(d) if re.match(re.escape(base) + r"-\d{8}-\d{6}-\d{6}\.db$", f))
+    for f in mine[:-BACKUP_KEEP]:
+        os.remove(os.path.join(d, f))
+
+
+def op_label(conn, d):
+    """Libellé d'une opération pour l'annulation, d'après la base avant l'opération."""
+    def name(table, i):
+        r = conn.execute("SELECT name FROM %s WHERE id=?" % table, (i,)).fetchone()
+        return r["name"] if r else str(i)
+    t = d["type"]
+    if t in ("deposit", "withdrawal", "income"):
+        what = {"deposit": "versement", "withdrawal": "retrait", "income": "dividendes ou intérêts"}[t]
+        return "%s de %s, %s" % (what, fmt_eur(abs(num(d["amount"]))), name("accounts", d["account"]))
+    if t in ("setprice", "acceptprice"):
+        return "cours de %s : %s" % (name("assets", d["asset"]), fmt_eur(num(d["price"])))
+    if t == "statement":
+        return "relevé, " + name("accounts", d["account"])
+    if t == "editaccount":
+        return "réglages du compte " + name("accounts", d["account"])
+    if t == "editasset":
+        return "modification de " + name("assets", d["asset"])
+    if t in ("addaccount", "addasset"):
+        return "%s %s" % ("nouveau compte" if t == "addaccount" else "nouvel actif", d["name"])
+    if t == "addrecurring":
+        return "nouveau versement récurrent, " + name("accounts", d["account"])
+    if t in ("deleteflow", "editrecurring", "deleterecurring"):
+        r = conn.execute("SELECT account, amount FROM %s WHERE id=?" % ("flows" if t == "deleteflow" else "recurring"), (d["id"],)).fetchone()
+        what = {"deleteflow": "suppression du versement", "editrecurring": "modification du versement récurrent",
+                "deleterecurring": "suppression du versement récurrent"}[t]
+        return "%s de %s, %s" % (what, fmt_eur(r["amount"]), name("accounts", r["account"])) if r else what
+    if t == "settings":
+        return "réglages : " + {"targets": "allocation", "projection": "projection", "tax": "fiscalité"}.get(d.get("key"), "")
+    return t
+
+
+def last_undo(conn):
+    r = conn.execute("SELECT id, at, label FROM undo ORDER BY id DESC LIMIT 1").fetchone()
+    return dict(r) if r else None
+
+
+def undo_op(conn, uid):
+    """Annule la dernière opération (uid : celle affichée, pour ne pas en annuler une autre). Refuse, sans rien modifier,
+    si une valeur à rétablir a changé depuis (par exemple des parts achetées par un versement récurrent)."""
+    u = conn.execute("SELECT * FROM undo ORDER BY id DESC LIMIT 1").fetchone()
+    if not u or u["id"] != uid:
+        raise ValueError("cette opération n'est plus la dernière : recharge la page")
+    for t, key, old, new in json.loads(u["diff"]):
+        where = " AND ".join("%s=?" % k for k in UNDO_KEYS[t])
+        row = conn.execute("SELECT * FROM %s WHERE %s" % (t, where), key).fetchone()
+        changed = (row is not None) if new is None else row is None or any(
+            row[c] != v for c, v in new.items() if (t, c) not in UNDO_VOLATILE)
+        if changed and t == "prices":
+            continue  # un cours plus récent a remplacé celui de l'opération : on le garde
+        if changed:
+            raise ValueError("impossible d'annuler « %s » : des données qu'elle a modifiées ont changé depuis (versement récurrent, "
+                             "par exemple). Corrige avec un relevé, ou reprends une copie du dossier « sauvegardes »" % u["label"])
+        if old is None:
+            conn.execute("DELETE FROM %s WHERE %s" % (t, where), key)
+            if t == "assets":
+                conn.execute("DELETE FROM prices WHERE asset=?", key)  # cours reçus depuis la création de l'actif
+        elif new is None:
+            conn.execute("INSERT INTO %s(%s) VALUES(%s)" % (t, ",".join(old), ",".join("?" * len(old))), list(old.values()))
+        else:
+            conn.execute("UPDATE %s SET %s WHERE %s" % (t, ",".join("%s=?" % c for c in old), where), list(old.values()) + key)
+    conn.execute("DELETE FROM undo WHERE id=?", (uid,))
+    return "Annulé : " + u["label"]
+
+
 def do_op(conn, d):
+    """Applique une opération en une seule transaction : tout est enregistré (avec de quoi l'annuler), ou rien."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")  # l'actualisation des cours n'écrit pas pendant ce temps
+    try:
+        if d["type"] == "undo":
+            note = undo_op(conn, d.get("id"))
+            backup_db(conn)
+        else:
+            before = _db_state(conn)
+            try:
+                label = op_label(conn, d)
+            except (KeyError, TypeError, ValueError):
+                label = str(d["type"])  # opération mal formée : apply_op donnera l'erreur
+            note = apply_op(conn, d)
+            diff = _db_diff(before, _db_state(conn))
+            if diff:
+                conn.execute("INSERT INTO undo(at,label,diff) VALUES(?,?,?)",
+                             (dt.datetime.now().strftime("%Y-%m-%d %H:%M"), label, json.dumps(diff, ensure_ascii=False)))
+                conn.execute("DELETE FROM undo WHERE id NOT IN (SELECT id FROM undo ORDER BY id DESC LIMIT ?)", (UNDO_KEEP,))
+                if d["type"] != "settings":  # enregistrés à chaque champ : ils chasseraient les copies utiles
+                    backup_db(conn)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    snapshot(conn)
+    return note
+
+
+def apply_op(conn, d):
     t = d["type"]
     note = None
     acct = d.get("account")
@@ -1864,8 +2009,6 @@ def do_op(conn, d):
         conn.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("settings:" + d["key"], json.dumps(d["value"], ensure_ascii=False)))
     else:
         raise ValueError("opération inconnue : %s" % t)
-    conn.commit()
-    snapshot(conn)
     return note
 
 
@@ -2193,6 +2336,21 @@ def start_refresh():
 
 
 # ---------------------------------------------------------------- serveur web
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def local_request(host, origin):
+    """Vrai si la requête s'adresse au serveur par un nom local et, si elle vient d'une page web, si cette page est le
+    tableau de bord lui-même. Sans ce contrôle, un site ouvert dans le même navigateur pourrait envoyer des opérations
+    (requête d'une autre origine) ou lire la base en faisant pointer son nom de domaine vers 127.0.0.1 (DNS rebinding)."""
+    try:
+        if urllib.parse.urlsplit("//" + (host or "")).hostname not in LOCAL_HOSTS:
+            return False
+    except ValueError:
+        return False
+    return origin is None or origin.lower() == "http://" + host.lower()  # pas d'Origin : navigation directe, curl
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -2205,13 +2363,22 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def _refused(self):
+        if local_request(self.headers.get("Host"), self.headers.get("Origin")):
+            return False
+        self.close_connection = True
+        self._send(403, json.dumps({"ok": False, "error": "requête refusée : elle ne vient pas du tableau de bord local"}))
+        return True
+
     def do_GET(self):
+        if self._refused():
+            return
         if self.path in ("/", "/index.html"):
             return self._send(200, open(os.path.join(HERE, "index.html"), "rb").read(), "text/html; charset=utf-8")
         if self.path == "/api/overview":
             conn = connect()
             try:
-                return self._send(200, json.dumps(build(conn)))
+                return self._send(200, json.dumps(dict(build(conn), undo=last_undo(conn))))
             finally:
                 conn.close()
         if self.path == "/api/refresh":
@@ -2240,6 +2407,8 @@ class H(BaseHTTPRequestHandler):
         self._send(404, "{}")
 
     def do_POST(self):
+        if self._refused():
+            return
         try:
             n = int(self.headers.get("Content-Length", 0))
             d = json.loads(self.rfile.read(n) or b"{}")
@@ -2249,7 +2418,7 @@ class H(BaseHTTPRequestHandler):
                     note = do_op(conn, d)
                     if d.get("type") == "acceptprice":
                         job_resolve(d["asset"], note)
-                    return self._send(200, json.dumps({"ok": True}))
+                    return self._send(200, json.dumps({"ok": True, "note": note}))
                 if self.path == "/api/refresh":
                     launched = start_refresh()
                     return self._send(200, json.dumps(dict(job_status(), ok=True, launched=launched)))
