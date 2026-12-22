@@ -23,7 +23,7 @@ Pour refaire la capture : base d'exemple dans un fichier à part (CAIRN_DB=…),
 - **Tout le patrimoine sur une page** : total, versé, plus-value, performance annualisée, montant net d'impôts si tout était retiré aujourd'hui.
 - **Cours automatiques par ISIN** (Financial Times, Boursorama, Euodia, Yahoo), avec garde-fous contre les cours aberrants ; saisie manuelle pour le reste.
 - **Versements mensuels programmés** ajoutés tout seuls, selon la répartition choisie.
-- **Allocation cible** : écart par classe d'actifs et répartition du prochain versement, sans rien vendre.
+- **Allocation cible** : écart par classe d'actifs, ventilation des versements programmés et répartition d'un versement ponctuel, sans rien vendre.
 - **Projection** mois par mois, avec fourchette, inflation, échéances et produits structurés modélisés.
 - **Fiscalité française** (barème 2026) : impôt estimé à la clôture de chaque compte, calendrier des dates où elle s'adoucit (PEA 5 ans, assurance-vie 8 ans…), guide des règles.
 - **Tes données restent chez toi** : le serveur n'écoute que sur `127.0.0.1`, la base vit dans `data/` (ignoré par git), import/export en JSON lisible.
@@ -92,9 +92,9 @@ Sans décision, rien n'est modifié et le cours est vérifié de nouveau à la p
 
 Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, clés `settings:*`), donc inclus dans les exports.
 
-- **Allocation** : tu fixes tes pourcentages cibles par classe d'actifs. Une classe sans cible (un livret de précaution, par exemple) est laissée de côté. Cairn affiche l'écart en euros et répartit le prochain versement (par défaut, l'épargne mensuelle programmée) sans rien vendre : les classes les plus en retard sont remplies d'abord, puis l'argent suit les cibles.
+- **Allocation** : tu fixes tes pourcentages cibles par classe d'actifs. Une classe sans cible (un livret de précaution, par exemple) est laissée de côté. Un total supérieur à 100 % est signalé et n'est pas enregistré. Cairn affiche l'écart en euros. Les versements récurrents, déjà fléchés, sont ventilés par classe d'après leurs supports et comparés à la cible. Pour un versement ponctuel, saisis un montant : Cairn le répartit sans rien vendre, les classes les plus en retard d'abord, puis selon les cibles.
   Des **repères usuels** l'accompagnent (règles courantes, pas des conseils) :
-  - *Épargne de précaution* : ce qui est sur les comptes à disponibilité « Immédiat », en mois de dépenses mensuelles (à saisir), avec les repères de 3 et 6 mois.
+  - *Épargne de précaution* : ce qui est sur les comptes à disponibilité « Immédiat », en mois de dépenses mensuelles (à saisir), avec les repères de 3 et 6 mois. Au-delà du nombre de mois à garder (6 par défaut, réglable), Cairn indique la part qui pourrait être placée ailleurs ; en dessous, ce qu'il manque.
   - *Part d'actions selon l'horizon* : d'après l'année où l'argent servira (saisie, sinon l'échéance du PER la plus proche), moins de 3 ans → profil prudent (0 à 20 % d'actions), 3 à 8 ans → équilibré (30 à 60 %), plus de 8 ans → dynamique (60 à 100 %). Actions et non coté comptent comme actions. Trois boutons remplissent les cibles d'un profil type, à ajuster.
   - *Concentration* : une ligne non diversifiée (action en direct, repérée par sa page FT, produit structuré, non coté) qui dépasse 10 % du patrimoine, tous comptes confondus, et un non coté au-delà de 10 % du patrimoine. Seuils réglables (0 désactive) ; les fonds et ETF ne sont pas concernés.
   - *Plafonds* : Livret A (22 950 €), LDDS (12 000 €) et LEP (10 000 €) sur le solde, PEA (150 000 €) et PEA-PME (225 000 €, avec le PEA) sur les versements cumulés. Le plafond se devine d'après le type et le nom du compte (un Livret Bleu compte comme un Livret A), ou se choisit dans sa fiche (champ `ceiling` dans un seed : `livretA`, `ldds`, `lep`, `pea`, `peapme` ou `none`). Un livret dont le plafond n'est pas reconnu est signalé. Cairn indique la place restante et la date où les versements récurrents l'atteindront ; l'encadré « À surveiller » prévient six mois avant, ou si un compte plein reçoit encore un versement récurrent.

@@ -383,13 +383,23 @@ function objectives() {
   return h + (v == "proj" ? projection() : v == "tax" ? tax() : allocation());
 }
 
+/* Versements récurrents par classe ; absent des exports plus anciens. */
+function scheduledCard() {
+  const P = O.scheduled, on = P ? P.rows.filter(r => r.amount > 0.005) : [];
+  if (!on.length) return "";
+  return `<div class="card"><h2>Déjà programmé</h2><p class="sub">${eur(P.total)} par mois, selon les supports de chaque versement.</p><div class="bars">${on.map((r, i) =>
+    `<div class="b"><div class="bl"><span>${E(r.cls)}</span><span>${eur(r.amount)} <span class="mut">· ${nf(1).format(r.pct * 100)} %</span></span></div>
+    <div class="track"><div class="fill" style="width:${r.pct * 100}%;background:${COL[i % COL.length]}"></div></div>
+    ${r.target == null ? "" : `<div class="bx">${nf(1).format(r.target_pct * 100)} % des classes ciblées, pour ${nf(1).format(r.target * 100)} % visés</div>`}</div>`).join("")}</div></div>`;
+}
+
 function allocation() {
   const A = O.allocation;
   if (!A) {
     const e = entries(O.by_class), tot = e.reduce((s, [, v]) => s + v, 0) || 1;
     return `<div class="card"><h2>Allocation</h2><p class="sub">Aucune cible fixée. Elles se règlent dans l'onglet Allocation, sur l'ordinateur.</p>
     <div class="bars">${e.map(([k, val], i) => `<div class="b"><div class="bl"><span>${E(k)}</span><span>${nf(1).format(val / tot * 100)} %</span></div>
-    <div class="track"><div class="fill" style="width:${val / tot * 100}%;background:${COL[i % COL.length]}"></div></div></div>`).join("")}</div></div>`;
+    <div class="track"><div class="fill" style="width:${val / tot * 100}%;background:${COL[i % COL.length]}"></div></div></div>`).join("")}</div></div>` + scheduledCard();
   }
   const rows = A.rows.filter(r => r.target != null), free = A.rows.filter(r => r.target == null);
   let h = `<div class="card"><h2>Allocation cible</h2><p class="sub">Écart à la cible, sur ${eur(A.base)} répartis.</p><div class="bars">`;
@@ -397,12 +407,12 @@ function allocation() {
     const now = r.pct * 100, tg = r.target * 100, sc = Math.max(100, now, tg) / 100;
     h += `<div class="b"><div class="bl"><span>${E(r.cls)}</span><span>${nf(1).format(now)} % <span class="mut">/ ${nf(1).format(tg)} %</span></span></div>
     <div class="track"><div class="fill" style="width:${now / sc}%;background:${COL[i % COL.length]}"></div><div class="mark" style="left:calc(${tg / sc}% - 1px)"></div></div>
-    <div class="bx">${Math.abs(r.gap) < 1 ? "à la cible" : r.gap > 0 ? `manque ${eur(r.gap)}` : `${eur(-r.gap)} au-dessus`}${r.plan ? ` · prochain versement : ${eur(r.plan)}` : ""}</div></div>`;
+    <div class="bx">${Math.abs(r.gap) < 1 ? "à la cible" : r.gap > 0 ? `manque ${eur(r.gap)}` : `${eur(-r.gap)} au-dessus`}${r.plan ? ` · à verser : ${eur(r.plan)}` : ""}</div></div>`;
   });
   h += `</div>`;
-  if (A.amount) h += `<p class="note">Répartition proposée pour un versement de ${eur(A.amount)}, sans rien vendre.</p>`;
+  if (A.amount) h += `<p class="note">Répartition proposée pour un versement ponctuel de ${eur(A.amount)}, sans rien vendre.</p>`;
   if (free.length) h += `<p class="note">Hors cible : ${free.map(r => `${E(r.cls)} (${eur(r.value)})`).join(", ")}.</p>`;
-  return h + `</div>`;
+  return h + `</div>` + scheduledCard();
 }
 
 function projection() {
