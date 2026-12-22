@@ -46,6 +46,85 @@ class T(unittest.TestCase):
         db2 = os.path.join(self.d, "q.db")
         self.assertEqual(run(db2, "import", a).returncode, 0)
 
+    # Champs de 'view' lus par mobile/app.js en plus de ses accès directs O.<clé> (vérifiés automatiquement).
+    # À compléter quand le mobile lit un champ de plus ; si un champ change de nom dans build(), ce test échoue.
+    MOBILE_READS = (
+        "today", "total", "tracked_invested", "tracked_gain", "tracked_gain_pct", "irr", "monthly", "incomplete",
+        "by_class", "by_kind", "by_avail", "history[].date", "history[].total", "history[].tracked_invested",
+        "accounts[].id", "accounts[].name", "accounts[].kind", "accounts[].avail", "accounts[].status", "accounts[].value",
+        "accounts[].invested", "accounts[].gain", "accounts[].gain_pct", "accounts[].irr", "accounts[].cash", "accounts[].monthly",
+        "accounts[].opened", "accounts[].maturity", "accounts[].note", "accounts[].track_perf", "accounts[].flows[].date",
+        "accounts[].flows[].amount", "accounts[].flows[].label", "accounts[].institution", "accounts[].holder", "accounts[].joint_share",
+        "accounts[].positions[].name", "accounts[].positions[].qty", "accounts[].positions[].price", "accounts[].positions[].price_date",
+        "accounts[].positions[].value", "accounts[].positions[].gain", "accounts[].positions[].avg_cost", "accounts[].positions[].cls",
+        "accounts[].positions[].isin", "accounts[].positions[].stale", "accounts[].positions[].maturity", "accounts[].positions[].struct",
+        "milestones[].date", "milestones[].account", "milestones[].kind", "milestones[].title", "milestones[].event",
+        "milestones[].detail", "milestones[].overdue", "milestones[].days", "milestones[].value",
+        "allocation.base", "allocation.amount", "allocation.out", "allocation.rows[].cls", "allocation.rows[].value",
+        "allocation.rows[].pct", "allocation.rows[].target", "allocation.rows[].gap", "allocation.rows[].plan", "allocation.rows[].out",
+        "scheduled.total", "scheduled.rows[].cls", "scheduled.rows[].amount", "scheduled.rows[].pct", "scheduled.rows[].target",
+        "projection.years", "projection.curve", "projection.final", "projection.final_real", "projection.contributed",
+        "projection.monthly_contrib", "projection.goal", "projection.goal_real", "projection.goal_mode", "projection.goal_reached",
+        "projection.points[].year", "projection.points[].nominal", "projection.points[].real", "projection.points[].low",
+        "projection.points[].high", "projection.points[].contributed", "projection.maturities[].name", "projection.maturities[].value",
+        "settings.projection.inflation", "settings.projection.spread", "settings.projection.returns", "settings.projection.swr",
+        "settings.targets.band_abs", "settings.targets.band_rel",
+        "tax.gross", "tax.tax", "tax.net", "tax.rows[].name", "tax.rows[].rule", "tax.rows[].net", "tax.rows[].tax",
+        "tax.rows[].next", "tax.rows[].warnings",
+        "benchmarks.cushion.value", "benchmarks.cushion.expenses", "benchmarks.cushion.months", "benchmarks.cushion.keep",
+        "benchmarks.cushion.keep_months", "benchmarks.cushion.surplus", "benchmarks.horizon.year", "benchmarks.horizon.years",
+        "benchmarks.horizon.low", "benchmarks.horizon.high", "benchmarks.horizon.profile", "benchmarks.horizon.source",
+        "benchmarks.risky", "benchmarks.risky_target", "benchmarks.concentration.line_max", "benchmarks.concentration.unlisted",
+        "benchmarks.concentration.unlisted_max", "benchmarks.concentration.unlisted_over", "benchmarks.concentration.top",
+        "benchmarks.concentration.lines[].name", "benchmarks.concentration.lines[].cls", "benchmarks.concentration.lines[].pct",
+        "benchmarks.concentration.lines[].accounts", "benchmarks.ceilings.pea_combined", "benchmarks.ceilings.unknown",
+        "benchmarks.ceilings.rows[].id", "benchmarks.ceilings.rows[].name", "benchmarks.ceilings.rows[].label",
+        "benchmarks.ceilings.rows[].cap", "benchmarks.ceilings.rows[].base", "benchmarks.ceilings.rows[].left",
+        "benchmarks.ceilings.rows[].monthly", "benchmarks.ceilings.rows[].full", "benchmarks.ceilings.rows[].when",
+        "benchmarks.ceilings.rows[].guessed", "benchmarks.guarantees.over", "benchmarks.guarantees.missing",
+        "benchmarks.guarantees.rows[].institution", "benchmarks.guarantees.rows[].known", "benchmarks.guarantees.rows[].label",
+        "benchmarks.guarantees.rows[].cap", "benchmarks.guarantees.rows[].value", "benchmarks.guarantees.rows[].excess",
+        "benchmarks.guarantees.rows[].accounts", "benchmarks.guarantees.rows[].people[].who",
+        "benchmarks.guarantees.rows[].people[].label", "benchmarks.guarantees.rows[].people[].value",
+        "benchmarks.guarantees.rows[].people[].excess",
+    )
+
+    def test_mobile_reads_fields_present_in_export(self):
+        """Contrat export ↔ version mobile : chaque champ que mobile/app.js lit existe dans 'view'."""
+        import re
+        run(self.db, "init", EX)
+        code = ("import cairn;c=cairn.connect();"
+                "cairn.do_op(c,{'type':'settings','key':'targets','value':{'targets':{'Actions':50,'Fonds euros':30,'Immobilier':20},"
+                "'expenses':2000,'horizon':2040}});"
+                "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':100000}})")
+        e = dict(os.environ, CAIRN_DB=self.db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
+        self.assertEqual(subprocess.run([sys.executable, "-c", code], capture_output=True, env=e, cwd=ROOT).returncode, 0)
+        a = os.path.join(self.d, "a.json"); run(self.db, "export", a)
+        with open(a, encoding="utf-8") as f:
+            v = json.load(f)["view"]
+        with open(os.path.join(ROOT, "mobile", "app.js"), encoding="utf-8") as f:
+            direct = set(re.findall(r"\bO\.([a-z_]+)", f.read()))
+        missing = sorted(k for k in direct if k not in v)
+        for path in self.MOBILE_READS:
+            nodes = [v]
+            for part in path.split("."):
+                key, many = part[:-2] if part.endswith("[]") else part, part.endswith("[]")
+                nxt = []
+                for n in nodes:
+                    if not isinstance(n, dict) or key not in n:
+                        missing.append(path); nxt = []; break
+                    if many:
+                        nxt += n[key] if n[key] else []
+                    elif n[key] is not None:
+                        nxt.append(n[key])
+                else:
+                    if many and not nxt:
+                        self.fail("liste vide dans les données de test, champ non vérifié : " + path)
+                    nodes = nxt
+                    continue
+                break
+        self.assertEqual(missing, [], "champs lus par mobile/app.js absents de l'export")
+
     def test_encrypted_export_roundtrip(self):
         """export --encrypt : rien de lisible dans le fichier ; import le restaure avec la bonne phrase de passe seulement."""
         run(self.db, "init", EX)

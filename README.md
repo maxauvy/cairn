@@ -181,7 +181,7 @@ PBKDF2-SHA256 (600 000 itérations, sel aléatoire) puis AES-256-GCM, qui détec
 
 ## Version mobile (lecture seule)
 
-[maxauvy.github.io/cairn](https://maxauvy.github.io/cairn/) affiche un export sur le téléphone : patrimoine, courbe et projection, répartition, comptes et supports, allocation, fiscalité, calendrier. Rien ne s'y modifie.
+[maxauvy.github.io/cairn](https://maxauvy.github.io/cairn/) affiche un export sur le téléphone : patrimoine, points « À surveiller », courbe et projection avec les jalons, répartition, comptes et supports (établissement, titulaire, plafond, garantie), allocation et tolérance, repères (épargne de précaution, horizon, concentration, plafonds, garanties), fiscalité, calendrier. Rien ne s'y modifie : les réglages (cibles, dépenses, année du besoin…) se font sur l'ordinateur.
 
 1. Sur l'ordinateur : « Exporter » sous l'en-tête du tableau de bord, puis « Exporter chiffré » avec une phrase de passe (12 caractères au moins, ou « Proposer une phrase de passe »).
 2. Envoyer le fichier sur le téléphone (AirDrop, iCloud Drive, câble…) et l'ouvrir dans la page avec « Ouvrir un export Cairn », puis saisir la phrase de passe.
@@ -189,9 +189,9 @@ PBKDF2-SHA256 (600 000 itérations, sel aléatoire) puis AES-256-GCM, qui détec
 
 - **Chiffrement** : voir [Chiffrement](#chiffrement). `./cairn export --encrypt` produit aussi un fichier lisible par la version mobile. Phrase de passe perdue : il suffit de refaire un export avec une nouvelle.
 - **Données** : la page est un lecteur vide ; elle n'envoie rien (sa politique de sécurité interdit toute requête vers un autre site). Un export chiffré reste chiffré dans le stockage du navigateur ; le contenu déchiffré n'est gardé que le temps de la session, et la phrase de passe est redemandée à chaque ouverture de l'app (ou après « Verrouiller »). Un export en clair est accepté aussi, et gardé tel quel. « Effacer les données de ce téléphone » dans le menu « … ».
-- **Rien n'est recalculé** : les chiffres sont ceux du desktop le jour de l'export (date affichée en haut, en orange après 30 jours). Un export fait avant la version mobile n'a pas de `view` : la page demande d'en refaire un.
+- **Rien n'est recalculé** : les chiffres sont ceux du desktop le jour de l'export (date affichée en haut, en orange après 30 jours). Un export fait avant la version mobile n'a pas de `view` : la page demande d'en refaire un. Un export plus ancien que la page s'ouvre, sans les parties qu'il ne contient pas (repères, par exemple).
 - **Comme une app** : « Sur l'écran d'accueil » (Safari : Partager) ou « Installer l'application » (Chrome). La page marche ensuite hors connexion.
-- **Code** : dossier `mobile/` (HTML, CSS et JS sans dépendance), publié sur GitHub Pages par `.github/workflows/pages.yml` à chaque modification sur `main`. En local : `python3 -m http.server 8770 --directory mobile`. Après une modification, changer `VERSION` dans `mobile/sw.js` pour que les téléphones prennent la nouvelle version.
+- **Code** : dossier `mobile/` (HTML, CSS et JS sans dépendance), publié sur GitHub Pages par `.github/workflows/pages.yml` à chaque modification sur `main`. En local : `python3 -m http.server 8770 --directory mobile`. Après une modification, changer `VERSION` dans `mobile/sw.js` pour que les téléphones prennent la nouvelle version. Les champs de l'export lus par la page sont listés dans `MOBILE_READS` (tests) : un test échoue si `build()` en renomme un.
 
 ## Règles de calcul
 - Versé = somme des versements datés. Plus-value = valeur − versé.
