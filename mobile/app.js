@@ -235,7 +235,9 @@ function overview() {
     <div><span>Versé sur les investissements</span><b>${eur(O.tracked_invested)}</b></div>
     <div><span>Performance annualisée</span><b class="${sign(O.irr)}">${O.irr == null ? "—" : pct(O.irr)}</b></div>
     <div><span>Épargne programmée</span><b>${O.monthly ? eur(O.monthly) + " / mois" : "—"}</b></div>
-    <div><span>Comptes</span><b>${O.accounts.length}</b></div></div>`;
+    <div><span>Comptes</span><b>${O.accounts.length}</b></div>
+    ${O.compare && O.compare.total ? `<div><span>Écart avec l'indice ${E(O.compare.name)}</span><b class="${sign(O.compare.total.diff)}">${seur(O.compare.total.diff)}</b></div>` : ""}
+    ${O.fees && O.fees.base ? `<div><span>Frais estimés par an</span><b>${eur(O.fees.yearly)}</b></div>` : ""}</div>`;
   if (O.irr == null && O.tracked_invested) h += `<p class="note">Performance annualisée affichée quand la moitié du capital a plus d'un an.</p>`;
   h += `</div>` + alerts() + (w ? realEstate(w) : "");
 

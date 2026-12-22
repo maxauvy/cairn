@@ -87,7 +87,7 @@ class T(unittest.TestCase):
         "benchmarks.guarantees.rows[].accounts", "benchmarks.guarantees.rows[].people[].who",
         "benchmarks.guarantees.rows[].people[].label", "benchmarks.guarantees.rows[].people[].value",
         "benchmarks.guarantees.rows[].people[].excess",
-        "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
+        "compare.name", "compare.total.diff", "fees.base", "fees.yearly", "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
         "wealth.properties[].share", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
         "wealth.properties[].debt", "wealth.loans[].name", "wealth.loans[].rate", "wealth.loans[].share", "wealth.loans[].end",
         "wealth.loans[].balance", "wealth.loans[].monthly",
@@ -97,7 +97,7 @@ class T(unittest.TestCase):
         """Contrat export ↔ version mobile : chaque champ que mobile/app.js lit existe dans 'view'."""
         import re
         run(self.db, "init", EX)
-        code = ("import cairn;c=cairn.connect();"
+        code = ("import cairn;c=cairn.connect();cairn.update_benchmark(c);"
                 "cairn.do_op(c,{'type':'settings','key':'targets','value':{'targets':{'Actions':50,'Fonds euros':30,'Immobilier':20},"
                 "'expenses':2000,'horizon':2040}});"
                 "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':100000}});"
@@ -1014,6 +1014,100 @@ class Annulation(unittest.TestCase):
             self.op("income", account=self.pea, amount=1)
         self.assertEqual(len(self.copies()), 3)
         self.assertNotIn(first, self.copies())
+
+
+class IndiceEtFrais(unittest.TestCase):
+    def setUp(self):
+        self.c = load_cairn()
+        self.d = tempfile.mkdtemp()
+        self.c.DB = os.path.join(self.d, "p.db")
+        self.c.today = lambda: "2026-06-15"
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        self.op("addaccount", name="AV", kind="AV", avail="Disponible", opened="2020-01-01")
+        self.op("addasset", name="Fonds", cls="Actions", source="manual")
+        self.op("setprice", asset="fonds", price=10)
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def bench(self, *rows):
+        self.conn.executemany("INSERT OR REPLACE INTO benchmark VALUES(?,?)", rows)
+        self.conn.commit()
+
+    def test_same_flows_on_index(self):
+        self.op("deposit", account="av", amount=1000, date="2024-06-15", mode="asset:fonds")
+        self.op("withdrawal", account="av", amount=300, date="2025-06-14", mode="asset:fonds")
+        self.assertEqual(self.c.build(self.conn)["compare"]["missing"], ["AV"])  # pas encore d'historique
+        self.bench(("2024-06-14", 50), ("2025-06-13", 60), ("2026-06-12", 80))  # week-ends : dernière clôture
+        x = self.c.build(self.conn)["compare"]
+        self.assertAlmostEqual(x["total"]["index_value"], (1000 / 50 - 300 / 60) * 80)
+        self.assertAlmostEqual(x["total"]["diff"], 700 - 1200)
+        self.assertAlmostEqual(x["total"]["irr"], 0, places=6)
+        self.assertGreater(x["total"]["index_irr"], 0.2)
+        self.assertEqual(x["rows"][0]["index_value"], x["total"]["index_value"])
+
+    def test_flow_older_than_index_is_not_compared(self):
+        self.op("deposit", account="av", amount=1000, date="2005-01-03", mode="asset:fonds")
+        self.bench(("2010-01-04", 20), ("2026-06-12", 80))
+        x = self.c.build(self.conn)["compare"]
+        self.assertEqual((x["total"], x["missing"]), (None, ["AV"]))
+
+    def test_curve_ignores_snapshots_with_other_flows(self):
+        self.op("deposit", account="av", amount=1000, date="2026-01-05", mode="asset:fonds")
+        self.bench(*[("2026-%02d-05" % m, 50 + m) for m in range(1, 7)], ("2026-06-12", 60))
+        for d, inv in (("2026-02-05", 0), ("2026-03-05", 1000), ("2026-04-05", 1000)):
+            self.conn.execute("INSERT INTO snapshots VALUES(?,?,?,?)", (d, 1000, 1000, inv))
+        self.assertEqual([p[0] for p in self.c.build(self.conn)["compare"]["curve"]], ["2026-03-05", "2026-04-05", "2026-06-15"])
+
+    HIST = ('<tr><td class="x"><span class="a">Friday, June 12, 2026</span><span class="b">Fri, Jun 12, 2026</span></td><td>1,130.79</td>'
+            '<td>1,131.00</td><td>1,129.00</td><td>1,130.57</td><td><span class="a">56,642</span></td></tr>')
+
+    def test_history_download_and_split(self):
+        self.op("deposit", account="av", amount=1000, date="2024-06-15", mode="asset:fonds")
+        self.c.http_get = lambda url, timeout=15: json.dumps({"html": "<table><tr><th>Date</th></tr>" + self.HIST + "</table>"})
+        self.assertEqual(self.c.ft_history("1", "2024-01-01", "2026-06-15"), [("2026-06-12", 1130.57)])
+        calls = []
+        def hist(k):
+            def f(xid, start, end):
+                calls.append(start)
+                return [(d, p / k) for d, p in (("2024-06-10", 50.0), ("2026-06-11", 80.0), ("2026-06-12", 81.0)) if d >= start]
+            return f
+        rows = lambda: [r[1] for r in self.conn.execute("SELECT * FROM benchmark ORDER BY date")]
+        self.c.ft_history = hist(1); self.c.update_benchmark(self.conn); self.c.update_benchmark(self.conn)
+        self.assertEqual(calls, ["2024-06-05", "2026-06-02"])  # puis seulement les derniers jours
+        self.c.ft_history = hist(10); self.c.update_benchmark(self.conn)  # parts divisées par 10 : tout est repris
+        self.assertEqual(rows(), [5.0, 8.0, 8.1])
+        def boom(*a): raise OSError("réseau")
+        self.c.ft_history = boom; self.c.update_benchmark(self.conn)
+        self.assertEqual(rows(), [5.0, 8.0, 8.1])
+
+    def test_fees(self):
+        self.op("addasset", name="Euro", cls="Fonds euros", source="manual"); self.op("setprice", asset="euro", price=1)
+        self.op("statement", account="av", positions=[{"asset": "fonds", "qty": 100}, {"asset": "euro", "qty": 1000}], cash=0)
+        f = lambda: self.c.build(self.conn)["fees"]
+        self.assertEqual(f()["missing"], ["Fonds", "contrat AV"])
+        self.conn.execute("UPDATE assets SET fee_auto=1.5 WHERE id='fonds'"); self.conn.commit()
+        self.op("editaccount", account="av", fee="0,6")
+        x = f()
+        self.assertEqual((x["missing"], round(x["support"], 6), round(x["contract"], 6)), ([], 15, 6))  # contrat : pas sur le fonds euros
+        self.assertAlmostEqual(x["rate"], 21 / 2000)
+        g = (0.05 + 0.025) / 2
+        self.assertAlmostEqual(x["impact"], 2000 * (1 + g) ** 20 * (1 - (1 - 21 / 2000) ** 20), places=4)
+        self.op("editasset", asset="fonds", fee="2")
+        self.assertEqual(f()["support"], 20)  # la saisie l'emporte
+        self.op("editasset", asset="fonds", fee="")
+        self.assertEqual(f()["support"], 15)
+        for bad in ("-1", "abc", "50"):
+            with self.assertRaises(ValueError):
+                self.op("editasset", asset="fonds", fee=bad)
+
+    def test_fee_read_on_pages(self):
+        self.assertEqual(self.c.ft_fee("<th>Ongoing charge</th><td>0.20%</td>"), 0.2)
+        self.assertIsNone(self.c.ft_fee("<th>Ongoing charge</th><td>--</td>"))
+        self.assertEqual(self.c.bourso_fee("<p>Droits d&#039;entrée * 4 %</p><p>Frais courant <i>dont frais de gestion</i></p><p>1,8 %</p><p>1,5 %</p>"), 1.8)
+        self.assertEqual(self.c.bourso_fee("<li>Frais d'entrée</li><li>0 %</li><li>Frais de gestion maximum</li><li>0,2 %</li>"), 0.2)
+        self.assertIsNone(self.c.bourso_fee("<p>Frais de notaire</p>"))
 
 
 class ImmobilierCredits(unittest.TestCase):

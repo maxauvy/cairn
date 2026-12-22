@@ -22,6 +22,7 @@ Pour refaire la capture : base d'exemple dans un fichier à part (CAIRN_DB=…),
 
 - **Tout le patrimoine sur une page** : total, versé, plus-value, performance annualisée, montant net d'impôts si tout était retiré aujourd'hui.
 - **Patrimoine net** : biens immobiliers et crédits à côté des placements, avec le capital restant dû calculé mois par mois.
+- **Performance et frais** : tes versements comparés aux mêmes versements sur un ETF MSCI World, et le coût annuel de tes supports et contrats.
 - **Cours automatiques par ISIN** (Financial Times, Boursorama, Euodia, Yahoo), avec garde-fous contre les cours aberrants ; saisie manuelle pour le reste.
 - **Versements mensuels programmés** ajoutés tout seuls, selon la répartition choisie.
 - **Allocation cible** : écart par classe d'actifs, ventilation des versements programmés et répartition d'un versement ponctuel, sans rien vendre.
@@ -36,6 +37,7 @@ Python 3.8+, aucune dépendance à installer.
 - [Démarrage](#démarrage)
 - [Utilisation courante](#utilisation-courante)
 - [Objectifs : allocation, projection, fiscalité](#objectifs--allocation-projection-fiscalité)
+- [Performance et frais](#performance-et-frais)
 - [Immobilier et crédits](#immobilier-et-crédits)
 - [Produits structurés](#produits-structurés)
 - [Échéances et calendrier fiscal](#échéances-et-calendrier-fiscal)
@@ -115,6 +117,18 @@ Trois onglets. Leurs réglages sont enregistrés dans la base (table `meta`, cl�
   - Compte à terme : intérêts imposés à la flat tax quand la banque les verse, donc aucun impôt déduit à la clôture ; les intérêts courus ne sont pas estimés.
 
   Estimation simplifiée : gain = valeur − versements nets, pas de report de moins-values, prélèvements sociaux déjà payés sur le fonds euros non déduits, surtaxe immobilière ignorée. Les taux sont modifiables dans l'onglet.
+
+## Performance et frais
+
+Onglet **Performance**.
+
+- **Indice de référence** : Cairn calcule ce que vaudraient les mêmes versements et retraits, aux mêmes dates, sur l'ETF iShares Core MSCI World (IWDA, capitalisant, coté en euros, 0,20 % de frais compris dans son cours). Chaque mouvement prend la clôture du jour, ou la dernière connue. Seuls les comptes dont la performance est suivie sont comparés, un par un et au total. L'historique (table `benchmark`) vient du Financial Times et se complète à chaque actualisation ; la cotation a commencé fin 2009, donc un compte aux versements plus anciens n'est pas comparé. L'indice est composé uniquement d'actions : l'écart d'un compte prudent mesure surtout son risque plus faible.
+- **Courbe** : construite sur les photos du patrimoine, en ne gardant que les jours où la photo compte les mêmes versements que l'historique actuel.
+- **Frais des supports** : frais courants (ou de gestion, pour un ETF lu sur Boursorama) relevés pendant l'actualisation sur la page FT ou Boursorama, au plus une recherche par mois si rien n'est trouvé. Une saisie est prioritaire ; vider le champ revient à la valeur trouvée. Ils sont déjà déduits des cours. Fonds euros, actions en direct et produits structurés sont comptés sans frais de support.
+- **Frais des contrats** : à saisir, en % par an ; appliqués à tous les supports sauf le fonds euros (rendement annoncé net) et les liquidités.
+- **Coût sur l'horizon** : écart entre la projection des supports détenus et des versements actuels avec et sans ces frais, en prenant les rendements supposés comme des rendements avant frais. L'onglet Projection, lui, n'en déduit aucun. Un frais inconnu compte pour 0 et est signalé.
+
+Frais d'entrée, de courtage, d'arbitrage et commissions de performance ne sont pas suivis. Dans un seed : champ `fee` (% par an) d'un compte ou d'un actif.
 
 ## Immobilier et crédits
 
@@ -229,7 +243,7 @@ python3 -m unittest discover -s tests     # sans réseau (cours simulés)
 `CAIRN_MOCK=1` simule les cours ; `CAIRN_TODAY=AAAA-MM-JJ` force la date.
 
 ## Sécurité
-Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Il refuse les requêtes envoyées par un autre site ouvert dans ton navigateur (en-tête `Origin`) et celles adressées à un autre nom que `127.0.0.1` ou `localhost` (en-tête `Host`). Seules sorties réseau : requêtes de cours (ISIN, symboles, taux de change) vers FT, Boursorama, Euodia et Yahoo, niveaux d'indices vers SGX (`api.sgx.com`) et taux vers la BCE (`data-api.ecb.europa.eu`).
+Le serveur n'écoute que sur 127.0.0.1 et n'a pas d'authentification : ne l'expose jamais sur un réseau. Il refuse les requêtes envoyées par un autre site ouvert dans ton navigateur (en-tête `Origin`) et celles adressées à un autre nom que `127.0.0.1` ou `localhost` (en-tête `Host`). Seules sorties réseau : requêtes de cours, de frais et d'historique de l'indice (ISIN, symboles, taux de change, date du premier versement suivi) vers FT, Boursorama, Euodia et Yahoo, niveaux d'indices vers SGX (`api.sgx.com`) et taux vers la BCE (`data-api.ecb.europa.eu`).
 
 ## Licence
 [MIT](LICENSE) : réutilisation, modification et redistribution libres, à condition de conserver la mention de copyright. Logiciel fourni sans garantie : les calculs (performance, projection, fiscalité) sont des estimations, pas des conseils financiers ou fiscaux.

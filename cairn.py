@@ -13,7 +13,7 @@ Commandes :
   python3 cairn.py export [fichier]   exporte toute la base en JSON (restaurable par import, lisible par la version mobile)
                                       --encrypt : chiffré par une phrase de passe (demandée, ou CAIRN_PASSPHRASE)
 """
-import argparse, base64, calendar, getpass, hashlib, hmac, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
+import argparse, base64, bisect, calendar, getpass, hashlib, hmac, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
 import unicodedata
 import threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 from html import unescape as html_unescape
@@ -39,10 +39,11 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
   track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT,
-  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT, holder TEXT, joint_share REAL);
+  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT, holder TEXT, joint_share REAL, fee REAL);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
-  ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT, terms TEXT);
+  ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT, terms TEXT,
+  fee REAL, fee_auto REAL, fee_date TEXT);
 CREATE TABLE IF NOT EXISTS positions(
   account TEXT, asset TEXT, qty REAL, avg_cost REAL, PRIMARY KEY(account, asset));
 CREATE TABLE IF NOT EXISTS prices(
@@ -59,6 +60,7 @@ CREATE TABLE IF NOT EXISTS properties(
 CREATE TABLE IF NOT EXISTS loans(
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, kind TEXT, rate REAL, payment REAL, amount REAL, first TEXT, end TEXT,
   insurance REAL DEFAULT 0, share REAL DEFAULT 100, property INTEGER);
+CREATE TABLE IF NOT EXISTS benchmark(date TEXT PRIMARY KEY, price REAL);
 CREATE TABLE IF NOT EXISTS undo(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, label TEXT, diff TEXT);
 """
 
@@ -83,7 +85,8 @@ def connect():
     for table, col, typ in (("accounts", "maturity", "TEXT"), ("assets", "maturity", "TEXT"), ("assets", "terms", "TEXT"),
                             ("accounts", "anniv_exit", "INTEGER DEFAULT 0"), ("accounts", "ceiling", "TEXT"),
                             ("accounts", "institution", "TEXT"), ("accounts", "guarantee", "TEXT"),
-                            ("accounts", "holder", "TEXT"), ("accounts", "joint_share", "REAL")):
+                            ("accounts", "holder", "TEXT"), ("accounts", "joint_share", "REAL"), ("accounts", "fee", "REAL"),
+                            ("assets", "fee", "REAL"), ("assets", "fee_auto", "REAL"), ("assets", "fee_date", "TEXT")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
             conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, typ))
     return conn
@@ -181,17 +184,31 @@ def isin_ok(isin):
 
 
 _fx = {}  # taux de change de l'actualisation en cours
+_fees = {}  # ISIN -> frais annuels (%) lus pendant l'actualisation
 
 
 def ft_quote(path):
-    """Cours, devise, ISIN cités et nom affichés sur une page de cotation FT (ex. 'etfs/tearsheet/summary?s=IWDA:AEX:EUR')."""
+    """Cours, devise, ISIN cités, nom et frais courants (ou None) affichés sur une page de cotation FT (ex. 'etfs/tearsheet/summary?s=IWDA:AEX:EUR')."""
     html = http_get(FT + path)
     m = re.search(r'Price \(([A-Za-z]{3})\)</span><span class="mod-ui-data-list__value">([0-9][0-9,]*(?:\.[0-9]+)?)<', html)
     if not m:
         raise RuntimeError("pas de cours sur la page FT")
     name = re.search(r'class="mod-tearsheet-overview__header__name[^"]*">([^<]+)<', html)
     return (float(m.group(2).replace(",", "")), m.group(1), set(re.findall(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b", html)),
-            name.group(1).strip() if name else "")
+            name.group(1).strip() if name else "", ft_fee(html))
+
+
+def ft_fee(html):
+    m = re.search(r"Ongoing charge</th><td>\s*([0-9.]+)%", html)
+    return float(m.group(1)) if m else None
+
+
+def bourso_fee(page):
+    """Frais courants d'un fonds, ou frais de gestion maximum d'un ETF, affichés par Boursorama (% par an, ou None)."""
+    txt = re.sub(r"\s+", " ", html_unescape(re.sub(r"<[^>]+>", " ", page)))
+    m = (re.search(r"Frais courants?(?: dont frais de gestion)? ([0-9]+(?:,[0-9]+)?) ?%", txt)
+         or re.search(r"Frais de gestion maximum ([0-9]+(?:,[0-9]+)?) ?%", txt))
+    return num_fr(m.group(1)) if m else None
 
 
 def fx_to_eur(cur):
@@ -259,10 +276,11 @@ def fetch_ft(asset, log=_nolog):
             tried.add(path)
             sym = path.split("s=")[-1]
             try:
-                price, cur, isins, name = ft_quote(path)
+                price, cur, isins, name, fee = ft_quote(path)
                 equity = path.startswith("equities/")
                 if not equity and isin not in isins:
                     raise RuntimeError("page d'un autre titre")
+                _fees[isin] = fee
                 src = "ft:" + sym + ("" if cur == "EUR" else " (%s→EUR)" % cur)
                 if equity:  # FT n'affiche pas l'ISIN des actions : le nom permet de repérer une erreur
                     src += " · %s (action : vérifie le nom)" % (name or "?")
@@ -329,6 +347,7 @@ def fetch_bourso(asset, log=_nolog):
     price, cur, shown, name, sym, date, indicative = bourso_quote(page)
     if shown != isin:
         raise RuntimeError("page d'un autre titre (%s)" % shown)
+    _fees[isin] = bourso_fee(page)
     log("Boursorama : %s (%s), %s %s%s" % (name or sym, sym, ("%g" % price).replace(".", ","), cur, " au %s" % date if date else ""))
     # La recherche mène parfois à une place abandonnée (ex. une cotation londonienne arrêtée depuis des années).
     if date and (D(today()) - D(date)).days > STALE_DAYS:
@@ -478,6 +497,27 @@ def fetch_ecb(asset, log=_nolog):
     return float(r["OBS_VALUE"]), None, "ecb:%s · %s" % (key.split(".")[-2] if "." in key else key, title), per[:10]
 
 
+def find_fee(a, price_src, state, log=_nolog):
+    """Frais annuels d'un support : lus sur la page qui a donné le cours, sinon cherchés sur Boursorama (une fois par mois).
+    Retourne (frais en % ou None, vrai si la recherche a eu lieu)."""
+    if MOCK or not a["isin"] or a["cls"] in FEE_FREE or "equities/" in (a["ticker"] or "") or "(action :" in (price_src or ""):
+        return None, False
+    if _fees.get(a["isin"]) is not None:
+        return _fees[a["isin"]], True
+    if a["fee_date"] and (D(today()) - D(a["fee_date"])).days < 30:
+        return None, False
+    if (price_src or "").startswith("boursorama:") or "Boursorama" in state.get("blocked", ()):
+        return None, True
+    try:
+        page = http_get(BOURSO + "recherche/?query=" + urllib.parse.quote(a["isin"]))
+        shown = re.search(r'class="c-faceplate__isin">\s*([A-Z0-9]{12})', page)
+        fee = bourso_fee(page) if shown and shown.group(1) == a["isin"] else None
+    except Exception as e:
+        log("Frais de %s : non trouvés (%s)" % (a["name"], str(e)[:60]))
+        return None, True
+    return fee, True
+
+
 def fetch_one(conn, a, state=None, log=_nolog):
     """Cherche le cours d'un actif : FT, puis Boursorama, Euodia et Yahoo. Si Boursorama ou Euodia a fourni le
     dernier cours (`ticker` en 'bourso:' ou 'euodia:'), il est essayé en premier. Un site qui refuse les requêtes automatiques n'est plus
@@ -545,6 +585,7 @@ def update_prices(conn, log=_nolog):
     # issues : ce qu'il faut regarder à la fin (actifs en échec, cours obtenus après un rejet), sans relire le journal
     res = {"ok": 0, "fail": 0, "details": [], "issues": [], "blocked": []}
     _fx.clear()
+    _fees.clear()
     state, todo, skipped = {}, [], 0
     under = underlyings_in_use(conn)
     for a in conn.execute("SELECT * FROM assets WHERE source='auto' AND ((isin IS NOT NULL AND isin<>'') OR ticker LIKE 'sgx:%' OR ticker LIKE 'ecb:%') "
@@ -573,6 +614,10 @@ def update_prices(conn, log=_nolog):
             if src.startswith("sgx:") and " · " in src and a["name"] == "Indice " + a["ticker"][4:]:  # indice créé avec son seul code
                 conn.execute("UPDATE assets SET name=? WHERE id=?", (src.split(" · ", 1)[1], a["id"]))
             conn.commit()
+            fee, looked = find_fee(a, src, state, log)
+            if looked:
+                conn.execute("UPDATE assets SET fee_auto=COALESCE(?,fee_auto), fee_date=? WHERE id=?", (fee, today(), a["id"]))
+                conn.commit()
             res["ok"] += 1
             if state["rejected"]:
                 res["issues"].append(dict(asset=a["id"], name=a["name"], isin=a["isin"], ok=True, reasons=state["rejected"],
@@ -592,6 +637,143 @@ def update_prices(conn, log=_nolog):
     conn.execute("INSERT OR REPLACE INTO meta VALUES('last_price_update',?)", (dt.datetime.now().strftime("%Y-%m-%d %H:%M"),))
     conn.commit()
     return res
+
+
+# ---------------------------------------------------------------- indice de référence
+# ETF capitalisant coté en euros : ses dividendes sont réinvestis et ses frais (0,20 % par an) déjà dans son cours.
+BENCH = {"name": "MSCI World", "etf": "iShares Core MSCI World (IWDA)", "isin": "IE00B4L5Y983", "xid": "21219650"}
+MONTHS_EN = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
+
+
+def ft_history(xid, start, end):
+    """Clôtures quotidiennes [(AAAA-MM-JJ, cours)] d'un titre FT entre deux dates, dans l'ordre."""
+    j = json.loads(http_get(FT + "equities/ajax/get-historical-prices?startDate=%s&endDate=%s&symbol=%s" % (
+        start.replace("-", "/"), end.replace("-", "/"), xid), timeout=40))
+    out = {}
+    for row in re.findall(r"<tr>(.*?)</tr>", j.get("html") or "", re.S):
+        d = re.search(r">\w{3}, (\w{3}) (\d{1,2}), (\d{4})<", row)
+        cells = re.findall(r"<td>([0-9][0-9,]*(?:\.[0-9]+)?)</td>", row)  # ouverture, plus haut, plus bas, clôture
+        if d and d.group(1) in MONTHS_EN and len(cells) >= 4 and float(cells[3].replace(",", "")) > 0:
+            out["%s-%02d-%02d" % (d.group(3), MONTHS_EN[d.group(1)], int(d.group(2)))] = float(cells[3].replace(",", ""))
+    return sorted(out.items())
+
+
+def mock_history(start, end):
+    d, out = D(start), []
+    while d <= D(end):
+        out.append((d.isoformat(), round(50 * 1.07 ** ((d - dt.date(2015, 1, 1)).days / 365.25), 4)))
+        d += dt.timedelta(days=1)
+    return out
+
+
+def update_benchmark(conn, log=_nolog):
+    """Complète l'historique de l'indice, depuis le premier versement suivi. Un échec n'arrête pas l'actualisation."""
+    first = conn.execute("SELECT MIN(f.date) d FROM flows f JOIN accounts a ON a.id=f.account WHERE a.track_perf=1 AND f.date<=?", (today(),)).fetchone()["d"]
+    if not first:
+        return
+    start = (D(first) - dt.timedelta(days=10)).isoformat()
+    have = {r["date"]: r["price"] for r in conn.execute("SELECT * FROM benchmark").fetchall()}
+    m = conn.execute("SELECT value FROM meta WHERE key='benchmark_from'").fetchone()
+    full = not have or not m or start < m["value"]
+    get = (lambda a, b: mock_history(a, b)) if MOCK else (lambda a, b: ft_history(BENCH["xid"], a, b))
+    try:
+        rows = get(start if full else (D(max(have)) - dt.timedelta(days=10)).isoformat(), today())
+        # la veille d'une clôture peut être corrigée ; un écart sur les jours précédents révèle une division des parts : tout est repris
+        if not full and any(d in have and d < max(have) and abs(p / have[d] - 1) > 0.02 for d, p in rows):
+            full, rows = True, get(min(start, m["value"]), today())
+        if not rows:
+            raise RuntimeError("historique vide")
+    except Exception as e:
+        log("Indice %s : échec (%s) ; la comparaison garde le dernier historique connu" % (BENCH["name"], str(e)[:100]), "warn")
+        return
+    if full:
+        conn.execute("DELETE FROM benchmark")
+        conn.execute("INSERT OR REPLACE INTO meta VALUES('benchmark_from',?)", (start,))
+    conn.executemany("INSERT OR REPLACE INTO benchmark VALUES(?,?)", rows)
+    conn.commit()
+    log("Indice %s : %s au %s" % (BENCH["name"], fmt_eur(rows[-1][1]), rows[-1][0]), "ok")
+
+
+def compare_benchmark(conn, accounts, history):
+    """Valeur qu'auraient les mêmes versements et retraits, aux mêmes dates, placés sur l'indice ; par compte suivi et au total."""
+    rows = conn.execute("SELECT date, price FROM benchmark ORDER BY date").fetchall()
+    dates, prices = [r["date"] for r in rows], [r["price"] for r in rows]
+    t = D(today())
+    out = dict(name=BENCH["name"], etf=BENCH["etf"], date=dates[-1] if dates else None, rows=[], missing=[], total=None, curve=[])
+
+    def at(d):  # dernière clôture connue à cette date, si elle est récente
+        i = bisect.bisect_right(dates, d) - 1
+        return prices[i] if i >= 0 and (D(d) - D(dates[i])).days <= 10 else None
+
+    flows = []
+    for a in accounts:
+        if a["gain"] is None or not a["track_perf"] or not a["flows"]:
+            continue
+        buys = [(f["date"][:10], f["amount"], at(f["date"][:10])) for f in a["flows"]]
+        if any(p is None for d, e, p in buys):
+            out["missing"].append(a["name"])
+            continue
+        idx = sum(e / p for d, e, p in buys) * prices[-1]
+        cash = [(D(d), -e) for d, e, p in buys]
+        out["rows"].append(dict(id=a["id"], name=a["name"], kind=a["kind"], invested=a["invested"], value=a["value"], index_value=idx,
+                                diff=a["value"] - idx, irr=a["irr"], index_irr=xirr(cash + [(t, idx)]) if a["irr"] is not None else None))
+        flows += buys
+    if out["rows"]:
+        val, idx = sum(x["value"] for x in out["rows"]), sum(x["index_value"] for x in out["rows"])
+        cash = [(D(d), -e) for d, e, p in flows]
+        net = sum(e for d, e, p in flows)
+        # même règle que la performance globale : la moitié du capital placée depuis plus d'un an
+        old = net > 0 and sum(e for d, e, p in flows if (t - D(d)).days >= 365) / net >= 0.5
+        out["total"] = dict(invested=net, value=val, index_value=idx, diff=val - idx, irr=xirr(cash + [(t, val)]) if old else None,
+                            index_irr=xirr(cash + [(t, idx)]) if old else None)
+    if out["total"] and not out["missing"]:  # courbe : seulement les jours où la photo compte les mêmes versements
+        pts = []
+        for h in history:
+            p, done = at(h["date"]), [f for f in flows if f[0] <= h["date"]]
+            if p and h["tracked_value"] and abs(sum(f[1] for f in done) - (h["tracked_invested"] or 0)) < 1:
+                pts.append([h["date"], round(h["tracked_value"], 2), round(sum(f[1] / f[2] for f in done) * p, 2)])
+        step = max(1, math.ceil(len(pts) / 150))
+        out["curve"] = [x for i, x in enumerate(pts) if i % step == 0 or i == len(pts) - 1]
+    return out
+
+
+# ---------------------------------------------------------------- frais annuels
+FEE_FREE = ("Fonds euros", "Livrets", "Espèces", "Compte à terme", "Tontine", "Produits structurés", "Indice", "Taux")  # pas de frais de support à saisir
+
+
+def fees(accounts, returns, years, monthly):
+    """Frais annuels des supports (déjà déduits de leurs cours) et des contrats, et leur effet au bout de l'horizon.
+    Les frais du contrat ne s'appliquent pas au fonds euros, dont le rendement est annoncé net de frais, ni aux liquidités."""
+    assets, accs, base, growth = {}, [], 0.0, 0.0
+    for a in accounts:
+        k = a["fee"] or 0.0
+        inv = sum(p["value"] for p in a["positions"])
+        units = sum(p["value"] for p in a["positions"] if p["cls"] != "Fonds euros")
+        base += inv
+        if inv > 0:
+            accs.append(dict(id=a["id"], name=a["name"], kind=a["kind"], fee=a["fee"], base=units, cost=units * k / 100,
+                             missing=a["fee"] is None and a["kind"] in ("AV", "PER") and units > 0))
+        for p in a["positions"]:
+            growth += p["value"] * fnum(returns.get(p["cls"])) / 100
+            free = p["cls"] in FEE_FREE or p["single"]
+            fee = p["fee"] if p["fee"] is not None else p["fee_auto"]
+            if free and p["fee"] is None:
+                continue
+            x = assets.setdefault(p["asset"], dict(id=p["asset"], name=p["name"], cls=p["cls"], value=0.0, fee=fee, fee_auto=p["fee_auto"],
+                                                   manual=p["fee"] is not None, missing=fee is None, cost=0.0))
+            x["value"] += p["value"]
+            x["cost"] += p["value"] * (fee or 0.0) / 100
+    support, contract = sum(x["cost"] for x in assets.values()), sum(x["cost"] for x in accs)
+    rate = (support + contract) / base if base else 0.0
+
+    def end(g):  # valeur finale : placements actuels et versements mensuels, au rendement annuel g
+        m = (1 + g) ** (1 / 12.0) - 1
+        n = years * 12
+        return base * (1 + g) ** years + monthly * (n if abs(m) < 1e-12 else ((1 + m) ** n - 1) / m)
+    g = max(-0.99, growth / base) if base else 0.0
+    return dict(yearly=support + contract, support=support, contract=contract, base=base, rate=rate, years=years,
+                impact=end(g) - end((1 + g) * (1 - min(rate, 0.99)) - 1), accounts=accs, assets=sorted(assets.values(), key=lambda x: -x["cost"]),
+                missing=[x["name"] for x in assets.values() if x["missing"]] + ["contrat " + x["name"] for x in accs if x["missing"]])
 
 
 SPLITS = (2, 3, 4, 5, 8, 10, 20, 25, 50, 100)  # facteurs de division ou de regroupement usuels
@@ -747,7 +929,7 @@ def build(conn):
         if a["cash"]:
             cc = cash_class(a["kind"])
             by_cls[cc] = by_cls.get(cc, 0) + a["cash"]
-        for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.maturity, s.terms, s.ticker, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
+        for p in conn.execute("SELECT p.*, s.name, s.isin, s.cls, s.source, s.last_status, s.maturity, s.terms, s.ticker, s.fee, s.fee_auto, s.id AS aid FROM positions p JOIN assets s ON s.id=p.asset WHERE p.account=? AND p.qty>0 ORDER BY p.qty*0", (a["id"],)).fetchall():
             lp = latest_price(conn, p["asset"]) or (0, None, None)
             v = p["qty"] * lp[0]
             val += v
@@ -755,7 +937,7 @@ def build(conn):
             age = (D(t) - D(lp[1])).days if lp[1] else None
             gain = (lp[0] - p["avg_cost"]) * p["qty"] if p["avg_cost"] else None
             pos.append(dict(asset=p["aid"], name=p["name"], isin=p["isin"], cls=p["cls"], source=p["source"], qty=p["qty"],
-                            price=lp[0], price_date=lp[1], price_src=lp[2], value=v, avg_cost=p["avg_cost"], gain=gain,
+                            price=lp[0], price_date=lp[1], price_src=lp[2], value=v, avg_cost=p["avg_cost"], gain=gain, fee=p["fee"], fee_auto=p["fee_auto"],
                             single=bool((p["ticker"] or "").startswith("ft:equities/") or p["cls"] in SINGLE_CLASSES),
                             stale=bool(p["source"] == "auto" and age is not None and age > 7), status=p["last_status"], maturity=p["maturity"],
                             struct=structured_status(conn, p["aid"], p["terms"], p["maturity"]) if p["terms"] else None))
@@ -781,7 +963,7 @@ def build(conn):
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
                              flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
-                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], holder=a["holder"], joint_share=a["joint_share"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
+                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], holder=a["holder"], joint_share=a["joint_share"], fee=a["fee"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
     old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
     allf = sum(-a for d, a in glob_flows)
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
@@ -807,7 +989,8 @@ def build(conn):
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
-                projection=proj, wealth=wealth(conn, total, loans, proj, cfg), tax=tax, milestones=ms)
+                projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts, hist),
+                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), tax=tax, milestones=ms)
 
 
 # ---------------------------------------------------------------- objectifs : réglages
@@ -1931,7 +2114,7 @@ UNDO_KEYS = {"accounts": ("id",), "assets": ("id",), "positions": ("account", "a
              "flows": ("id",), "recurring": ("id",), "properties": ("id",), "loans": ("id",), "meta": ("key",)}
 UNDO_KEEP, BACKUP_KEEP = 50, 20
 # colonnes que l'actualisation des cours réécrit d'elle-même : leur changement n'empêche pas d'annuler
-UNDO_VOLATILE = {("assets", "last_status"), ("assets", "ticker")}
+UNDO_VOLATILE = {("assets", "last_status"), ("assets", "ticker"), ("assets", "fee_auto"), ("assets", "fee_date")}
 
 
 def _db_state(conn):
@@ -2117,6 +2300,8 @@ def apply_op(conn, d):
             d["joint_share"] = num(d["joint_share"])
             if not 0 <= d["joint_share"] <= 100:
                 raise ValueError("part d'un compte joint entre 0 et 100 %")
+        if "fee" in d:
+            d["fee"] = _pos(d, "fee", "frais du contrat (%)", top=20)
         if "name" in d and not str(d["name"] or "").strip():
             raise ValueError("le nom du compte est vide")
         if "kind" in d:
@@ -2131,7 +2316,7 @@ def apply_op(conn, d):
                     d.setdefault("anniv_exit", 0)
                 if d["kind"] in ("Livret", "Espèces", "CAT"):  # comme à la création : pas de plus-value à suivre
                     d.setdefault("track_perf", 0)
-        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee", "holder", "joint_share"):
+        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee", "holder", "joint_share", "fee"):
             if k in d:
                 v = d[k].strip() if isinstance(d[k], str) else d[k]
                 conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((v or None) if k in ("maturity", "ceiling", "institution", "guarantee", "holder") else
@@ -2149,7 +2334,9 @@ def apply_op(conn, d):
         conn.execute("UPDATE assets SET terms=? WHERE id=?", (save_terms(conn, d["terms"]), d["asset"]))
         note = "Conditions enregistrées"
     elif t == "editasset":
-        for k in ("name", "cls", "source", "ticker", "whole_units", "isin", "maturity"):
+        if "fee" in d:
+            d["fee"] = _pos(d, "fee", "frais du support (%)", top=20)
+        for k in ("name", "cls", "source", "ticker", "whole_units", "isin", "maturity", "fee"):
             if k in d:
                 conn.execute("UPDATE assets SET %s=? WHERE id=?" % k, ((d[k] or None) if k in ("ticker", "maturity") else d[k], d["asset"]))
     elif t == "addrecurring":
@@ -2335,7 +2522,7 @@ def ask_passphrase(confirm=False):
 
 
 # ---------------------------------------------------------------- initialisation
-TABLES = ("accounts", "assets", "positions", "prices", "flows", "recurring", "properties", "loans", "snapshots", "meta")
+TABLES = ("accounts", "assets", "positions", "prices", "flows", "recurring", "properties", "loans", "benchmark", "snapshots", "meta")
 FORMAT = "cairn-export"
 LEGACY_FORMATS = ("patrimoine-export",)
 FORMAT_VERSION = 1
@@ -2357,6 +2544,10 @@ def _load_seed(conn, s):
     for a in s["assets"]:  # après tous les actifs : le sous-jacent peut en être un
         if a.get("terms"):
             conn.execute("UPDATE assets SET terms=? WHERE id=?", (save_terms(conn, a["terms"]), a["id"]))
+    for table in ("accounts", "assets"):
+        for a in s[table]:
+            if a.get("fee") is not None:
+                conn.execute("UPDATE %s SET fee=? WHERE id=?" % table, (_pos(a, "fee", "frais (%)", top=20), a["id"]))
     for p in s.get("positions", []):
         conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (p["account"], p["asset"], p["qty"], p.get("avg_cost")))
         conn.execute("INSERT OR IGNORE INTO prices VALUES(?,?,?,?)", (p["asset"], p["price_date"], p["price"], "relevé"))
@@ -2449,6 +2640,7 @@ def update_all(log=_nolog):
             log("Aucun versement dû")
         log("Cours", "step")
         res = update_prices(conn, log)
+        update_benchmark(conn, log)
         log("Photo du jour", "step")
         snapshot(conn, log)
     finally:
