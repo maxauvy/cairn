@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS properties(
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, usage TEXT, value REAL, value_date TEXT, share REAL DEFAULT 100, bought TEXT, price REAL);
 CREATE TABLE IF NOT EXISTS loans(
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, kind TEXT, rate REAL, payment REAL, amount REAL, first TEXT, end TEXT,
-  insurance REAL DEFAULT 0, share REAL DEFAULT 100, property INTEGER);
+  insurance REAL DEFAULT 0, share REAL DEFAULT 100, property INTEGER, steps TEXT);
 CREATE TABLE IF NOT EXISTS benchmark(date TEXT PRIMARY KEY, price REAL);
 CREATE TABLE IF NOT EXISTS undo(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, label TEXT, diff TEXT);
 """
@@ -86,7 +86,7 @@ def connect():
                             ("accounts", "anniv_exit", "INTEGER DEFAULT 0"), ("accounts", "ceiling", "TEXT"),
                             ("accounts", "institution", "TEXT"), ("accounts", "guarantee", "TEXT"),
                             ("accounts", "holder", "TEXT"), ("accounts", "joint_share", "REAL"), ("accounts", "fee", "REAL"),
-                            ("assets", "fee", "REAL"), ("assets", "fee_auto", "REAL"), ("assets", "fee_date", "TEXT")):
+                            ("assets", "fee", "REAL"), ("assets", "fee_auto", "REAL"), ("assets", "fee_date", "TEXT"), ("loans", "steps", "TEXT")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
             conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, typ))
     return conn
@@ -1830,7 +1830,7 @@ def fdate_fr(s):
 PROPERTY_USAGES = {"principale": "Résidence principale", "secondaire": "Résidence secondaire", "locatif": "Location", "autre": "Autre bien"}
 LOAN_KINDS = ("amort", "infine")
 PROPERTY_COLS = ("name", "usage", "value", "value_date", "share", "bought", "price")
-LOAN_COLS = ("name", "kind", "rate", "payment", "amount", "first", "end", "insurance", "share", "property")
+LOAN_COLS = ("name", "kind", "rate", "payment", "amount", "first", "end", "insurance", "share", "property", "steps")
 
 
 def payments_left(end, on, first=None):
@@ -1842,14 +1842,31 @@ def payments_left(end, on, first=None):
     return max(0, n)
 
 
+def loan_steps(l):
+    """Paliers [{'from': date, 'payment': mensualité à partir de cette date}], par date ; enregistrés en JSON."""
+    st = l.get("steps")
+    return (json.loads(st) if isinstance(st, str) else st) or []
+
+
+def loan_payments(l, on):
+    """Mensualités hors assurance encore dues après la date 'on', dans l'ordre : [(date, montant)]."""
+    end, steps, out = D(l["end"]), loan_steps(l), []
+    for j in range(payments_left(end, on, D(l["first"]) if l["first"] else None) - 1, -1, -1):
+        y, m = divmod(end.year * 12 + end.month - 1 - j, 12)
+        d = dt.date(y, m + 1, min(end.day, calendar.monthrange(y, m + 1)[1])).isoformat()
+        out.append((d, next((s["payment"] for s in reversed(steps) if s["from"] <= d), l["payment"])))
+    return out
+
+
 def loan_balance(l, on):
     """Capital restant dû après les mensualités échues à la date 'on' : valeur actuelle des mensualités restantes (hors
-    assurance). Crédit in fine : tout le capital jusqu'à la dernière échéance."""
-    end = D(l["end"])
+    assurance), paliers compris. Crédit in fine : tout le capital jusqu'à la dernière échéance."""
     if l["kind"] == "infine":
-        return l["amount"] if on < end else 0.0
-    n, i = payments_left(end, on, D(l["first"]) if l["first"] else None), (l["rate"] or 0) / 1200.0
-    return l["payment"] * (n if not i else (1 - (1 + i) ** -n) / i)
+        return l["amount"] if on < D(l["end"]) else 0.0
+    i, left = (l["rate"] or 0) / 1200.0, 0.0
+    for _, pay in reversed(loan_payments(l, on)):
+        left = (left + pay) / (1 + i)
+    return left
 
 
 def loan_rows(conn):
@@ -1860,9 +1877,15 @@ def loan_rows(conn):
         l["balance_full"] = loan_balance(l, t)
         l["balance"] = l["balance_full"] * k
         l["left"] = payments_left(end, t, first)
-        pay = l["amount"] * (l["rate"] or 0) / 1200.0 if l["kind"] == "infine" else l["payment"]
+        l["steps"], fine = loan_steps(l), l["kind"] == "infine"
+        due = [] if fine else loan_payments(l, t)
+        pay = l["amount"] * (l["rate"] or 0) / 1200.0 if fine else due[0][1] if due else l["payment"]
+        l["last_monthly"] = ((due[-1][1] if due else pay) + (l["insurance"] or 0)) * k
+        # changements de mensualité à venir, à ta quote-part et assurance comprise
+        l["changes"] = [dict(date=b[0], before=(a[1] + (l["insurance"] or 0)) * k, after=(b[1] + (l["insurance"] or 0)) * k)
+                        for a, b in zip(due, due[1:]) if a[1] != b[1]]
         l["monthly"] = (pay + (l["insurance"] or 0)) * k if t < end else 0.0
-        l["interest_left"] = max(0.0, (pay * l["left"] - (0 if l["kind"] == "infine" else l["balance_full"])) * k)
+        l["interest_left"] = max(0.0, (pay * l["left"] if fine else sum(p for _, p in due) - l["balance_full"]) * k)
         l["deferred"] = bool(first and first > t)
         out.append(l)
     return out
@@ -1958,6 +1981,16 @@ def save_loan(conn, d):
                first=None if fine else _date(d, "first", "première mensualité"), end=_date(d, "end", "dernière échéance", True),
                insurance=_pos(d, "insurance", "assurance") or 0.0, share=100.0 if share is None else share,
                property=int(d["property"]) if d.get("property") not in (None, "") else None)
+    steps = []
+    for x in ([] if fine else loan_steps(d)):
+        if x.get("from") or x.get("payment") not in (None, ""):  # ligne laissée vide : ignorée
+            steps.append({"from": _date(x, "from", "début du palier", True), "payment": _pos(x, "payment", "mensualité du palier", True)})
+    steps.sort(key=lambda x: x["from"])
+    if len({x["from"] for x in steps}) < len(steps):
+        raise ValueError("deux paliers commencent à la même date")
+    if steps and steps[-1]["from"] > row["end"]:
+        raise ValueError("un palier commence après la dernière échéance")
+    row["steps"] = json.dumps(steps) if steps else None
     if row["first"] and row["first"] > row["end"]:
         raise ValueError("la première mensualité est après la dernière")
     if row["property"] is not None and not conn.execute("SELECT 1 FROM properties WHERE id=?", (row["property"],)).fetchone():
@@ -2068,7 +2101,10 @@ def milestones(accounts, loans=()):
                     "%s sont à rembourser en une seule fois : prévois la somme." % fmt_eur(l["balance"]), event="capital à rembourser")
             else:
                 add(D(l["end"]), l, "echeance", "Crédit : dernière mensualité",
-                    "%s par mois, assurance comprise, seront disponibles ensuite." % fmt_eur(l["monthly"]), event="dernière mensualité")
+                    "%s par mois, assurance comprise, seront disponibles ensuite." % fmt_eur(l["last_monthly"]), event="dernière mensualité")
+                for c in l["changes"]:
+                    add(D(c["date"]), l, "echeance", "Crédit : la mensualité %s" % ("augmente" if c["after"] > c["before"] else "baisse"),
+                        "Elle passe de %s à %s, assurance comprise." % (fmt_eur(c["before"]), fmt_eur(c["after"])), event="mensualité de %s" % fmt_eur(c["after"]))
     keep = [m for m in out if not m["overdue"] or (m["kind"] == "echeance" and (m["value"] or 0) > 0 and m["title"] != "PER : départ à la retraite")]
     return sorted(keep, key=lambda m: m["date"])
 

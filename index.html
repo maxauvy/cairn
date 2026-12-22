@@ -478,7 +478,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   <div class="figs" id="iKpis"></div>
   <div class="card block scroll"><h2>Biens</h2><table id="tProp"></table></div>
   <div class="card scroll"><h2>Crédits</h2><table id="tLoan"></table>
-    <p class="note">Le capital restant dû est calculé d'après le taux, la mensualité et la date de fin, en supposant un taux fixe et des mensualités constantes : compare-le à ton tableau d'amortissement. Après un remboursement anticipé, corrige la date de fin ou la mensualité.</p></div>
+    <p class="note">Le capital restant dû est calculé d'après le taux, la mensualité et la date de fin, en supposant un taux fixe : compare-le à ton tableau d'amortissement. Après un remboursement anticipé, corrige la date de fin ou les mensualités.</p></div>
 </section>
 
 <section id="t_alloc" class="hide"><div class="acchead"><div><h2>Allocation cible</h2>
@@ -1487,8 +1487,8 @@ function immoTab(){
     `<tr><td colspan="7" class="mut">Aucun bien. Ajoute ta résidence ou un logement loué avec « + Bien ».</td></tr>`)+
     (w.properties.some(p=>p.tax)?`<tr><td colspan="7" class="sub" style="white-space:normal;text-align:left">Impôt estimé sur la plus-value, abattements pour durée de détention compris ; frais d'achat, travaux et surtaxe non pris en compte.</td></tr>`:"");
   $("#tLoan").innerHTML=`<tr><th>Crédit</th><th>Restant dû</th><th>Taux</th><th>Mensualité</th><th>Fin</th><th>Intérêts restants</th><th></th></tr>`+(L.map(l=>{const b=w.properties.find(p=>p.id==l.property);
-    return `<tr><td><b>${E(l.name)}</b><small>${l.kind=="infine"?"in fine":"amortissable"}${b?" · "+E(b.name):""}</small>${shareTag(l)}</td><td><b>${eur(l.balance,0)}</b>${l.deferred?`<small class="mut">différé jusqu'au ${fdate(l.first)}</small>`:""}</td><td>${fr(l.rate)} %</td>
-    <td>${eur(l.monthly,0)}${l.insurance&&l.monthly?`<small class="mut">dont assurance ${eur(l.insurance*l.share/100,0)}</small>`:""}</td><td>${fdate(l.end)}<small class="mut">${l.left?`${l.left} mensualité${l.left>1?"s":""}`:"terminé"}</small></td><td class="mut">${eur(l.interest_left,0)}</td>
+    return `<tr><td><b>${E(l.name)}</b><small>${l.kind=="infine"?"in fine":l.steps.length?"à paliers":"amortissable"}${b?" · "+E(b.name):""}</small>${shareTag(l)}</td><td><b>${eur(l.balance,0)}</b>${l.deferred?`<small class="mut">différé jusqu'au ${fdate(l.first)}</small>`:""}</td><td>${fr(l.rate)} %</td>
+    <td>${eur(l.monthly,0)}${l.insurance&&l.monthly?`<small class="mut">dont assurance ${eur(l.insurance*l.share/100,0)}</small>`:""}${l.changes.length?`<small class="mut">${eur(l.changes[0].after,0)} dès le ${fdate(l.changes[0].date)}</small>`:""}</td><td>${fdate(l.end)}<small class="mut">${l.left?`${l.left} mensualité${l.left>1?"s":""}`:"terminé"}</small></td><td class="mut">${eur(l.interest_left,0)}</td>
     <td><button class="btn x" data-le="${l.id}" aria-label="Modifier ${E(l.name)}" title="Modifier">✎</button><button class="btn x" data-ld="${l.id}" aria-label="Supprimer ${E(l.name)}" title="Supprimer">×</button></td></tr>`}).join("")||
     `<tr><td colspan="7" class="mut">Aucun crédit. Ajoute-le avec « + Crédit » : taux, mensualité et date de fin suffisent.</td></tr>`);
   const on2=(k,f)=>document.querySelectorAll(`[data-${k}]`).forEach(b=>b.onclick=()=>f(+b.dataset[k]));
@@ -1518,13 +1518,18 @@ function propDialog(p){
 }
 function loanDialog(l){
   const n=!l,P=O.wealth.properties;l=l||{kind:"amort",share:100,property:P.length==1?P[0].id:""};
-  formDialog(n?"Ajouter un crédit":"Modifier le crédit",`<div class="row"><label>Nom<input id="iN" value="${E(l.name||"")}"></label><label>Type<select id="iK">${opt({amort:"Amortissable (mensualités constantes)",infine:"In fine (capital remboursé à la fin)"},l.kind)}</select></label></div>
+  formDialog(n?"Ajouter un crédit":"Modifier le crédit",`<div class="row"><label>Nom<input id="iN" value="${E(l.name||"")}"></label><label>Type<select id="iK">${opt({amort:"Amortissable (mensualités)",infine:"In fine (capital remboursé à la fin)"},l.kind)}</select></label></div>
     <div class="row">${inp("iR","Taux annuel, hors assurance (%)",l.rate,150)}<span id="iPay">${inp("iM","Mensualité hors assurance (€)",l.payment,170)}</span><span id="iAm">${inp("iA","Capital emprunté (€)",l.amount,150)}</span>${inp("iI","Assurance par mois (€)",l.insurance||"",130)}</div>
     <div class="row">${din("iE","Dernière échéance",l.end)}<span id="iFi">${din("iF","Première mensualité, si différé",l.first,"à remplir seulement si le remboursement du capital n'a pas encore commencé")}</span></div>
+    <div id="iSt"><div id="iStL"></div><button type="button" class="link" id="iStA" style="margin:6px 0 16px">+ Ajouter un palier de mensualité</button></div>
     <div class="row"><label>Bien financé<select id="iB"><option value="">aucun ou autre</option>${P.map(p=>`<option value="${p.id}" ${p.id==l.property?"selected":""}>${E(p.name)}</option>`).join("")}</select></label>${inp("iS","Ta quote-part (%)",l.share,90)}</div>
-    <p class="note">Saisis les montants du crédit entier : Cairn applique ta quote-part. Un prêt à taux zéro se saisit avec un taux de 0.</p>`,
-    ()=>({type:"saveloan",id:l.id,name:$("#iN").value,kind:$("#iK").value,rate:$("#iR").value,payment:$("#iM").value,amount:$("#iA").value,insurance:$("#iI").value,end:$("#iE").value,first:$("#iF").value,property:$("#iB").value,share:$("#iS").value}));
-  const k=()=>{const f=$("#iK").value=="infine";$("#iPay").classList.toggle("hide",f);$("#iFi").classList.toggle("hide",f);$("#iAm").classList.toggle("hide",!f)};$("#iK").onchange=k;k();
+    <p class="note">Saisis les montants du crédit entier : Cairn applique ta quote-part. Un prêt à taux zéro se saisit avec un taux de 0. Prêt à paliers : la mensualité ci-dessus vaut jusqu'au premier palier.</p>`,
+    ()=>({type:"saveloan",id:l.id,name:$("#iN").value,kind:$("#iK").value,rate:$("#iR").value,payment:$("#iM").value,amount:$("#iA").value,insurance:$("#iI").value,end:$("#iE").value,first:$("#iF").value,steps:[...document.querySelectorAll("#iStL .row")].map(r=>({from:r.querySelector("[type=date]").value,payment:r.querySelector("[inputmode]").value})),property:$("#iB").value,share:$("#iS").value}));
+  const k=()=>{const f=$("#iK").value=="infine";$("#iPay").classList.toggle("hide",f);$("#iFi").classList.toggle("hide",f);$("#iSt").classList.toggle("hide",f);$("#iAm").classList.toggle("hide",!f)};
+  const add=s=>{$("#iStL").insertAdjacentHTML("beforeend",`<div class="row"><label>À partir du<input type="date" value="${s.from||""}"></label><label>Nouvelle mensualité (€)<input value="${s.payment==null?"":fr(s.payment)}" inputmode="decimal" style="width:150px"></label><button type="button" class="btn x" aria-label="Retirer ce palier" title="Retirer ce palier">×</button></div>`);
+    const r=$("#iStL").lastElementChild;r.querySelector("button").onclick=()=>r.remove();return r};
+  (l.steps||[]).forEach(add);$("#iStA").onclick=()=>add({}).querySelector("input").focus();
+  $("#iK").onchange=k;k();
 }
 $("#bProp").onclick=()=>propDialog();$("#bLoan").onclick=()=>loanDialog();
 /* Projection : patrimoine net année par année. */
