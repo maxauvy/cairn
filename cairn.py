@@ -784,7 +784,7 @@ def build(conn):
     meta = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM meta").fetchall() if not r["key"].startswith("settings:")}
     monthly = sum(a["monthly"] for a in accounts)
     cfg = settings(conn)
-    alloc = allocation(by_cls, cfg["targets"], monthly)
+    alloc = allocation(by_cls, cfg["targets"])
     bench = benchmarks(accounts, by_cls, cfg["targets"])
     bench["concentration"] = concentration(accounts, by_cls, cfg["targets"])
     bench["ceilings"] = ceilings(accounts)
@@ -798,7 +798,7 @@ def build(conn):
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
-                settings=cfg, allocation=alloc, benchmarks=bench,
+                settings=cfg, allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
                 projection=projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts),
                 tax=tax, milestones=ms)
 
@@ -867,7 +867,31 @@ def fill_gaps(values, weights, amount):
     return {c: v * amount / s for c, v in x.items()} if s else x
 
 
-def allocation(by_cls, cfg, monthly):
+def scheduled(conn, cfg):
+    """Où vont les versements récurrents actifs et non terminés, par classe d'actifs et par mois.
+
+    pct : part du total programmé ; target_pct : part des seules classes ciblées, comparable à la cible."""
+    by = {}
+    for r in conn.execute("SELECT r.*, a.kind FROM recurring r JOIN accounts a ON a.id=r.account WHERE r.active=1").fetchall():
+        if r["end"] and r["next_due"] > r["end"]:
+            continue  # terminé
+        for asset, e in split(conn, r["account"], r["amount"], r["alloc"]):
+            s = conn.execute("SELECT cls FROM assets WHERE id=?", (asset,)).fetchone() if asset else None
+            cls = s["cls"] if s else cash_class(r["kind"])
+            by[cls] = by.get(cls, 0.0) + e
+    tg = {c: fnum(v) for c, v in (cfg.get("targets") or {}).items() if fnum(v) > 0}
+    tsum, total = sum(tg.values()), sum(by.values())
+    base = sum(v for c, v in by.items() if c in tg)
+    rows = [dict(cls=c, amount=by.get(c, 0.0), pct=by.get(c, 0.0) / total if total else 0.0,
+                 target=tg[c] / tsum if c in tg else None,
+                 target_pct=by.get(c, 0.0) / base if c in tg and base else None)
+            for c in sorted(set(by) | set(tg), key=lambda c: (-by.get(c, 0.0), c))]
+    return dict(total=total, targeted=base, rows=rows)
+
+
+def allocation(by_cls, cfg):
+    """Écart aux cibles et répartition d'un versement ponctuel (`contrib`, vide : aucun). Les versements
+    récurrents n'entrent pas dans ce montant : ils sont déjà fléchés (voir scheduled)."""
     tg = {c: fnum(v) for c, v in (cfg.get("targets") or {}).items() if fnum(v) > 0}
     if not tg:
         return None
@@ -875,7 +899,7 @@ def allocation(by_cls, cfg, monthly):
     w = {c: v / tsum for c, v in tg.items()}
     vals = {c: by_cls.get(c, 0.0) for c in tg}
     base = sum(vals.values())
-    amount = fnum(cfg.get("contrib"), monthly) if cfg.get("contrib") not in (None, "") else monthly
+    amount = max(0.0, fnum(cfg.get("contrib")))
     plan = fill_gaps(vals, w, amount)
     b_abs, b_rel = fnum(cfg.get("band_abs"), 5.0) / 100, fnum(cfg.get("band_rel"), 25.0) / 100
     rows = []
@@ -889,7 +913,9 @@ def allocation(by_cls, cfg, monthly):
                              plan=plan[c], after_pct=(v + plan[c]) / (base + amount) if base + amount else 0.0))
         else:
             rows.append(dict(cls=c, value=v, pct=None, target=None, gap=None, band=None, out=False, plan=None, after_pct=None))
-    return dict(target_sum=tsum, base=base, amount=amount, rows=rows, band_abs=b_abs, band_rel=b_rel,
+    # versement minimal pour être pile sur la cible sans rien vendre : la classe la plus en avance fixe le total
+    needed = max(0.0, max(vals[c] / w[c] for c in w) - base)
+    return dict(target_sum=tsum, base=base, amount=amount, needed=needed, rows=rows, band_abs=b_abs, band_rel=b_rel,
                 out=[r["cls"] for r in rows if r["out"]],
                 drift=sum(abs(r["gap"]) for r in rows if r["gap"] is not None) / 2)
 

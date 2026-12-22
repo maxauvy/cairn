@@ -55,7 +55,9 @@ class T(unittest.TestCase):
         with open(c, encoding="utf-8") as fh:
             raw = fh.read()
         self.assertEqual(json.loads(raw)["format"], "cairn-chiffre")
-        self.assertNotIn("PEA", raw)
+        with open(a, encoding="utf-8") as fh:
+            self.assertIn("PEA exemple", fh.read())  # présent en clair
+        self.assertNotIn("PEA exemple", raw)  # l'espace n'existe pas en base64 : pas de coïncidence possible
         db2 = os.path.join(self.d, "q.db")
         r = run(db2, "import", c, CAIRN_PASSPHRASE="mauvaise phrase de passe")
         self.assertNotEqual(r.returncode, 0); self.assertIn("phrase de passe incorrecte", r.stderr)
@@ -138,23 +140,31 @@ class Objectifs(unittest.TestCase):
         self.assertAlmostEqual(x["B"], 75, places=3)
 
     def test_allocation_ignores_classes_without_target(self):
-        a = self.c.allocation({"Actions": 400, "Fonds euros": 600, "Livrets": 5000}, {"targets": {"Actions": 60, "Fonds euros": 40}}, 100)
+        a = self.c.allocation({"Actions": 400, "Fonds euros": 600, "Livrets": 5000}, {"targets": {"Actions": 60, "Fonds euros": 40}, "contrib": "100"})
         self.assertEqual(a["base"], 1000)
         row = {r["cls"]: r for r in a["rows"]}
         self.assertAlmostEqual(row["Actions"]["gap"], 200)
         self.assertIsNone(row["Livrets"]["target"])
         self.assertAlmostEqual(row["Actions"]["plan"], 100)
-        self.assertIsNone(self.c.allocation({"Actions": 1}, {"targets": {}}, 0))
+        self.assertIsNone(self.c.allocation({"Actions": 1}, {"targets": {}}))
+
+    def test_allocation_one_off_amount(self):
+        cfg = {"targets": {"Actions": 50, "Fonds euros": 50}}
+        a = self.c.allocation({"Actions": 400, "Fonds euros": 600}, cfg)
+        self.assertEqual((a["amount"], [r["plan"] for r in a["rows"]]), (0, [0, 0]))  # rien de saisi : rien à répartir
+        self.assertAlmostEqual(a["needed"], 200)
+        a = self.c.allocation({"Actions": 400, "Fonds euros": 600}, dict(cfg, contrib=a["needed"]))
+        self.assertTrue(all(abs(r["after_pct"] - 0.5) < 1e-6 for r in a["rows"]))
 
     def test_rebalancing_band_5_25(self):
         # Actions 56 % pour 50 % visés : au-delà de 5 points ; Obligations 8 % pour 10 % : au-delà de 2,5 points (25 % de 10)
-        a = self.c.allocation({"Actions": 560, "Obligations": 80, "Fonds euros": 360}, {"targets": {"Actions": 50, "Obligations": 10, "Fonds euros": 40}}, 0)
+        a = self.c.allocation({"Actions": 560, "Obligations": 80, "Fonds euros": 360}, {"targets": {"Actions": 50, "Obligations": 10, "Fonds euros": 40}})
         row = {r["cls"]: r for r in a["rows"]}
         self.assertAlmostEqual(row["Obligations"]["band"], 0.025)
         self.assertEqual(sorted(a["out"]), ["Actions"])  # Obligations : 2 points d'écart, dans la tolérance
-        a = self.c.allocation({"Actions": 600, "Obligations": 70, "Fonds euros": 330}, {"targets": {"Actions": 50, "Obligations": 10, "Fonds euros": 40}, "band_abs": 15}, 0)
+        a = self.c.allocation({"Actions": 600, "Obligations": 70, "Fonds euros": 330}, {"targets": {"Actions": 50, "Obligations": 10, "Fonds euros": 40}, "band_abs": 15})
         self.assertEqual(a["out"], ["Obligations"])  # seuil absolu relevé : Actions dans la tolérance, Obligations à 3 points
-        a = self.c.allocation({"Actions": 900, "Fonds euros": 100}, {"targets": {"Actions": 50, "Fonds euros": 50}, "band_abs": 0, "band_rel": 0}, 0)
+        a = self.c.allocation({"Actions": 900, "Fonds euros": 100}, {"targets": {"Actions": 50, "Fonds euros": 50}, "band_abs": 0, "band_rel": 0})
         self.assertEqual(a["out"], [])  # seuils à 0 : désactivé
 
     def test_benchmarks_cushion_and_horizon(self):
@@ -308,6 +318,28 @@ class Objectifs(unittest.TestCase):
 
 
 class ObjectifsBase(unittest.TestCase):
+    def test_scheduled_by_class(self):
+        d = tempfile.mkdtemp(); db = os.path.join(d, "p.db")
+        run(db, "init", EX)
+        code = ("import cairn,json;c=cairn.connect();"
+                "add=lambda **k:cairn.do_op(c,dict(type='addrecurring',day=1,next_due='2026-07-01',**k));"
+                "add(account='pea',amount=300,alloc='prorata');add(account='pea',amount=50,alloc='cash');"
+                "add(account='pea',amount=999,alloc='cash',end='2026-06-01');"
+                "add(account='pea',amount=999,alloc='cash');"
+                "c.execute('UPDATE recurring SET active=0 WHERE id=(SELECT MAX(id) FROM recurring)');"
+                "cairn.do_op(c,{'type':'settings','key':'targets','value':{'targets':{'Actions':60,'Fonds euros':20,'Obligations':20}}});"
+                "o=cairn.build(c);print(json.dumps([o['scheduled'],o['allocation']['amount']]))")
+        e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
+        s, amount = json.loads(r.stdout)
+        row = {x["cls"]: x for x in s["rows"]}
+        self.assertEqual({c: round(x["amount"], 2) for c, x in row.items()},  # terminés et inactifs exclus
+                         {"Actions": 300, "Fonds euros": 100, "Immobilier": 100, "Espèces": 50, "Obligations": 0})
+        self.assertAlmostEqual(s["total"], 550)
+        self.assertAlmostEqual(row["Actions"]["target_pct"], 0.75)  # sur les 400 € des classes ciblées
+        self.assertIsNone(row["Immobilier"]["target_pct"])
+        self.assertEqual(amount, 0)  # le programmé n'est pas à répartir
+
     def test_settings_saved_exported_and_used(self):
         d = tempfile.mkdtemp(); db = os.path.join(d, "p.db")
         run(db, "init", EX)

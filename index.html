@@ -166,6 +166,7 @@ td select{padding:5px 7px}
 .viz .cm h3{font:600 14px var(--sans);margin:0}
 .viz .cm svg{width:100%;max-width:280px;height:auto;display:block;margin-top:auto}
 .viz .nx{flex:1.3 1 300px;display:flex;flex-direction:column;gap:12px;padding-left:28px;border-left:1px solid var(--line);justify-content:center}
+#aPlan{display:flex;flex-direction:column;gap:12px}
 .viz .nx .amt{font:500 40px/1 var(--serif)}
 .viz .nx ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .viz .nx li{display:flex;justify-content:space-between;gap:12px}
@@ -446,9 +447,10 @@ dialog .row:last-of-type{margin:20px 0 0}
   <div class="card block viz" id="aViz">
     <div class="cm"><h3>Aujourd'hui</h3><div id="aNow"></div></div>
     <div class="cm"><h3>Ta cible</h3><div id="aTgt"></div></div>
-    <div class="nx"><h2 style="margin:0">Où va le prochain versement</h2><div id="aPlan"></div>
-      <label>Versement à répartir (€)<input id="aAmt" inputmode="decimal" style="width:140px"></label><span class="sub" id="aAmtNote"></span></div>
+    <div class="nx"><h2 style="margin:0">Répartir un versement ponctuel</h2>
+      <label>Montant à répartir (€)<input id="aAmt" inputmode="decimal" placeholder="ex. 1000" style="width:140px"></label><div id="aPlan"></div></div>
   </div>
+  <div class="card block" id="aSched"></div>
   <div class="card block" id="aRep"><h2>Repères usuels</h2><div class="reps"><div id="aCush"></div><div id="aHz"></div><div id="aBand"></div><div id="aConc"></div><div id="aCeil"></div><div id="aGar"></div></div>
     <p class="note">Règles de bon sens couramment citées, pas des conseils adaptés à ta situation : à toi de les ajuster.</p></div>
   <div class="card scroll"><h2>Cibles par classe d'actifs</h2>
@@ -1101,44 +1103,58 @@ function stones(list,scale,label){
 }
 function allocViz(al){
   const v=$("#aViz");v.querySelectorAll(".cm").forEach(x=>x.classList.toggle("hide",!al));
-  if(!al){$("#aPlan").innerHTML=`<p class="sub" style="margin:0">Fixe tes cibles dans le tableau ci-dessous : Cairn comparera ton cairn à ta cible et répartira le prochain versement sans rien vendre.</p>`;return}
+  if(!al){$("#aPlan").innerHTML=`<p class="sub" style="margin:0">Fixe tes cibles dans le tableau ci-dessous : Cairn comparera ton cairn à ta cible et indiquera comment répartir un versement ponctuel sans rien vendre.</p>`;return}
   const rows=al.rows.filter(r=>r.target!=null),scale=Math.max(...rows.flatMap(r=>[r.pct,r.target]),0.01);
   const desc=k=>rows.filter(r=>r[k]>0.001).sort((a,b)=>b[k]-a[k]).map(r=>`${r.cls} ${pc0(r[k])}`).join(", ");
   $("#aNow").innerHTML=stones(rows.map(r=>({c:r.cls,p:r.pct})),scale,"Aujourd'hui : "+desc("pct"));
   $("#aTgt").innerHTML=stones(rows.map(r=>({c:r.cls,p:r.target})),scale,"Cible : "+desc("target"));
   const plan=rows.filter(r=>r.plan>0.5).sort((a,b)=>b.plan-a.plan),late=rows.slice().sort((a,b)=>(b.target-b.pct)-(a.target-a.pct))[0];
-  let h=`<div class="amt">${eur(al.amount,0)}</div>`;
+  const need=al.needed>0.5?` Pour rejoindre exactement la cible sans rien vendre, il faudrait verser ${eur(al.needed,0)}.`:"";
+  let h="";
   if(plan.length){
     h+=`<div class="seg" style="margin:0">${plan.map(r=>`<i style="flex:${r.plan};background:${clsCol(r.cls)}" title="${E(r.cls)}"></i>`).join("")}</div>
     <ul>${plan.map(r=>`<li><span><span class="dot" style="background:${clsCol(r.cls)}"></span>${E(r.cls)}</span><b>${eur(r.plan,0)}</b></li>`).join("")}</ul>`;
-    if(late&&late.target>late.pct)h+=`<p class="sub" style="margin:0">${E(late.cls)} est la classe la plus en retard (${pc0(late.pct)} pour ${pc0(late.target)} visés) : elle est remplie en premier.`+
-      (al.drift>0.5&&al.amount>0?` Sans rien vendre, il faut au moins ${Math.ceil(al.drift/al.amount)} versement${Math.ceil(al.drift/al.amount)>1?"s":""} de ce montant pour rejoindre la cible.`:"")+`</p>`;
-  }else h+=`<p class="sub" style="margin:0">${al.amount>0?"Tu es pile sur ta cible : le versement suit simplement tes pourcentages.":"Indique un montant à répartir."}</p>`;
+    if(late&&late.target>late.pct)h+=`<p class="sub" style="margin:0">${E(late.cls)} est la classe la plus en retard (${pc0(late.pct)} pour ${pc0(late.target)} visés) : elle est remplie en premier.${al.amount<al.needed?need:""}</p>`;
+  }else h+=`<p class="sub" style="margin:0">Une prime, une épargne à placer ? Indique le montant : Cairn le répartit entre tes classes, les plus en retard d'abord.${need}</p>`;
   $("#aPlan").innerHTML=h;
+}
+/* Versements récurrents : déjà fléchés, donc montrés tels quels et comparés à la cible, jamais répartis. */
+function schedViz(){
+  const P=O.scheduled,has=P.rows.some(r=>r.target!=null),on=P.rows.filter(r=>r.amount>0.005),off=P.total-P.targeted;
+  const lk=`<a href="#rec" style="color:inherit" onclick="tab('rec');return false">Versements récurrents</a>`;
+  let h=`<h2>Déjà programmé chaque mois</h2>`;
+  if(!on.length){$("#aSched").innerHTML=h+`<p class="sub" style="margin:0">Aucun versement récurrent actif. ${lk}</p>`;return}
+  h+=`<p class="sub">${eur(P.total,0)} par mois, répartis selon les supports de chaque versement. ${lk}</p>
+    <div class="seg" role="img" aria-label="${E(on.map(r=>`${r.cls} ${pc0(r.pct)}`).join(", "))}">${on.map(r=>`<i style="flex:${r.amount};background:${clsCol(r.cls)}" title="${E(r.cls)} : ${pc0(r.pct)}"></i>`).join("")}</div>
+    <div class="scroll"><table><tr><th>Classe</th><th>Par mois</th><th>Part du programmé</th>${has?"<th>Part des classes ciblées</th><th>Cible</th>":""}</tr>${P.rows.map(r=>
+      `<tr><td><span class="dot" style="background:${clsCol(r.cls)}"></span>${E(r.cls)}</td><td>${r.amount>0.005?eur(r.amount,0):'<span class="mut">0 €</span>'}</td><td>${pc0(r.pct)}</td>${has?
+      `<td>${r.target==null?'<span class="mut">hors cible</span>':pc0(r.target_pct)}</td><td>${r.target==null?"":pc0(r.target)}</td>`:""}</tr>`).join("")}</table></div>`;
+  if(has&&off>0.5)h+=`<p class="note">${eur(off,0)} par mois vont vers des classes sans cible : ils ne comptent pas dans la comparaison.</p>`;
+  $("#aSched").innerHTML=h;
 }
 function allocTab(){
   const S=O.settings.targets,al=O.allocation,tg=S.targets||{};
   const ts=Object.values(tg).reduce((s,v)=>s+(parseFloat(String(v).replace(",","."))||0),0);
   $("#aKpis").innerHTML=al?fig("Montant ciblé",eur(al.base,0),"classes avec une cible")+
     fig("Écart à la cible",eur(al.drift,0),`${pc0(al.base?al.drift/al.base:0)} à déplacer pour être pile sur la cible`)+
-    fig("Prochain versement",eur(al.amount,0),"réparti ci-dessous, sans rien vendre")
-    :fig("Aucune cible","—","saisis tes pourcentages dans le tableau");
+    fig("Déjà programmé",eur(O.scheduled.total,0),"par mois, détail ci-dessous")
+    :fig("Aucune cible","—","saisis tes pourcentages dans le tableau")+fig("Déjà programmé",eur(O.scheduled.total,0),"par mois, détail ci-dessous");
+  const one=!!al&&al.amount>0;  /* colonnes du versement ponctuel : seulement si un montant est saisi */
   const rows=al?al.rows:[];const byc=Object.fromEntries(rows.map(r=>[r.cls,r]));
   const cls=[...new Set([...rows.map(r=>r.cls),...CLASSES.filter(c=>(O.by_class[c]||0)>0.5),...CLASSES])];
-  let h="<tr><th>Classe</th><th>Valeur</th><th>Actuel</th><th style=\"text-align:left\">Actuel / cible</th><th>Cible</th><th>Écart</th><th>À verser</th><th>Après versement</th></tr>";
+  let h="<tr><th>Classe</th><th>Valeur</th><th>Actuel</th><th style=\"text-align:left\">Actuel / cible</th><th>Cible</th><th>Écart</th>"+(one?"<th>À verser</th><th>Après versement</th>":"")+"</tr>";
   cls.forEach(c=>{const r=byc[c],v=O.by_class[c]||0,t=tg[c]??"";const dim=!r&&!v;
     h+=`<tr class="${dim?"mut":""}"><td><span class="dot" style="background:${dim?"var(--line)":clsCol(c)}"></span>${E(c)}</td><td>${v?eur(v,0):"—"}</td><td>${r&&r.target!=null?pc0(r.pct)+(r.out?'<span class="tag w" title="écart supérieur à la tolérance de ±'+pc0(r.band)+'">hors tolérance</span>':""):'<span class="mut">hors cible</span>'}</td>
     <td>${r&&r.target!=null?`<div class="gauge" title="actuel ${pc0(r.pct)}, cible ${pc0(r.target)}"><i style="width:${Math.min(100,r.pct*100)}%"></i><b style="left:${Math.min(100,r.target*100)}%"></b></div>`:""}</td>
     <td><input class="s" data-tg="${E(c)}" value="${fr(t)}" inputmode="decimal" placeholder="—" aria-label="Cible ${E(c)} (%)"> %</td>
     <td class="${r&&r.gap!=null?(r.gap>=0?"pos":"neg"):""}">${r&&r.gap!=null?(r.gap>=0?"+":"")+eur(r.gap,0):""}</td>
-    <td>${r&&r.plan!=null?(r.plan>0.5?`<b>${eur(r.plan,0)}</b>`:'<span class="mut">0 €</span>'):""}</td><td>${r&&r.after_pct!=null?pc0(r.after_pct):""}</td></tr>`});
+    ${one?`<td>${r&&r.plan!=null?(r.plan>0.5?`<b>${eur(r.plan,0)}</b>`:'<span class="mut">0 €</span>'):""}</td><td>${r&&r.after_pct!=null?pc0(r.after_pct):""}</td>`:""}</tr>`});
   $("#tAlloc").innerHTML=h;
   $("#aNote").textContent=ts&&Math.abs(ts-100)>0.01?`Total des cibles : ${fr(Math.round(ts*10)/10)} % au lieu de 100 % ; les cibles sont ramenées à 100 % en gardant leurs proportions.`:
-    "Écart positif : il manque de l'argent dans cette classe. « À verser » remplit d'abord les classes les plus en retard, puis suit les cibles.";
-  $("#aAmt").value=S.contrib==null||S.contrib===""?"":fr(S.contrib);$("#aAmt").placeholder=fr(Math.round(O.monthly));
-  $("#aAmtNote").textContent=S.contrib==null||S.contrib===""?`vide : ton épargne mensuelle programmée (${eur(O.monthly,0)})`:"";
+    "Écart positif : il manque de l'argent dans cette classe."+(one?" « À verser » répartit ton versement ponctuel : d'abord les classes les plus en retard, puis selon les cibles.":"");
+  $("#aAmt").value=S.contrib==null||S.contrib===""?"":fr(S.contrib);$("#aAmt").parentElement.classList.toggle("hide",!al);
   $("#aAmt").onchange=e=>saveSetting("targets",{contrib:e.target.value.trim()||null});
-  allocViz(al);repTab();
+  allocViz(al);schedViz();repTab();
   document.querySelectorAll("[data-tg]").forEach(i=>i.onchange=()=>{const t={};document.querySelectorAll("[data-tg]").forEach(j=>{const v=j.value.trim();if(v)t[j.dataset.tg]=v});saveSetting("targets",{targets:t},"Cibles enregistrées")});
 }
 
@@ -1168,7 +1184,7 @@ function repTab(){
   const ba=S.band_abs??5,br=S.band_rel??25,nout=al?al.out.length:0;
   $("#aBand").innerHTML=`<h3>Seuil de rééquilibrage</h3>
     <div class="big">${!al?"—":nout?nout+" classe"+(nout>1?"s":"")+" hors tolérance":"Dans la tolérance"}</div>
-    <p class="mut">Règle « 5/25 » : on rééquilibre quand une classe s'écarte de sa cible de plus de 5 points, ou de plus de 25 % de sa cible si c'est moins (±2,5 points pour une cible de 10 %). Entre deux, laisser faire évite des arbitrages inutiles. ${nout?"Les versements ci-dessus remplissent d'abord les classes en retard.":""}</p>
+    <p class="mut">Règle « 5/25 » : on rééquilibre quand une classe s'écarte de sa cible de plus de 5 points, ou de plus de 25 % de sa cible si c'est moins (±2,5 points pour une cible de 10 %). Entre deux, laisser faire évite des arbitrages inutiles. ${nout?"Un versement ponctuel, réparti ci-dessus, remplit d'abord les classes en retard.":""}</p>
     <div class="row"><label>Écart en points<input id="aBA" value="${fr(ba)}" inputmode="decimal"></label><label>Écart relatif (%)<input id="aBR" value="${fr(br)}" inputmode="decimal"></label></div>`;
   const CO=B.concentration,CE=B.ceilings,lm=S.line_max??10,um=S.unlisted_max??10;
   $("#aConc").innerHTML=`<h3>Concentration</h3>
