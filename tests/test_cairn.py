@@ -403,6 +403,9 @@ class Echeances(unittest.TestCase):
         self.assertIn(("2035-01-01", "Tontine : dénouement", False), got)
         self.assertIn(("2027-01-01", "Compte à terme : échéance", False), got)
         self.assertEqual([m["date"] for m in ms], sorted(m["date"] for m in ms))
+        ev = {(m["account"], m["event"]) for m in ms}  # libellé court, lu après le nom du compte
+        self.assertTrue({("PEA", "5 ans"), ("SCPI", "22 ans de détention"), ("Tontine", "dénouement"), ("PER", "départ à la retraite"),
+                         ("AV", "Échéance : Autocall")} <= ev, ev)
         self.assertEqual(self.c.add_years(self.c.D("2024-02-29"), 5).isoformat(), "2029-02-28")
 
     def _proj(self, reinvest, years=10):

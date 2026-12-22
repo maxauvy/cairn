@@ -288,6 +288,10 @@ dialog .row:last-of-type{margin:20px 0 0}
 /* ---------- historique ---------- */
 .chart{position:relative}
 #cH{display:block;width:100%;height:340px}
+#hMs{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:2px 16px}
+#hMs li{display:flex;gap:10px;align-items:flex-start;padding:6px 8px;border-radius:var(--r-s);font-size:13.5px;min-width:0}#hMs li.on{background:var(--sunk)}
+#hMs i{flex:none;width:20px;height:20px;border-radius:50%;color:var(--surf);font:600 11px/20px var(--sans);text-align:center}
+#hMs b{font-weight:600}#hMs small{display:block;color:var(--mut);font-size:12.5px}
 #tip,.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12.5px;padding:6px 10px;border-radius:var(--r-s);white-space:nowrap;transform:translate(-50%,-100%);margin-top:-12px;display:none}
 #tip b,.tip b{display:block;font-size:14px}
 .key{display:flex;flex-wrap:wrap;gap:6px 18px;font:400 12.5px var(--sans);color:var(--mut)}
@@ -436,6 +440,7 @@ dialog .row:last-of-type{margin:20px 0 0}
       <div class="seg2" id="hz" role="group" aria-label="Horizon"></div></div>
     <div class="key" id="hKey"></div>
     <div class="chart" style="margin-top:14px"><canvas id="cH" role="img" aria-label="Évolution du patrimoine et projection"></canvas><div id="tip"></div></div>
+    <ol id="hMs" aria-label="Jalons à venir"></ol>
     <div class="sub" id="hNote" style="margin-top:8px"></div></div>
   <div class="card block">
     <div class="head"><h2>Comptes</h2><div class="seg2" id="accView" role="group" aria-label="Regrouper">
@@ -715,7 +720,7 @@ function prof(){
   $("#hz").innerHTML=opts.length>1?opts.map(([l,v])=>`<button data-h="${v}" class="${v==HZ?"on":""}" aria-pressed="${v==HZ}">${l}</button>`).join(""):"";
   $("#hz").querySelectorAll("button").forEach(b=>b.onclick=()=>{HZ=+b.dataset.h;localStorage.setItem("cairn.hz",HZ);prof()});
   const past=H.length>=2,now=mi(O.today);
-  if(!past&&!HZ){c.classList.add("hide");$("#hKey").innerHTML="";tip.style.display="none";
+  if(!past&&!HZ){c.classList.add("hide");$("#hKey").innerHTML=$("#hMs").innerHTML="";tip.style.display="none";
     $("#hNote").textContent="La courbe se construit au fil des jours : une photo du patrimoine est enregistrée à chaque ouverture ou actualisation.";return}
   c.classList.remove("hide");
   const PH=past?H.map(h=>({t:mi(h.date),v:h.total,inv:h.tracked_invested,d:h.date})):[];
@@ -730,8 +735,8 @@ function prof(){
   if(hasInv)k.push(`<span><i class="d"></i>versé sur les investissements</span>`);
   if(HZ){k.push(`<span><i style="border-top-style:dashed"></i>projection</span>`);if(spread)k.push(`<span><i class="f"></i>fourchette ± ${fr(spread)} points</span>`)}
   if(goalLine)k.push(`<span><i class="g" style="border-top-style:dotted"></i>objectif</span>`);
-  if(ms.some(m=>m.kind!="echeance"))k.push(`<span style="color:var(--acc)">▸ date fiscale</span>`);
-  if(ms.some(m=>m.kind=="echeance"))k.push(`<span style="color:var(--warn)">▸ échéance</span>`);
+  if(ms.some(m=>m.kind!="echeance"))k.push(`<span style="color:var(--acc)">● date fiscale</span>`);
+  if(ms.some(m=>m.kind=="echeance"))k.push(`<span style="color:var(--warn)">● échéance</span>`);
   $("#hKey").innerHTML=k.join("");
   $("#hNote").innerHTML=(past?`${H.length} relevés depuis le ${fdate(H[0].date)}.`:"La courbe passée se construit au fil des jours.")+
     (HZ?` Projection selon les hypothèses de l'onglet <a href="#proj" onclick="tab('proj');return false" style="color:inherit">Projection</a> : ce n'est pas une prévision.`:"");
@@ -743,20 +748,19 @@ function prof(){
   const vals=[...PH.flatMap(p=>p.inv?[p.v,p.inv]:[p.v]),...F.flatMap(p=>[p.lo,p.hi])];if(goalLine)vals.push(P.goal);
   const lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*0.06||Math.abs(hi)*0.05||1,raw=(hi-lo+2*pad)/4,mag=10**Math.floor(Math.log10(raw)),stp=[1,2,2.5,5,10].map(k=>k*mag).find(v=>v>=raw);
   const mn=Math.max(lo>=0?0:-Infinity,Math.floor((lo-pad)/stp)*stp),mx=Math.ceil((hi+pad)/stp)*stp,nl=Math.round((mx-mn)/stp);
-  /* étiquettes des échéances : jusqu'à trois rangées, sans chevauchement */
-  const acc=css("--acc"),line=css("--line"),mut=css("--mut"),warn=css("--warn"),ink=css("--ink"),bg=css("--surf");
-  const lab=ms.map(m=>({t:mi(m.date),txt:m.title.length>34?m.title.slice(0,33)+"…":m.title,col:m.kind=="echeance"?warn:acc,full:`${m.title} (${m.account}), le ${fdate(m.date)}`}));
-  if(reached)lab.push({t:reached.t,txt:`Objectif atteint · ${mlabel(reached.t)}`,col:acc,goal:1});
-  lab.sort((a,b)=>a.t-b.t);const ends=[-1e9,-1e9,-1e9];
-  x.font="600 12px "+css("--sans");
-  lab.forEach(l=>{const px=X(l.t),w=x.measureText(l.txt).width,right=px+10+w<=W-pr;l.x0=right?px+10:px-10-w;l.x1=l.x0+w;l.right=right;
-    l.row=ends.findIndex(e=>e<l.x0-12);if(l.row>=0)ends[l.row]=l.x1});
-  const rows=Math.max(0,...lab.map(l=>l.row+1)),pt=lab.length?18+rows*20:16;
+  /* jalons : des repères numérotés sur la courbe, nommés dans la liste sous le graphe ; empilés s'ils sont trop proches */
+  const acc=css("--acc"),line=css("--line"),mut=css("--mut"),warn=css("--warn"),ink=css("--ink"),bg=css("--surf"),R=9;
+  const lab=ms.map(m=>({t:mi(m.date),name:m.account,ev:m.event||m.title,when:fdate(m.date),col:m.kind=="echeance"?warn:acc}));
+  if(reached)lab.push({t:reached.t,name:"Objectif atteint",ev:"selon la projection",when:mlabel(reached.t),col:acc,goal:1});
+  lab.sort((a,b)=>a.t-b.t);const ends=[];
+  lab.forEach(l=>{l.x=X(l.t);l.row=ends.findIndex(e=>e<=l.x-2*R-3);if(l.row<0)l.row=ends.length;ends[l.row]=l.x;l.y=R+2+l.row*(2*R+3)});
+  const pt=lab.length?ends.length*(2*R+3)+14:16;
+  $("#hMs").innerHTML=lab.map((l,i)=>`<li data-m="${i}"><i style="background:${l.col}">${i+1}</i><span><b>${E(l.name)}</b><small>${E(l.ev)} · ${l.when}</small></span></li>`).join("");
   const Y=v=>pt+(Hh-pt-pb)*(1-(v-mn)/(mx-mn));
   const at=t=>{if(!F.length)return null;const i=Math.max(0,Math.min(F.length-2,Math.floor(t-now))),a=F[i],b=F[i+1]||a,f=Math.max(0,Math.min(1,t-a.t));return a.v+(b.v-a.v)*f};
   const pts=[...PH.map(p=>({...p,kind:"past"})),...F.slice(past?1:0).map(p=>({...p,kind:"proj"}))];
   c.setAttribute("aria-label",`Patrimoine : ${eur(O.total,0)} aujourd'hui`+(HZ&&F.length?`, ${eur(F[F.length-1].v,0)} projetés dans ${HZ} ans (entre ${eur(F[F.length-1].lo,0)} et ${eur(F[F.length-1].hi,0)})`:""));
-  const draw=hov=>{
+  const draw=(hov,hm)=>{  /* hov : point survolé de la courbe ; hm : jalon survolé */
     x.clearRect(0,0,W,Hh);x.font="12px "+css("--sans");x.lineWidth=1;x.textBaseline="alphabetic";
     for(let i=0;i<=nl;i++){const v=mn+stp*i,y=Math.round(Y(v))+.5;x.strokeStyle=line;x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();
       x.fillStyle=mut;x.textAlign="right";x.fillText(kfmt(v),pl-10,y+4)}
@@ -782,23 +786,28 @@ function prof(){
       x.fillStyle=ink;x.font="600 12px "+css("--sans");x.textAlign="center";x.fillText("aujourd'hui",Math.min(Math.max(tx,pl+36),W-pr-36),Hh-8);x.font="12px "+css("--sans")}
     const vy=Y(past?PH[PH.length-1].v:O.total);x.beginPath();x.arc(X(past?PH[PH.length-1].t:now),vy,5,0,7);x.fillStyle=acc;x.fill();x.lineWidth=2.5;x.strokeStyle=bg;x.stroke();
     /* échéances et objectif atteint */
-    lab.forEach(l=>{const px=X(l.t),cy=Y(at(l.t)??O.total),ry=l.row>=0?14+l.row*20:null;
-      x.strokeStyle=l.col;x.lineWidth=1;x.globalAlpha=.8;x.beginPath();x.moveTo(px+.5,ry!=null?ry-6:pt);x.lineTo(px+.5,cy);x.stroke();x.globalAlpha=1;
-      if(l.goal){x.beginPath();x.arc(px,cy,5,0,7);x.fillStyle=bg;x.fill();x.lineWidth=2;x.strokeStyle=l.col;x.stroke()}
-      else{x.fillStyle=l.col;x.beginPath();const fy=ry!=null?ry-6:pt;x.moveTo(px,fy);x.lineTo(px+(l.right?8:-8),fy+4);x.lineTo(px,fy+8);x.closePath();x.fill()}
-      if(ry!=null){x.fillStyle=ink;x.font="600 12px "+css("--sans");x.textAlign="left";x.fillText(l.txt,l.x0,ry+4);x.font="12px "+css("--sans")}});
+    lab.forEach((l,i)=>{const cy=Y(at(l.t)??O.total);x.strokeStyle=l.col;x.lineWidth=i===hm?2.5:1;x.globalAlpha=i===hm?1:.45;
+      x.beginPath();x.moveTo(l.x,l.y);x.lineTo(l.x,cy);x.stroke();x.globalAlpha=1;
+      x.beginPath();x.arc(l.x,cy,l.goal?5:i===hm?4:2.5,0,7);x.fillStyle=l.goal?bg:l.col;x.fill();if(l.goal){x.lineWidth=2;x.stroke()}});
+    x.font="600 11px "+css("--sans");x.textAlign="center";
+    lab.forEach((l,i)=>{x.beginPath();x.arc(l.x,l.y,i===hm?R+1.5:R,0,7);x.fillStyle=l.col;x.fill();x.lineWidth=1.5;x.strokeStyle=bg;x.stroke();x.fillStyle=bg;x.fillText(i+1,l.x,l.y+4)});
+    x.font="12px "+css("--sans");
+    $("#hMs").querySelectorAll("li").forEach((e,i)=>e.classList.toggle("on",i===hm));
     /* survol */
     if(hov!=null){const p=pts[hov],px=X(p.t),py=Y(p.v);x.strokeStyle=mut;x.lineWidth=1;x.beginPath();x.moveTo(px,pt);x.lineTo(px,Hh-pb);x.stroke();
       x.beginPath();x.arc(px,py,4.5,0,7);x.fillStyle=acc;x.fill();x.lineWidth=2;x.strokeStyle=bg;x.stroke();
       tip.style.display="block";tip.style.left=Math.min(Math.max(px,100),W-100)+"px";tip.style.top=py+"px";
       tip.innerHTML=p.kind=="past"?`<b>${eur(p.v,0)}</b>${fdate(p.d)}${p.inv?`<br>versé : ${eur(p.inv,0)}`:""}`:
         `<b>${eur(p.v,0)}</b>${mlabel(p.t)}, projection<br>entre ${eur(p.lo,0)} et ${eur(p.hi,0)}`}
+    else if(hm!=null){const l=lab[hm];tip.style.display="block";tip.style.left=Math.min(Math.max(l.x,100),W-100)+"px";tip.style.top=Y(at(l.t)??O.total)+"px";
+      tip.innerHTML=`<b>${E(l.name)}</b>${E(l.ev)}<br>${l.when}`}
     else tip.style.display="none";
   };
   draw();
-  c.onmousemove=ev=>{const r=c.getBoundingClientRect(),mp=ev.clientX-r.left;let bi=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.abs(X(p.t)-mp);if(d<bd){bd=d;bi=i}});draw(bi)};
+  $("#hMs").querySelectorAll("li").forEach((e,i)=>{e.onmouseenter=()=>draw(null,i);e.onmouseleave=()=>draw()});
+  c.onmousemove=ev=>{const r=c.getBoundingClientRect(),mp=ev.clientX-r.left,my=ev.clientY-r.top,near=lab.findIndex(l=>Math.hypot(l.x-mp,l.y-my)<=R+3);
+    if(near>=0)return draw(null,near);let bi=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.abs(X(p.t)-mp);if(d<bd){bd=d;bi=i}});draw(bi)};
   c.onmouseleave=()=>draw();
-  c.title=lab.map(l=>l.full||l.txt).join("\n");
 }
 addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length)prof();if(O&&O.projection)projChart()},120)});
 function selectAcc(){

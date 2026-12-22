@@ -1636,46 +1636,48 @@ def fdate_fr(s):
 
 def milestones(accounts):
     """Dates à venir où la fiscalité d'un compte change, et échéances de comptes ou de supports.
-    Les échéances déjà passées d'un support encore détenu restent listées (à mettre à jour)."""
+    Les échéances déjà passées d'un support encore détenu restent listées (à mettre à jour).
+    event : libellé court, à lire après le nom du compte (« PEA Untel : 5 ans »)."""
     t, out = D(today()), []
-    def add(date, a, kind, title, detail, value=None):
-        out.append(dict(date=date.isoformat(), account=a["name"], account_id=a["id"], kind=kind, title=title, detail=detail,
+    def add(date, a, kind, title, detail, value=None, event=None):
+        out.append(dict(date=date.isoformat(), account=a["name"], account_id=a["id"], kind=kind, title=title, event=event or title, detail=detail,
                         value=value, overdue=date <= t, days=(date - t).days))
     for a in accounts:
         op, k = (D(a["opened"]) if a.get("opened") else None), a["kind"]
         if op and k == "PEA":
             add(add_years(op, 5), a, "fiscal", "Le PEA a 5 ans",
                 "Tu peux retirer sans fermer le plan, et les gains ne supportent plus que les prélèvements sociaux. "
-                "Avant cette date, un retrait ferme le plan, sauf exceptions (licenciement, invalidité, mise à la retraite anticipée).")
+                "Avant cette date, un retrait ferme le plan, sauf exceptions (licenciement, invalidité, mise à la retraite anticipée).", event="5 ans")
         elif op and k == "AV":
             add(add_years(op, 8), a, "fiscal", "L'assurance-vie a 8 ans",
                 "Les gains retirés profitent d'un abattement annuel de 4 600 € (9 200 € pour un couple), puis d'un impôt de 7,5 % au lieu de 12,8 %. "
-                "Si tu peux attendre, évite de retirer avant.")
+                "Si tu peux attendre, évite de retirer avant.", event="8 ans")
         elif op and k == "SCPI":
             for n, title, detail in (
                     (6, "SCPI : 6 ans de détention", "La plus-value de revente des parts commence à bénéficier d'abattements pour durée de détention."),
                     (22, "SCPI : 22 ans de détention", "La plus-value de revente est exonérée d'impôt sur le revenu ; restent les prélèvements sociaux."),
                     (30, "SCPI : 30 ans de détention", "La plus-value de revente est totalement exonérée.")):
-                add(add_years(op, n), a, "fiscal", title, detail + " Durée comptée depuis l'ouverture du compte.")
+                add(add_years(op, n), a, "fiscal", title, detail + " Durée comptée depuis l'ouverture du compte.", event="%d ans de détention" % n)
         if op and k == "CAT" and a.get("anniv_exit"):  # renouvelé chaque année : prochaine sortie possible sans pénalité
             n = years_between(op, t) + 1
             d = add_years(op, n)
             if not a.get("maturity") or d < D(a["maturity"]):
                 add(d, a, "retrait", "Compte à terme : %d an%s" % (n, "s" if n > 1 else ""),
                     "Anniversaire du contrat : tu peux retirer tout ou partie du capital sans pénalité, "
-                    "sinon il est reconduit pour un an. Vérifie le taux de l'année suivante.", a["value"])
+                    "sinon il est reconduit pour un an. Vérifie le taux de l'année suivante.", a["value"],
+                    event="%d an%s, sortie sans pénalité" % (n, "s" if n > 1 else ""))
         if a.get("maturity"):
             d = D(a["maturity"])
             if k == "PER":
                 add(d, a, "echeance", "PER : départ à la retraite",
-                    "Date saisie pour ton départ à la retraite : l'épargne du PER peut alors être débloquée, en capital ou en rente.", a["value"])
+                    "Date saisie pour ton départ à la retraite : l'épargne du PER peut alors être débloquée, en capital ou en rente.", a["value"], event="départ à la retraite")
             elif k == "CAT":
                 add(d, a, "echeance", "Compte à terme : échéance",
-                    "Le capital et les intérêts seront versés à cette date : prévois où les réinvestir.", a["value"])
+                    "Le capital et les intérêts seront versés à cette date : prévois où les réinvestir.", a["value"], event="échéance")
             elif k == "Tontine":
-                add(d, a, "echeance", "Tontine : dénouement", "Le capital sera versé à cette date : prévois où le réinvestir.", a["value"])
+                add(d, a, "echeance", "Tontine : dénouement", "Le capital sera versé à cette date : prévois où le réinvestir.", a["value"], event="dénouement")
             else:
-                add(d, a, "echeance", "Échéance du compte", "Le capital sera disponible à cette date : prévois où le réinvestir.", a["value"])
+                add(d, a, "echeance", "Échéance du compte", "Le capital sera disponible à cette date : prévois où le réinvestir.", a["value"], event="échéance")
         for p in a["positions"]:
             st = p.get("struct")
             if st and not st["missing"]:
