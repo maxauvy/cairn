@@ -87,7 +87,7 @@ class T(unittest.TestCase):
         "benchmarks.guarantees.rows[].accounts", "benchmarks.guarantees.rows[].people[].who",
         "benchmarks.guarantees.rows[].people[].label", "benchmarks.guarantees.rows[].people[].value",
         "benchmarks.guarantees.rows[].people[].excess",
-        "compare.name", "compare.total.diff", "fees.base", "fees.yearly", "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
+        "income.total", "income.last12", "accounts[].paid_out", "compare.name", "compare.total.diff", "fees.base", "fees.yearly", "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
         "wealth.properties[].share", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
         "wealth.properties[].debt", "wealth.loans[].name", "wealth.loans[].rate", "wealth.loans[].share", "wealth.loans[].end",
         "wealth.loans[].balance", "wealth.loans[].monthly",
@@ -943,7 +943,7 @@ class Annulation(unittest.TestCase):
         rec = self.conn.execute("SELECT id FROM recurring").fetchone()["id"]
         flow = self.conn.execute("SELECT id FROM flows").fetchone()["id"]
         ops = [("deposit", dict(account=self.pea, amount="50 000")), ("withdrawal", dict(account=self.pea, amount=100)),
-               ("income", dict(account=self.pea, amount=12.5)), ("setprice", dict(asset=self.asset, price=1)),
+               ("income", dict(account=self.pea, amount=12.5)), ("deleteincome", dict(id=1)), ("setprice", dict(asset=self.asset, price=1)),
                ("acceptprice", dict(asset=self.asset, price=1, split=2, drop_wrong=True)),
                ("statement", dict(account=self.pea, positions=[], cash=3)), ("editaccount", dict(account=self.pea, kind="AV", name="Z")),
                ("addaccount", dict(name="Neuf", kind="Livret", avail="Immédiat")), ("addasset", dict(name="Truc", cls="Actions")),
@@ -1108,6 +1108,80 @@ class IndiceEtFrais(unittest.TestCase):
         self.assertEqual(self.c.bourso_fee("<p>Droits d&#039;entrée * 4 %</p><p>Frais courant <i>dont frais de gestion</i></p><p>1,8 %</p><p>1,5 %</p>"), 1.8)
         self.assertEqual(self.c.bourso_fee("<li>Frais d'entrée</li><li>0 %</li><li>Frais de gestion maximum</li><li>0,2 %</li>"), 0.2)
         self.assertIsNone(self.c.bourso_fee("<p>Frais de notaire</p>"))
+
+
+class Revenus(unittest.TestCase):
+    def setUp(self):
+        self.c = load_cairn()
+        self.d = tempfile.mkdtemp()
+        self.c.DB = os.path.join(self.d, "p.db")
+        self.c.today = lambda: "2026-06-15"
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        self.op("addaccount", name="SCPI", kind="SCPI", avail="Peu liquide", opened="2024-06-15")
+        self.op("addasset", name="Parts", cls="Immobilier", source="manual")
+        self.op("setprice", asset="parts", price=10)
+        self.op("deposit", account="scpi", amount=1000, date="2024-06-15", mode="asset:parts")
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def acc(self):
+        return self.c.build(self.conn)["accounts"][0]
+
+    def test_paid_out_counts_as_gain_not_as_value(self):
+        self.op("income", account="scpi", amount="50", date="2025-06-15", kind="scpi", dest="out", asset="parts")
+        self.op("income", account="scpi", amount=50, date="2026-06-15", kind="scpi", dest="out")
+        o, a = self.c.build(self.conn), self.acc()
+        self.assertEqual((a["value"], a["cash"], a["invested"], a["gain"], a["paid_out"]), (1000, 0, 1000, 100, 100))
+        self.assertAlmostEqual(a["irr"], 0.05, places=4)  # 1 000 € qui versent 5 % par an et gardent leur valeur
+        self.assertAlmostEqual(o["irr"], 0.05, places=4)
+        self.assertEqual((o["tracked_gain"], o["tracked_gain_pct"]), (100, 0.1))
+        self.assertEqual(sum(r["gain"] or 0 for r in o["tax"]["rows"]), 0)  # la plus-value imposable à la revente n'en dépend pas
+
+    def test_kept_or_already_counted(self):
+        self.op("income", account="scpi", amount=30, dest="cash", kind="interest")
+        self.assertEqual((self.acc()["value"], self.acc()["gain"]), (1030, 30))
+        self.op("income", account="scpi", amount=30, dest="in", kind="interest")
+        self.assertEqual((self.acc()["value"], self.acc()["gain"], self.acc()["paid_out"]), (1030, 30, 0))
+        self.op("deleteincome", id=1)
+        self.assertEqual((self.acc()["value"], len(self.acc()["incomes"])), (1030, 1))  # historique seulement
+
+    def test_summary(self):
+        for d, e, k in (("2025-01-10", 10, "scpi"), ("2025-06-15", 20, "scpi"), ("2025-06-16", 30, "scpi"), ("2026-02-01", 40, "other")):
+            self.op("income", account="scpi", amount=e, date=d, kind=k, dest="out")
+        i = self.c.build(self.conn)["income"]
+        self.assertEqual((i["last12"], i["total"], i["paid_out"]), (70, 100, 100))  # du 16 juin 2025 au 15 juin 2026
+        self.assertEqual([(y["year"], y["total"], y["kinds"]) for y in i["years"]], [(2026, 40, {"other": 40}), (2025, 60, {"scpi": 60})])
+        self.assertAlmostEqual(i["accounts"][0]["rate"], 0.07)
+        self.op("addaccount", name="Neuf", kind="CTO", avail="Disponible", opened="2026-05-01")
+        self.op("income", account="neuf", amount=5, dest="cash")
+        self.assertIsNone(self.c.build(self.conn)["income"]["accounts"][1]["rate"])  # moins d'un an de recul
+
+    def test_index_pays_the_same_income(self):
+        self.op("income", account="scpi", amount=100, date="2025-06-13", kind="scpi", dest="out")
+        self.conn.executemany("INSERT INTO benchmark VALUES(?,?)", [("2024-06-14", 50), ("2025-06-13", 50), ("2026-06-12", 50)])
+        self.conn.execute("INSERT INTO snapshots VALUES('2025-06-20',1000,1000,1000)")
+        x = self.c.build(self.conn)["compare"]
+        self.assertEqual((x["total"]["invested"], x["total"]["value"], x["total"]["index_value"], x["total"]["diff"]), (1000, 1000, 900, 100))
+        self.assertTrue(all(p[1:] == [1000, 900] for p in x["curve"]) and x["curve"])
+        self.assertAlmostEqual(x["total"]["index_irr"], 0, places=6)
+
+    def test_refused(self):
+        ok = dict(account="scpi", amount=5, dest="out", kind="scpi")
+        for bad in (dict(amount=""), dict(amount=-5), dict(amount="abc"), dict(date="2026-06-16"), dict(kind="x"), dict(dest="x"),
+                    dict(asset="absent"), dict(account="absent")):
+            with self.assertRaises(ValueError, msg=bad):
+                self.op("income", **dict(ok, **bad))
+        self.assertEqual(self.acc()["incomes"], [])
+
+    def test_export_and_seed(self):
+        self.op("income", account="scpi", amount=50, dest="out", kind="scpi")
+        self.assertEqual(len(self.c.export_data(self.conn)["incomes"]), 1)
+        self.c._load_seed(self.conn, {"accounts": [], "assets": [], "incomes": [
+            {"account": "scpi", "date": "2025-01-01", "amount": 7, "kind": "interest"},
+            {"account": "scpi", "date": "2025-01-01", "amount": 8, "kind": "scpi", "dest": "out"}]})
+        self.assertEqual((self.acc()["cash"], self.acc()["paid_out"], len(self.acc()["incomes"])), (0, 58, 3))
 
 
 class ImmobilierCredits(unittest.TestCase):

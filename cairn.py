@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS loans(
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, kind TEXT, rate REAL, payment REAL, amount REAL, first TEXT, end TEXT,
   insurance REAL DEFAULT 0, share REAL DEFAULT 100, property INTEGER, steps TEXT);
 CREATE TABLE IF NOT EXISTS benchmark(date TEXT PRIMARY KEY, price REAL);
+CREATE TABLE IF NOT EXISTS incomes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, date TEXT, amount REAL, kind TEXT, dest TEXT, asset TEXT);
 CREATE TABLE IF NOT EXISTS undo(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, label TEXT, diff TEXT);
 """
 
@@ -709,28 +711,30 @@ def compare_benchmark(conn, accounts, history):
     for a in accounts:
         if a["gain"] is None or not a["track_perf"] or not a["flows"]:
             continue
-        buys = [(f["date"][:10], f["amount"], at(f["date"][:10])) for f in a["flows"]]
-        if any(p is None for d, e, p in buys):
+        # (date, montant, cours, versement ou revenu) : un revenu versé hors du compte est aussi retiré de l'indice
+        moves = [(f["date"][:10], f["amount"], True) for f in a["flows"]] + [(r["date"], -r["amount"], False) for r in a["incomes"] if r["dest"] == "out"]
+        buys = [(d, e, at(d), own) for d, e, own in moves]
+        if any(p is None for d, e, p, own in buys):
             out["missing"].append(a["name"])
             continue
-        idx = sum(e / p for d, e, p in buys) * prices[-1]
-        cash = [(D(d), -e) for d, e, p in buys]
+        idx = sum(e / p for d, e, p, own in buys) * prices[-1]
+        cash = [(D(d), -e) for d, e, p, own in buys]
         out["rows"].append(dict(id=a["id"], name=a["name"], kind=a["kind"], invested=a["invested"], value=a["value"], index_value=idx,
                                 diff=a["value"] - idx, irr=a["irr"], index_irr=xirr(cash + [(t, idx)]) if a["irr"] is not None else None))
         flows += buys
     if out["rows"]:
         val, idx = sum(x["value"] for x in out["rows"]), sum(x["index_value"] for x in out["rows"])
-        cash = [(D(d), -e) for d, e, p in flows]
-        net = sum(e for d, e, p in flows)
+        cash = [(D(d), -e) for d, e, p, own in flows]
+        net = sum(e for d, e, p, own in flows if own)
         # même règle que la performance globale : la moitié du capital placée depuis plus d'un an
-        old = net > 0 and sum(e for d, e, p in flows if (t - D(d)).days >= 365) / net >= 0.5
+        old = net > 0 and sum(e for d, e, p, own in flows if own and (t - D(d)).days >= 365) / net >= 0.5
         out["total"] = dict(invested=net, value=val, index_value=idx, diff=val - idx, irr=xirr(cash + [(t, val)]) if old else None,
                             index_irr=xirr(cash + [(t, idx)]) if old else None)
     if out["total"] and not out["missing"]:  # courbe : seulement les jours où la photo compte les mêmes versements
         pts = []
         for h in history:
             p, done = at(h["date"]), [f for f in flows if f[0] <= h["date"]]
-            if p and h["tracked_value"] and abs(sum(f[1] for f in done) - (h["tracked_invested"] or 0)) < 1:
+            if p and h["tracked_value"] and abs(sum(f[1] for f in done if f[3]) - (h["tracked_invested"] or 0)) < 1:
                 pts.append([h["date"], round(h["tracked_value"], 2), round(sum(f[1] / f[2] for f in done) * p, 2)])
         step = max(1, math.ceil(len(pts) / 150))
         out["curve"] = [x for i, x in enumerate(pts) if i % step == 0 or i == len(pts) - 1]
@@ -918,10 +922,56 @@ def process_recurring(conn, upto=None, log=_nolog):
 
 
 # ---------------------------------------------------------------- calculs
+INCOME_KINDS = {"dividend": "Dividendes", "interest": "Intérêts", "scpi": "Revenus de SCPI", "coupon": "Coupons", "other": "Autres revenus"}
+# cash : ajouté aux liquidités du compte ; out : versé hors du compte ; in : déjà compris dans la valeur du compte
+INCOME_DESTS = ("cash", "out", "in")
+
+
+def add_income(conn, d):
+    """Enregistre un revenu perçu (montant reçu) et, s'il reste sur le compte, l'ajoute aux liquidités."""
+    a = conn.execute("SELECT id FROM accounts WHERE id=?", (d.get("account"),)).fetchone()
+    if not a:
+        raise ValueError("compte inconnu")
+    amount = _pos(d, "amount", "montant", True)
+    date = _date(d, "date", "date") or today()
+    kind, dest, asset = d.get("kind") or "other", d.get("dest") or "cash", d.get("asset") or None
+    if date > today():
+        raise ValueError("la date du revenu est dans le futur")
+    if kind not in INCOME_KINDS or dest not in INCOME_DESTS:
+        raise ValueError("type ou destination du revenu inconnu")
+    if asset and not conn.execute("SELECT 1 FROM assets WHERE id=?", (asset,)).fetchone():
+        raise ValueError("actif inconnu")
+    conn.execute("INSERT INTO incomes(account,date,amount,kind,dest,asset) VALUES(?,?,?,?,?,?)", (a["id"], date, amount, kind, dest, asset))
+    if dest == "cash":
+        conn.execute("UPDATE accounts SET cash=COALESCE(cash,0)+? WHERE id=?", (amount, a["id"]))
+
+
+def income_summary(accounts):
+    """Revenus perçus : par année et par type, sur douze mois glissants, et par compte."""
+    t = D(today())
+    since = add_months(t, -12).isoformat()
+    years, rows, last12 = {}, [], 0.0
+    for a in accounts:
+        if not a["incomes"]:
+            continue
+        for r in a["incomes"]:
+            y = years.setdefault(r["date"][:4], dict(year=int(r["date"][:4]), total=0.0, kinds={}))
+            y["total"] += r["amount"]
+            y["kinds"][r["kind"]] = y["kinds"].get(r["kind"], 0) + r["amount"]
+        recent = sum(r["amount"] for r in a["incomes"] if r["date"] > since)
+        last12 += recent
+        first = min([r["date"] for r in a["incomes"] + a["flows"]] + ([a["opened"]] if a["opened"] else []))
+        # rendement : seulement si le compte a plus d'un an, sinon douze mois de revenus ne sont pas encore connus
+        rows.append(dict(id=a["id"], name=a["name"], total=sum(r["amount"] for r in a["incomes"]), last12=recent, value=a["value"],
+                         rate=recent / a["value"] if a["value"] > 0 and first[:10] <= since else None))
+    return dict(labels=INCOME_KINDS, last12=last12, total=sum(r["total"] for r in rows), paid_out=sum(a["paid_out"] for a in accounts),
+                years=sorted(years.values(), key=lambda y: -y["year"]), accounts=sorted(rows, key=lambda r: -r["last12"]))
+
+
 def build(conn):
     t = today()
     accounts, by_cls, by_kind, by_avail = [], {}, {}, {}
-    glob_flows, tv, ti = [], 0.0, 0.0
+    glob_flows, glob_out, tv, ti = [], [], 0.0, 0.0
     total = 0.0
     for a in conn.execute("SELECT * FROM accounts ORDER BY CASE kind WHEN 'PEA' THEN 1 WHEN 'AV' THEN 2 WHEN 'PER' THEN 3 WHEN 'SCPI' THEN 4 ELSE 5 END, name").fetchall():
         pos = []
@@ -947,14 +997,19 @@ def build(conn):
         tracked = bool(a["track_perf"]) and a["status"] == "ok" and a["kind"] not in NO_TRACK_KINDS
         if not a["track_perf"]:
             invested = val
-        gain = val - invested if (tracked or not a["track_perf"]) else None
+        incomes = [dict(r) for r in conn.execute("SELECT * FROM incomes WHERE account=? ORDER BY date, id", (a["id"],)).fetchall()]
+        # revenus versés hors du compte : un gain, bien qu'ils ne soient plus dans sa valeur
+        paid = [(D(r["date"]), r["amount"]) for r in incomes if r["dest"] == "out"] if tracked else []
+        paid_out = sum(e for d, e in paid)
+        gain = val + paid_out - invested if (tracked or not a["track_perf"]) else None
         irr = None
         if tracked and fl:
-            irr = xirr([(D(f["date"]), -f["amount"]) for f in fl] + [(D(t), val)])
+            irr = xirr([(D(f["date"]), -f["amount"]) for f in fl] + paid + [(D(t), val)])
         if tracked:
             tv += val
             ti += invested
             glob_flows += [(D(f["date"]), -f["amount"]) for f in fl]
+            glob_out += paid
         total += val
         by_kind[a["kind"]] = by_kind.get(a["kind"], 0) + val
         by_avail[a["avail"]] = by_avail.get(a["avail"], 0) + val
@@ -962,12 +1017,13 @@ def build(conn):
         accounts.append(dict(id=a["id"], name=a["name"], kind=a["kind"], avail=a["avail"], opened=a["opened"], status=a["status"],
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
-                             flows=[dict(f) for f in fl], monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
+                             flows=[dict(f) for f in fl], incomes=incomes, paid_out=paid_out, monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
                              anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], holder=a["holder"], joint_share=a["joint_share"], fee=a["fee"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
     old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
     allf = sum(-a for d, a in glob_flows)
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
-    g_irr = xirr(glob_flows + [(D(t), tv)]) if glob_flows and allf > 0 and old / allf >= 0.5 else None
+    g_irr = xirr(glob_flows + glob_out + [(D(t), tv)]) if glob_flows and allf > 0 and old / allf >= 0.5 else None
+    tgain = tv + sum(e for d, e in glob_out) - ti
     hist = [dict(r) for r in conn.execute("SELECT * FROM snapshots ORDER BY date").fetchall()]
     meta = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM meta").fetchall() if not r["key"].startswith("settings:")}
     monthly = sum(a["monthly"] for a in accounts)
@@ -983,14 +1039,14 @@ def build(conn):
     for r in tax["rows"]:  # prochain changement de fiscalité du compte
         r["next"] = next((m for m in ms if m["account_id"] == r["id"] and m["kind"] == "fiscal"), None)
     proj = projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts)
-    return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tv - ti,
-                tracked_gain_pct=(tv - ti) / ti if ti else None, irr=g_irr, accounts=accounts,
+    return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tgain,
+                tracked_gain_pct=tgain / ti if ti else None, irr=g_irr, accounts=accounts,
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
                 projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts, hist),
-                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), tax=tax, milestones=ms)
+                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts), tax=tax, milestones=ms)
 
 
 # ---------------------------------------------------------------- objectifs : réglages
@@ -2147,7 +2203,7 @@ def save_terms(conn, raw):
 # Chaque opération enregistre dans la table 'undo' les seules valeurs qu'elle a changées : l'annuler ne touche pas aux
 # cours et versements récurrents arrivés depuis. Les photos (snapshots) sont exclues : celle du jour est refaite.
 UNDO_KEYS = {"accounts": ("id",), "assets": ("id",), "positions": ("account", "asset"), "prices": ("asset", "date"),
-             "flows": ("id",), "recurring": ("id",), "properties": ("id",), "loans": ("id",), "meta": ("key",)}
+             "flows": ("id",), "incomes": ("id",), "recurring": ("id",), "properties": ("id",), "loans": ("id",), "meta": ("key",)}
 UNDO_KEEP, BACKUP_KEEP = 50, 20
 # colonnes que l'actualisation des cours réécrit d'elle-même : leur changement n'empêche pas d'annuler
 UNDO_VOLATILE = {("assets", "last_status"), ("assets", "ticker"), ("assets", "fee_auto"), ("assets", "fee_date")}
@@ -2200,8 +2256,11 @@ def op_label(conn, d):
         return r["name"] if r else str(i)
     t = d["type"]
     if t in ("deposit", "withdrawal", "income"):
-        what = {"deposit": "versement", "withdrawal": "retrait", "income": "dividendes ou intérêts"}[t]
+        what = {"deposit": "versement", "withdrawal": "retrait", "income": "revenu"}[t]
         return "%s de %s, %s" % (what, fmt_eur(abs(num(d["amount"]))), name("accounts", d["account"]))
+    if t == "deleteincome":
+        r = conn.execute("SELECT account, amount FROM incomes WHERE id=?", (d["id"],)).fetchone()
+        return "suppression du revenu de %s, %s" % (fmt_eur(r["amount"]), name("accounts", r["account"])) if r else "suppression du revenu"
     if t in ("setprice", "acceptprice"):
         return "cours de %s : %s" % (name("assets", d["asset"]), fmt_eur(num(d["price"])))
     if t == "statement":
@@ -2303,8 +2362,8 @@ def apply_op(conn, d):
         if conn.execute("SELECT status FROM accounts WHERE id=?", (acct,)).fetchone()["status"] == "ok":
             for asset, e in split(conn, acct, amt, d.get("mode") or "prorata"):
                 apply_buy(conn, acct, asset, e)
-    elif t == "income":  # dividendes, intérêts : augmentent la valeur sans compter comme versement
-        conn.execute("UPDATE accounts SET cash=cash+? WHERE id=?", (num(d["amount"]), acct))
+    elif t == "income":  # dividendes, intérêts, SCPI : un gain, jamais un versement
+        add_income(conn, d)
     elif t == "acceptprice":  # cours écarté par le garde-fou de saut, validé en fin d'actualisation
         how = accept_price(conn, d["asset"], num(d["price"]), d.get("date"), d.get("source"), d.get("ticker"),
                            num(d.get("split") or 1), bool(d.get("drop_wrong")))
@@ -2382,6 +2441,8 @@ def apply_op(conn, d):
         for k in ("amount", "day", "next_due", "end", "alloc", "active"):
             if k in d:
                 conn.execute("UPDATE recurring SET %s=? WHERE id=?" % k, (d[k] or None if k == "end" else d[k], d["id"]))
+    elif t == "deleteincome":  # historique seulement, comme pour un versement : les liquidités ne changent pas
+        conn.execute("DELETE FROM incomes WHERE id=?", (d["id"],))
     elif t == "deleteflow":
         conn.execute("DELETE FROM flows WHERE id=?", (d["id"],))
     elif t == "deleterecurring":
@@ -2558,7 +2619,7 @@ def ask_passphrase(confirm=False):
 
 
 # ---------------------------------------------------------------- initialisation
-TABLES = ("accounts", "assets", "positions", "prices", "flows", "recurring", "properties", "loans", "benchmark", "snapshots", "meta")
+TABLES = ("accounts", "assets", "positions", "prices", "flows", "incomes", "recurring", "properties", "loans", "benchmark", "snapshots", "meta")
 FORMAT = "cairn-export"
 LEGACY_FORMATS = ("patrimoine-export",)
 FORMAT_VERSION = 1
@@ -2589,6 +2650,8 @@ def _load_seed(conn, s):
         conn.execute("INSERT OR IGNORE INTO prices VALUES(?,?,?,?)", (p["asset"], p["price_date"], p["price"], "relevé"))
     for f in s.get("flows", []):
         conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (f["account"], f["date"], f["amount"], f.get("label", "")))
+    for r in s.get("incomes", []):  # par défaut déjà compris dans la valeur : les liquidités du seed font foi
+        add_income(conn, dict(r, dest=r.get("dest") if r.get("dest") == "out" else "in"))
     for r in s.get("recurring", []):
         conn.execute("INSERT INTO recurring(account,amount,day,next_due,end,alloc,active,note) VALUES(?,?,?,?,?,?,1,?)",
                      (r["account"], r["amount"], r["day"], r["next_due"], r.get("end"), r.get("alloc", "prorata"), r.get("note", "")))

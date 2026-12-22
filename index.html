@@ -419,7 +419,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <h1>Cairn</h1>
     </a>
     <nav id="nav">
-      <button data-t="over" class="on">Vue d'ensemble</button><button data-t="acc">Comptes</button><button data-t="perf" title="Comparaison à un indice et frais">Performance</button><button data-t="immo" title="Biens immobiliers et crédits">Immobilier</button>
+      <button data-t="over" class="on">Vue d'ensemble</button><button data-t="acc">Comptes</button><button data-t="perf" title="Comparaison à un indice, revenus perçus et frais">Performance</button><button data-t="immo" title="Biens immobiliers et crédits">Immobilier</button>
       <button data-t="alloc">Allocation</button><button data-t="proj">Projection</button><button data-t="tax">Fiscalité</button>
       <button data-t="assets">Actifs et cours</button><button data-t="rec" title="Versements récurrents">Récurrents</button>
     </nav>
@@ -461,12 +461,13 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   <div id="accDetail"></div>
 </section>
 
-<section id="t_perf" class="hide"><div class="acchead"><div><h2>Performance et frais</h2>
-  <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, et combien te coûtent-ils chaque année ?</p></div></div>
+<section id="t_perf" class="hide"><div class="acchead"><div><h2>Performance, revenus et frais</h2>
+  <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, combien t'ont-ils versé, et combien te coûtent-ils chaque année ?</p></div><div class="acts"><button class="btn" id="bInc">+ Revenu</button></div></div>
   <div class="figs" id="cKpis"></div>
   <div class="card block"><div class="head"><div><h2>Face à l'indice <span id="cName"></span></h2><div class="sub" id="cSub"></div></div><span class="key" id="cKey"></span></div>
     <div id="cChart"></div><div class="scroll"><table id="tCmp"></table></div>
-    <p class="note">L'indice est composé à 100 % d'actions : un compte prudent (fonds euros, obligations) varie moins, et il est normal qu'il rapporte moins quand les marchés montent. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait.</p></div>
+    <p class="note">L'indice est composé à 100 % d'actions : un compte prudent (fonds euros, obligations) varie moins, et il est normal qu'il rapporte moins quand les marchés montent. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait. Un revenu versé hors d'un compte est aussi retiré de l'indice, à la même date.</p></div>
+  <div class="card block"><div class="head"><div><h2>Revenus perçus</h2><div class="sub" id="incSub"></div></div></div><div id="incBody"></div></div>
   <div class="two block"><div class="card scroll"><h2>Frais des supports</h2><p class="sub">Déjà déduits des cours : ta performance en tient compte. Trouvés pendant l'actualisation quand c'est possible ; ta saisie est prioritaire.</p><table id="tFeeS"></table></div>
     <div class="card scroll"><h2>Frais des contrats</h2><p class="sub">Frais de gestion annuels de l'enveloppe, à lire dans tes conditions générales. Souvent prélevés en parts, donc visibles seulement après un relevé.</p><table id="tFeeC"></table></div></div>
   <p class="note" id="fNote"></p>
@@ -696,7 +697,7 @@ function kpis(){
     ${O.tracked_gain_pct!=null?`<span class="chip" title="plus-value des comptes d'investissement">${pct(O.tracked_gain_pct)} sur l'investi</span>`:""}</div>
   <dl class="stats">
     <div><dt title="sur les comptes d'investissement, hors tontines dont la valeur n'est connue qu'au dénouement">Versé</dt><dd>${eur(O.tracked_invested,0)}<span>valeur ${eur(O.tracked_value,0)}<br>${eur(O.monthly,0)} programmés par mois</span></dd></div>
-    <div><dt>Plus-value</dt><dd class="${sg(g)}">${eur(g,0)}<span class="${O.irr==null?"":sg(O.irr)}">${O.irr==null?"performance annualisée affichée quand la moitié du capital a plus d'un an":pct(O.irr)+" par an"}</span>${O.compare.total?`<span><a href="#perf" onclick="tab('perf');return false" style="color:inherit">${E(O.compare.name)}</a> : ${eur(O.compare.total.index_value-O.compare.total.invested,0)}</span>`:""}</dd></div>
+    <div><dt>Plus-value</dt><dd class="${sg(g)}">${eur(g,0)}<span class="${O.irr==null?"":sg(O.irr)}">${O.irr==null?"performance annualisée affichée quand la moitié du capital a plus d'un an":pct(O.irr)+" par an"}</span>${O.income.paid_out?`<span>dont ${eur(O.income.paid_out,0)} de <a href="#perf" onclick="tab('perf');return false" style="color:inherit">revenus versés</a> hors des comptes</span>`:""}${O.compare.total?`<span><a href="#perf" onclick="tab('perf');return false" style="color:inherit">${E(O.compare.name)}</a> : ${eur(O.compare.total.index_value-O.compare.total.invested,0)}</span>`:""}</dd></div>
     <div><dt title="si tout était retiré aujourd'hui${w.any?", hors immobilier et crédits":""}">${w.any?"Placements nets d'impôts":"Net d'impôts"}</dt><dd>${O.tax?eur(O.tax.net,0):"—"}<span>${O.tax?`impôts estimés ${eur(O.tax.tax,0)} · <a href="#tax" onclick="tab('tax');return false">détail</a>`:""}</span></dd></div>
   </dl>`;
 }
@@ -908,7 +909,7 @@ function accDetail(){
   <div class="acts"><button class="btn" id="bOpAcc">Nouvelle opération</button><button class="btn p" id="bStmtTop">Mettre à jour d'après un relevé</button></div></div>`;
   h+=`<div class="figs"><div><div class="l">Valeur</div><div class="v">${eur(a.value)}</div><div class="s mut">${share(a.value||0,O.total||1)} du patrimoine</div></div>
   <div><div class="l">Versé</div><div class="v">${a.track_perf?eur(a.invested):"—"}</div>${a.monthly?`<div class="s mut">${eur(a.monthly,0)} par mois</div>`:""}</div>
-  <div><div class="l">Plus-value</div><div class="v ${sg(a.gain)}">${a.track_perf&&a.gain!=null?eur(a.gain):"—"}</div><div class="s ${sg(a.gain_pct)}">${a.track_perf?pct(a.gain_pct):""}${a.track_perf&&a.irr!=null&&a.status=="ok"&&!["Tontine","CAT"].includes(a.kind)?` · ${pct(a.irr)} par an`:""}</div></div>
+  <div><div class="l">Plus-value</div><div class="v ${sg(a.gain)}">${a.track_perf&&a.gain!=null?eur(a.gain):"—"}</div><div class="s ${sg(a.gain_pct)}">${a.track_perf?pct(a.gain_pct):""}${a.track_perf&&a.irr!=null&&a.status=="ok"&&!["Tontine","CAT"].includes(a.kind)?` · ${pct(a.irr)} par an`:""}</div>${a.paid_out?`<div class="s mut">dont ${eur(a.paid_out)} de revenus versés hors du compte</div>`:""}</div>
   <div><div class="l">${a.kind=="Tontine"?"Capital de la tontine":a.kind=="CAT"?"Capital placé":"Liquidités / latent"}</div><div class="v">${eur(a.cash)}</div></div></div>`;
   if(a.note)h+=`<p class="accnote">${E(a.note)}</p>`;
   h+=`<div class="card scroll block" id="posCard"><h2>Positions</h2><table id="tPos"><tr><th>Support</th><th>Parts</th><th>Cours</th><th>Date</th><th>Valeur</th><th>PRU</th><th>+/- value</th></tr>`;
@@ -1450,7 +1451,7 @@ function perfTab(){
     `<tr><td><b>Total</b></td><td class="mut">${eur(T.invested,0)}</td><td><b>${eur(T.value,0)}</b></td><td><b>${eur(T.index_value,0)}</b></td><td class="${sg(T.diff)}"><b>${sEur(T.diff)}</b></td><td>${yr(T.irr)}</td><td class="mut">${yr(T.index_irr)}</td></tr>`+
     (C.missing.length?`<tr><td colspan="7" class="sub" style="white-space:normal;text-align:left">Non comparés, faute d'historique de l'indice à la date de leurs versements : ${E(C.missing.join(", "))}.</td></tr>`:""):
     C.missing.length?`<tr><td class="mut" style="white-space:normal">Historique de l'indice indisponible aux dates de tes versements : actualise les cours.</td></tr>`:`<tr><td class="mut" style="white-space:normal">${C.date?"Aucun compte à comparer : il faut un suivi de performance et des versements datés.":"Pas encore de comparaison."}</td></tr>`;
-  cmpChart(C.curve);
+  cmpChart(C.curve);incCard();
   const fee=(k,id,v,ph,l)=>`<input data-fee="${k}" data-id="${E(id)}" value="${v==null?"":fr(v)}" placeholder="${ph}" inputmode="decimal" style="width:76px" aria-label="Frais annuels de ${E(l)}, en %">`;
   $("#tFeeS").innerHTML=`<tr><th>Support</th><th>Valeur</th><th>Frais (% par an)</th><th>Coût par an</th></tr>`+(F.assets.map(x=>`<tr><td style="white-space:normal">${E(x.name)}<small>${E(x.cls)}</small></td><td>${eur(x.value,0)}</td>
     <td>${fee("asset",x.id,x.manual?x.fee:null,x.fee_auto!=null?fr(x.fee_auto):"à saisir",x.name)}<small class="${x.missing?"warn":"mut"}">${x.manual?"saisi":x.missing?"non trouvé":"trouvé en ligne"}</small></td><td>${x.missing?"—":eur(x.cost,0)}</td></tr>`).join("")||`<tr><td colspan="4" class="mut">Aucun fonds ni ETF détenu.</td></tr>`);
@@ -1458,6 +1459,25 @@ function perfTab(){
   document.querySelectorAll("[data-fee]").forEach(i=>i.onchange=()=>op(i.dataset.fee=="asset"?{type:"editasset",asset:i.dataset.id,fee:i.value.trim()}:{type:"editaccount",account:i.dataset.id,fee:i.value.trim()},"Frais enregistrés"));
   $("#fNote").innerHTML=(F.missing.length?`<span class="warn">Frais inconnus, comptés pour 0 : ${E(F.missing.join(", "))}.</span> `:"")+
     `Le coût sur ${F.years} ans compare la projection de tes placements et versements actuels avec et sans ces frais, en prenant les rendements de l'onglet Projection comme des rendements avant frais. Fonds euros (rendement annoncé net), actions en direct et produits structurés sont comptés sans frais de support ; les frais d'entrée, de courtage et d'arbitrage ne sont pas suivis.`;
+}
+let incAll=false;
+const DEST={cash:"resté sur le compte",out:"versé hors du compte","in":"déjà dans la valeur"};
+function incCard(){
+  const I=O.income,ks=Object.keys(I.labels).filter(k=>I.years.some(y=>y.kinds[k]));
+  $("#bInc").onclick=()=>opDialog("income");
+  $("#incSub").innerHTML=I.years.length?`<b>${eur(I.last12,0)}</b> sur les douze derniers mois, soit ${eur(I.last12/12,0)} par mois en moyenne.`:"";
+  if(!I.years.length){$("#incBody").innerHTML=`<p class="mut">Aucun revenu enregistré. Ajoute tes dividendes, intérêts et revenus de SCPI avec « + Revenu ».</p>`;return}
+  const L=O.accounts.flatMap(a=>a.incomes.map(r=>({...r,name:a.name,as:(A.assets.find(x=>x.id==r.asset)||{}).name}))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.id-a.id),shown=incAll?L:L.slice(0,8);
+  $("#incBody").innerHTML=`<div class="two"><div class="scroll"><table id="tIncY"><tr><th>Année</th>${ks.map(k=>`<th>${E(I.labels[k])}</th>`).join("")}<th>Total</th></tr>`+
+    I.years.map(y=>`<tr><td>${y.year}</td>${ks.map(k=>`<td class="mut">${y.kinds[k]?eur(y.kinds[k],0):"—"}</td>`).join("")}<td><b>${eur(y.total,0)}</b></td></tr>`).join("")+`</table></div>
+    <div class="scroll"><table id="tIncA"><tr><th>Compte</th><th>Sur 12 mois</th><th title="revenus des douze derniers mois rapportés à la valeur actuelle du compte">Rendement</th></tr>`+
+    I.accounts.map(r=>`<tr><td style="white-space:normal">${E(r.name)}<small>${eur(r.total,0)} au total</small></td><td>${eur(r.last12,0)}</td><td>${r.rate==null?`<span class="mut" title="affiché quand le compte a plus d'un an">—</span>`:pc2f(r.rate*100)}</td></tr>`).join("")+`</table></div></div>
+    <ul class="flows" id="incL" style="margin-top:18px">`+shown.map(r=>`<li><span class="ic">${ARROW(true)}</span><span class="lb"><b>${E(I.labels[r.kind]||r.kind)} · ${E(r.as||r.name)}</b><span>${fdate(r.date)}${r.as?" · "+E(r.name):""} · ${DEST[r.dest]||""}</span></span>
+      <span class="am">+${eur(r.amount)}</span><button class="btn x" data-idel="${r.id}" title="Supprimer ce revenu" aria-label="Supprimer le revenu du ${fdate(r.date)}">×</button></li>`).join("")+`</ul>`+
+    (L.length>8?`<button class="link" id="bIncAll" style="margin-top:12px;font-size:13.5px">${incAll?"Afficher les 8 derniers":`Voir les ${L.length} revenus`}</button>`:"");
+  if($("#bIncAll"))$("#bIncAll").onclick=()=>{incAll=!incAll;incCard()};
+  document.querySelectorAll("[data-idel]").forEach(b=>b.onclick=()=>{const r=L.find(x=>x.id==b.dataset.idel);
+    if(confirm("Supprimer ce revenu de l'historique ?"+(r.dest=="cash"?" Les liquidités du compte ne changent pas. Si c'est ta dernière opération, utilise plutôt « Annuler » en haut de la page.":"")))op({type:"deleteincome",id:r.id},"Revenu supprimé")});
 }
 function cmpChart(P){
   const box=$("#cChart");$("#cKey").innerHTML="";
@@ -1552,24 +1572,33 @@ function netCard(){
 function opDialog(kind,pre){
   const ac=O.accounts.map(a=>`<option value="${a.id}" ${a.id==cur?"selected":""}>${E(a.name)}</option>`).join("");
   const as=A.assets.map(a=>`<option value="${E(a.id)}" ${a.id==pre?"selected":""}>${E(a.name)}</option>`).join("");
-  const types={deposit:"Versement",withdrawal:"Retrait",income:"Dividendes ou intérêts reçus",setprice:"Saisir un cours",addasset:"Nouvel actif",addaccount:"Nouveau compte"};
+  const types={deposit:"Versement",withdrawal:"Retrait",income:"Revenu perçu (dividendes, intérêts, SCPI)",setprice:"Saisir un cours",addasset:"Nouvel actif",addaccount:"Nouveau compte"};
   $("#opForm").innerHTML=`<h2>Ajouter une opération</h2><div class="row"><label>Type<select id="oT">${Object.entries(types).map(([k,v])=>`<option value="${k}" ${k==kind?"selected":""}>${v}</option>`).join("")}</select></label></div><div id="oBody"></div>
   <div class="row"><button class="btn p" id="oOk" value="ok">Enregistrer</button><button class="btn" value="cancel">Annuler</button></div>`;
   const body=()=>{const t=$("#oT").value;let h="";
     if(t=="deposit"||t=="withdrawal")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant (€)<input id="oM" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}"></label></div>
       <div class="row"><label>Placé sur<select id="oMode"><option value="prorata">les supports actuels, au prorata</option><option value="cash">liquidités du compte</option><option value="asset">un actif précis</option></select></label><label id="oAsL" class="hide">Actif<select id="oAs">${as}</select></label></div>`;
-    else if(t=="income")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant (€)<input id="oM" inputmode="decimal"></label></div>`;
+    else if(t=="income")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant reçu (€)<input id="oM" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}" max="${O.today}"></label></div>
+      <div class="row"><label>Type de revenu<select id="oK">${Object.entries(O.income.labels).map(([k,v])=>`<option value="${k}">${E(v)}</option>`).join("")}</select></label><label>Support (facultatif)<select id="oAs"></select></label></div>
+      <div class="row"><label>Où est l'argent ?<select id="oDe"><option value="cash">resté dans les liquidités du compte</option><option value="out">versé hors du compte (compte courant)</option><option value="in">déjà compris dans la valeur du compte</option></select></label></div><p class="note" id="oDeN"></p>`;
     else if(t=="setprice")h=`<div class="row"><label>Actif<select id="oAs">${as}</select></label><label>Cours (€)<input id="oP" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}"></label></div>`;
     else if(t=="addasset")h=`<div class="row"><label>Nom<input id="nN"></label><label>ISIN<input id="nI"></label><label>Classe<select id="nC"><option>Actions</option><option>Obligations</option><option>Immobilier</option><option>Non coté</option><option>Fonds euros</option><option>Livrets</option><option>Produits structurés</option></select></label>
       <label>Source du cours<select id="nS"><option value="auto">auto (par ISIN)</option><option value="manual">manuel</option></select></label><label>Parts entières (SCPI)<select id="nW"><option value="0">non</option><option value="1">oui</option></select></label><label>Échéance (facultatif)<input type="date" id="nM"></label></div>`;
     else if(t=="addaccount")h=`<div class="row"><label>Nom<input id="aN"></label><label>Type<select id="aK"><option>PEA</option><option>AV</option><option>PER</option><option value="CTO">Compte-titres</option><option>SCPI</option><option>Livret</option><option value="CAT">Compte à terme</option><option>Espèces</option><option>Tontine</option></select></label>
       <label>Disponibilité<select id="aV"><option>Immédiat</option><option>Disponible</option><option>Peu liquide</option><option>Bloqué</option></select></label><label>Ouverture<input type="date" id="aO"></label><label>Échéance (facultatif)<input type="date" id="aM" title="compte à terme : date d'échéance ; tontine : date de dénouement ; PER : départ à la retraite"></label>
       <label class="hide" id="aAL">Retrait sans pénalité à chaque anniversaire<select id="aA"><option value="0">non</option><option value="1">oui (renouvelé chaque année)</option></select></label></div>`;
-    $("#oBody").innerHTML=h;const k=$("#aK");if(k)k.onchange=()=>$("#aAL").classList.toggle("hide",k.value!="CAT");const m=$("#oMode");if(m)m.onchange=()=>$("#oAsL").classList.toggle("hide",m.value!="asset");};
+    $("#oBody").innerHTML=h;const k=$("#aK");if(k)k.onchange=()=>$("#aAL").classList.toggle("hide",k.value!="CAT");const m=$("#oMode");if(m)m.onchange=()=>$("#oAsL").classList.toggle("hide",m.value!="asset");
+    if(t=="income"){
+      const note=()=>$("#oDeN").textContent={cash:"Le montant est ajouté aux liquidités du compte.",out:"La valeur du compte ne change pas ; le revenu compte dans la plus-value et la performance.","in":"Rien n'est ajouté : pour des intérêts déjà versés sur un livret ou un fonds euros, ou un revenu ancien déjà dans ton dernier relevé."}[$("#oDe").value];
+      const acc=()=>{const a=O.accounts.find(x=>x.id==$("#oA").value);if(!a)return;
+        $("#oK").value=a.kind=="SCPI"?"scpi":["PEA","CTO"].includes(a.kind)?"dividend":"interest";
+        $("#oDe").value=a.kind=="SCPI"?"out":["AV","PER"].includes(a.kind)?"in":"cash";
+        $("#oAs").innerHTML=`<option value="">non précisé</option>`+a.positions.map(p=>`<option value="${E(p.asset)}">${E(p.name)}</option>`).join("");note()};
+      $("#oA").onchange=acc;$("#oDe").onchange=note;acc()}};
   $("#oT").onchange=body;body();$("#dlg").showModal();
   $("#oOk").onclick=async ev=>{ev.preventDefault();const t=$("#oT").value;let d={type:t};
     if(t=="deposit"||t=="withdrawal"){d.account=$("#oA").value;d.amount=$("#oM").value;d.date=$("#oD").value;const m=$("#oMode").value;d.mode=m=="asset"?"asset:"+$("#oAs").value:m}
-    else if(t=="income"){d.account=$("#oA").value;d.amount=$("#oM").value}
+    else if(t=="income"){d.account=$("#oA").value;d.amount=$("#oM").value;d.date=$("#oD").value;d.kind=$("#oK").value;d.asset=$("#oAs").value;d.dest=$("#oDe").value}
     else if(t=="setprice"){d.asset=$("#oAs").value;d.price=$("#oP").value;d.date=$("#oD").value}
     else if(t=="addasset"){d.name=$("#nN").value;d.isin=$("#nI").value.trim();d.cls=$("#nC").value;d.source=$("#nS").value;d.whole_units=$("#nW").value;d.maturity=$("#nM").value}
     else if(t=="addaccount"){d.name=$("#aN").value;d.kind=$("#aK").value;d.avail=$("#aV").value;d.opened=$("#aO").value;d.maturity=$("#aM").value;d.track_perf=["Livret","Espèces","CAT"].includes(d.kind)?0:1;d.anniv_exit=d.kind=="CAT"?+$("#aA").value:0}
