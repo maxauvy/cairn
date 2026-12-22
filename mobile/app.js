@@ -17,6 +17,9 @@ const sign = x => x == null ? "" : x > 0 ? "pos" : x < 0 ? "neg" : "";
 const D = s => new Date(s + "T12:00");
 const fdate = s => s ? D(s).toLocaleDateString("fr-FR", {day: "numeric", month: "short", year: "numeric"}) : "";
 const fmonth = s => s ? new Date(s + "-15T12:00").toLocaleDateString("fr-FR", {month: "long", year: "numeric"}) : "";
+const pc0 = x => x == null ? "—" : new Intl.NumberFormat("fr-FR", {maximumFractionDigits: 1}).format(x * 100) + " %";
+const mois = d => d ? D(d).toLocaleDateString("fr-FR", {month: "long", year: "numeric"}) : "";
+const pl = (n, w) => n + " " + w + (n > 1 ? "s" : "");
 const COL = ["#2D6A5C", "#B08A4E", "#4F6D8A", "#A9573B", "#7C8B5A", "#8A7FA0", "#9AA4A2", "#5E9C9A"];
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const entries = obj => Object.entries(obj || {}).filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]);
@@ -126,7 +129,7 @@ function route() {
   const m = $("#main");
   if (t == "over") { m.innerHTML = overview(); bindOverview() }
   else if (t == "acc") { m.innerHTML = arg ? account(arg) : accounts(); bindAccount() }
-  else if (t == "obj") { m.innerHTML = objectives(); bindSeg() }
+  else if (t == "obj") { if (OBJ_VIEWS.includes(arg)) setPref("obj", arg); m.innerHTML = objectives(); bindSeg() }
   else m.innerHTML = calendar();
   if (route.last !== h) { window.scrollTo(0, 0); route.last = h }
 }
@@ -191,14 +194,34 @@ function bindWelcome() {
 }
 
 /* ---------------------------------------------------------------- vue d'ensemble */
-function banners() {
-  let b = "";
-  if (O.incomplete && O.incomplete.length) b += `<div class="banner">Comptes à compléter (hors plus-values) : ${E(O.incomplete.join(", "))}.</div>`;
+/* « À surveiller » : mêmes règles et même ordre que alerts() dans index.html (1 : à faire, 2 : bientôt, 3 : repère dépassé).
+   Les trois premiers points visibles, les autres repliés. Les parties absentes d'un export ancien sont sautées. */
+function alerts() {
+  const L = [], lk = (h, l) => ` <a href="${h}">${l}</a>`, add = (lvl, cat, html) => L.push({lvl, cat, html, i: L.length});
+  if (O.incomplete && O.incomplete.length) add(1, "Comptes", `À compléter (non inclus dans les plus-values) : ${E(O.incomplete.join(", "))}.` + lk("#acc", "Comptes"));
   const stale = O.accounts.flatMap(a => a.positions).filter(p => p.stale).length;
-  if (stale) b += `<div class="banner">${stale} cours automatique${stale > 1 ? "s avaient" : " avait"} plus de 7 jours au moment de l'export.</div>`;
-  (O.milestones || []).filter(m => (m.overdue || m.days <= 183) && (m.kind != "observation" || m.likely)).slice(0, 3).forEach(m =>
-    b += `<div class="banner">${m.overdue ? "Échéance dépassée" : "Le " + E(fdate(m.date))} : <b>${E(m.title)}</b> (${E(m.account)}). <a href="#cal">Calendrier</a></div>`);
-  return b;
+  if (stale) add(2, "Cours", `${stale} cours automatique${stale > 1 ? "s avaient" : " avait"} plus de 7 jours au moment de l'export.`);
+  (O.milestones || []).filter(m => (m.overdue || m.days <= 183) && (m.kind != "observation" || m.likely)).forEach(m =>
+    add(m.overdue ? 1 : 2, "Échéance", `${m.overdue ? "Dépassée" : "Le " + E(fdate(m.date))} : <b>${E(m.title)}</b> (${E(m.account)}). ${m.overdue ? "Mets à jour le compte d'après ton dernier relevé." : E(m.detail)}` + lk("#cal", "Calendrier")));
+  const B = O.benchmarks;
+  if (B) {
+    const CE = B.ceilings, GA = B.guarantees, CO = B.concentration;
+    CE.rows.filter(r => r.monthly > 0 && (r.full || r.when && (D(r.when) - D(O.today)) / 864e5 <= 183)).forEach(r =>
+      add(r.full ? 1 : 2, "Plafond", (r.full ? `<b>${E(r.name)}</b> est plein (${E(r.label)}, ${eur(r.cap)}) mais reçoit encore ${eur(r.monthly)} par mois : réoriente ce versement.`
+        : `<b>${E(r.name)}</b> sera plein (${E(r.label)}, ${eur(r.cap)}) vers ${mois(r.when)} au rythme de ${eur(r.monthly)} par mois.`) + lk("#obj/rep", "Repères")));
+    if (CE.pea_combined && CE.pea_combined.full) add(2, "Plafond", `Tes versements sur PEA et PEA-PME atteignent le plafond commun de ${eur(CE.pea_combined.cap)}.` + lk("#obj/rep", "Repères"));
+    if (GA.over.length) add(1, "Garantie", `Au-delà de la garantie en cas de faillite : ${GA.over.map(x => `<b>${E(x.institution)}</b> ${eur(x.excess)} non couverts (${E(x.label)})`).join(", ")}.` + lk("#obj/rep", "Repères"));
+    if (CO.lines.length) add(3, "Concentration", `${CO.lines.map(x => `<b>${E(x.name)}</b> pèse ${pc0(x.pct)} du patrimoine`).join(", ")} (repère : ${pc0(CO.line_max)} au plus par ligne).` + lk("#obj/rep", "Repères"));
+    if (CO.unlisted_over) add(3, "Concentration", `Le non coté représente ${pc0(CO.unlisted)} du patrimoine (repère : ${pc0(CO.unlisted_max)} au plus).` + lk("#obj/rep", "Repères"));
+  }
+  const AL = O.allocation;
+  if (AL && AL.out && AL.out.length) add(3, "Allocation", `Hors tolérance : ${AL.rows.filter(r => r.out).map(r => `<b>${E(r.cls)}</b> ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard.` + lk("#obj/alloc", "Allocation"));
+  if (!L.length) return "";
+  L.sort((a, b) => a.lvl - b.lvl || a.i - b.i);
+  const li = x => `<li class="l${x.lvl}"><span class="cat">${x.cat}</span><span>${x.html}</span></li>`, n1 = L.filter(x => x.lvl == 1).length, rest = L.slice(3);
+  return `<section class="card alerts" aria-label="À surveiller"><div class="ah"><h2>À surveiller</h2><span>${pl(L.length, "point")}${n1 ? ` · ${n1} à faire` : ""}</span></div>
+    <ul>${L.slice(0, 3).map(li).join("")}</ul>
+    ${rest.length ? `<details><summary>${rest.length} autre${rest.length > 1 ? "s" : ""} point${rest.length > 1 ? "s" : ""}</summary><ul>${rest.map(li).join("")}</ul></details>` : ""}</section>`;
 }
 
 function overview() {
@@ -211,7 +234,7 @@ function overview() {
     <div><span>Épargne programmée</span><b>${O.monthly ? eur(O.monthly) + " / mois" : "—"}</b></div>
     <div><span>Comptes</span><b>${O.accounts.length}</b></div></div>`;
   if (O.irr == null && O.tracked_invested) h += `<p class="note">Performance annualisée affichée quand la moitié du capital a plus d'un an.</p>`;
-  h += `</div>` + banners();
+  h += `</div>` + alerts();
 
   /* courbe : passé et projection */
   const P = O.projection, maxY = P && P.curve ? Math.floor((P.curve.length - 1) / 12) : 0;
@@ -220,7 +243,7 @@ function overview() {
   h += `<div class="card"><div class="head"><div><h2>Profil de l'ascension</h2><p class="sub" id="hNote"></p></div></div>
     ${opts.length > 1 ? `<div class="seg" role="group" aria-label="Horizon" data-seg="hz">${opts.map(([l, v]) => `<button type="button" data-v="${v}" class="${v == hz ? "on" : ""}" aria-pressed="${v == hz}">${l}</button>`).join("")}</div>` : ""}
     <div class="chart"><canvas id="cH" role="img" aria-label="Évolution du patrimoine et projection"></canvas><div class="tip" id="tip"></div></div>
-    <div class="key" id="hKey"></div></div>`;
+    <div class="key" id="hKey"></div><ol class="ms" id="hMs" aria-label="Jalons à venir"></ol></div>`;
 
   /* répartition */
   const sp = pref("split", "cls"), src = {cls: O.by_class, kind: O.by_kind, avail: O.by_avail}[sp] || O.by_class;
@@ -234,6 +257,7 @@ function overview() {
 
 function bindSeg() {
   document.querySelectorAll("[data-seg]").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = () => {
+    if (g.dataset.seg == "obj") { location.hash = "#obj/" + b.dataset.v; return }  // vue dans l'adresse : liens et retour arrière
     setPref(g.dataset.seg, b.dataset.v); const y = window.scrollY; route(); window.scrollTo(0, y);
   }));
 }
@@ -247,13 +271,14 @@ function bindOverview() {
 const mi = s => { const [y, m, d] = s.split("-").map(Number); return y * 12 + m - 1 + ((d || 15) - 1) / 30.4 };
 const kfmt = v => Math.abs(v) >= 1e6 ? nf(2).format(v / 1e6) + " M€" : new Intl.NumberFormat("fr-FR", {maximumFractionDigits: 1}).format(v / 1000) + " k€";
 const mlabel = t => new Date(Math.floor(t / 12), Math.floor(t % 12), 15).toLocaleDateString("fr-FR", {month: "short", year: "numeric"});
-function chart() {
+/* hm : jalon mis en évidence (touché dans la liste sous le graphe). */
+function chart(hm) {
   const c = $("#cH"); if (!c) return;
   const H = O.history || [], P = O.projection, C = (P && P.curve) || [], tip = $("#tip");
   const maxY = Math.floor((C.length - 1) / 12);
   let HZ = +pref("hz", 3); if (HZ > maxY || ![0, 3, 10, maxY].includes(HZ)) HZ = maxY >= 3 ? 3 : maxY;
   const past = H.length >= 2, now = mi(O.today);
-  if (!past && !HZ) { c.hidden = true; $("#hNote").textContent = "La courbe se construit au fil des jours, avec les photos du patrimoine prises par Cairn."; return }
+  if (!past && !HZ) { c.hidden = true; $("#hMs").innerHTML = ""; $("#hNote").textContent = "La courbe se construit au fil des jours, avec les photos du patrimoine prises par Cairn."; return }
   c.hidden = false;
   const PH = past ? H.map(h => ({t: mi(h.date), v: h.total, inv: h.tracked_invested, d: h.date})) : [];
   const F = HZ ? C.slice(0, HZ * 12 + 1).map((r, m) => ({t: now + m, v: r[1], lo: r[2], hi: r[3], k: r[0]})) : [];
@@ -262,17 +287,33 @@ function chart() {
   const k = [`<span><i></i>patrimoine</span>`];
   if (hasInv) k.push(`<span><i class="d"></i>versé</span>`);
   if (HZ) { k.push(`<span><i style="border-top-style:dashed"></i>projection</span>`); if (F.some(p => p.hi != p.lo)) k.push(`<span><i class="f"></i>fourchette</span>`) }
+  /* jalons (comme le desktop) : pastilles numérotées sur la courbe, nommées dans la liste ; empilées si trop proches */
+  const ms = HZ ? (O.milestones || []).filter(m => !m.overdue && mi(m.date) <= t1) : [];
+  const reached = HZ && P.goal && P.goal_reached ? F.find(p => p.k == P.goal_reached) : null;
+  if (ms.some(m => m.kind != "echeance")) k.push(`<span style="color:var(--acc)">● date fiscale</span>`);
+  if (ms.some(m => m.kind == "echeance")) k.push(`<span style="color:var(--warn)">● échéance</span>`);
   $("#hKey").innerHTML = k.join("");
   $("#hNote").textContent = (past ? `${H.length} relevés depuis le ${fdate(H[0].date)}.` : "") + (HZ ? " Projection selon les hypothèses réglées sur l'ordinateur, pas une prévision." : "");
 
   const dpr = window.devicePixelRatio || 1, W = c.clientWidth, Hh = c.clientHeight; if (!W) return;
   c.width = W * dpr; c.height = Hh * dpr; const x = c.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0);
   x.font = "11px " + css("--sans");
-  const pl = 46, pr = 6, pt = 8, pb = 22;
-  const X = t => pl + (W - pl - pr) * (t - t0) / ((t1 - t0) || 1);
   const vals = [...PH.flatMap(p => p.inv ? [p.v, p.inv] : [p.v]), ...F.flatMap(p => [p.lo, p.hi])];
   let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1) { hi += 1; lo -= 1 }
   const pad = (hi - lo) * .08; lo = Math.max(0, lo - pad); hi += pad;
+  /* marge gauche à la largeur des montants de l'axe (« 114,3 k€ » ne tient pas dans 46 px) */
+  const pl = Math.max(40, ...[0, 1, 2, 3].map(i => x.measureText(kfmt(lo + (hi - lo) * i / 3)).width + 10)), pr = 6, pb = 22, RD = 8;
+  const X = t => pl + (W - pl - pr) * (t - t0) / ((t1 - t0) || 1);
+  const warn = css("--warn"), bg = css("--surf");
+  const lab = ms.map(m => ({t: mi(m.date), name: m.account, ev: m.event || m.title, when: fdate(m.date), col: m.kind == "echeance" ? warn : css("--acc")}));
+  if (reached) lab.push({t: reached.t, name: "Objectif atteint", ev: "selon la projection", when: mlabel(reached.t), col: css("--acc"), goal: 1});
+  lab.sort((a, b) => a.t - b.t);
+  const ends = [];
+  lab.forEach(l => { l.x = X(l.t); l.row = ends.findIndex(e => e <= l.x - 2 * RD - 3); if (l.row < 0) l.row = ends.length; ends[l.row] = l.x; l.y = RD + 2 + l.row * (2 * RD + 3) });
+  const pt = lab.length ? ends.length * (2 * RD + 3) + 10 : 8;
+  const at = t => { const p = F[Math.max(0, Math.min(F.length - 1, Math.round(t - now)))]; return p ? p.v : O.total };
+  $("#hMs").innerHTML = lab.map((l, i) => `<li><button type="button" data-m="${i}" class="${i === hm ? "on" : ""}"><i style="background:${l.col}">${i + 1}</i><span><b>${E(l.name)}</b><small>${E(l.ev)} · ${l.when}</small></span></button></li>`).join("");
+  $("#hMs").querySelectorAll("button").forEach(b => b.onclick = () => chart(+b.dataset.m === hm ? undefined : +b.dataset.m));
   const Y = v => pt + (Hh - pt - pb) * (1 - (v - lo) / (hi - lo));
   const ink = css("--mut"), line = css("--line"), acc = css("--acc");
   /* grille */
@@ -294,6 +335,15 @@ function chart() {
   if (hasInv) { x.strokeStyle = ink; x.lineWidth = 1.2; x.setLineDash([3, 3]); x.beginPath(); PH.filter(p => p.inv).forEach((p, i) => i ? x.lineTo(X(p.t), Y(p.inv)) : x.moveTo(X(p.t), Y(p.inv))); x.stroke(); x.setLineDash([]) }
   if (PH.length) { x.strokeStyle = acc; x.lineWidth = 2.2; x.lineJoin = "round"; x.beginPath(); PH.forEach((p, i) => i ? x.lineTo(X(p.t), Y(p.v)) : x.moveTo(X(p.t), Y(p.v))); x.stroke() }
   x.fillStyle = acc; x.beginPath(); x.arc(X(now), Y(O.total), 3.5, 0, 7); x.fill();
+  /* jalons */
+  lab.forEach((l, i) => {
+    const cy = Y(at(l.t)); x.strokeStyle = l.col; x.lineWidth = i === hm ? 2.5 : 1; x.globalAlpha = i === hm ? 1 : .45;
+    x.beginPath(); x.moveTo(l.x, l.y); x.lineTo(l.x, cy); x.stroke(); x.globalAlpha = 1;
+    x.beginPath(); x.arc(l.x, cy, l.goal ? 5 : i === hm ? 4 : 2.5, 0, 7); x.fillStyle = l.goal ? bg : l.col; x.fill(); if (l.goal) { x.lineWidth = 2; x.stroke() }
+  });
+  x.font = "600 10.5px " + css("--sans"); x.textAlign = "center";
+  lab.forEach((l, i) => { x.beginPath(); x.arc(l.x, l.y, i === hm ? RD + 1.5 : RD, 0, 7); x.fillStyle = l.col; x.fill(); x.lineWidth = 1.5; x.strokeStyle = bg; x.stroke(); x.fillStyle = bg; x.fillText(i + 1, l.x, l.y + 3.5) });
+  x.font = "11px " + css("--sans");
 
   /* info-bulle au doigt */
   const pts = [...PH.map(p => ({t: p.t, y: Y(p.v), h: `<b>${eur(p.v)}</b><br>${fdate(p.d)}`})),
@@ -310,6 +360,10 @@ function chart() {
   c.ontouchmove = show;
   c.onpointerleave = () => tip.style.display = "none";
   c.onpointerup = ev => { if (ev.pointerType != "mouse") setTimeout(() => tip.style.display = "none", 1800) };
+  if (hm != null && lab[hm]) {  /* jalon touché dans la liste : son détail au-dessus de la courbe */
+    const l = lab[hm]; tip.innerHTML = `<b>${E(l.name)}</b><br>${E(l.ev)} · ${l.when}`; tip.style.display = "block";
+    const w = tip.offsetWidth; tip.style.left = Math.min(Math.max(l.x, w / 2), W - w / 2) + "px"; tip.style.top = Math.max(0, Y(at(l.t)) - tip.offsetHeight - 10) + "px";
+  } else tip.style.display = "none";
 }
 
 /* ---------------------------------------------------------------- comptes */
@@ -351,7 +405,7 @@ function account(id) {
     dl("Liquidités", a.cash ? eur(a.cash, 2) : null) +
     dl("Versement programmé", a.monthly ? eur(a.monthly) + " / mois" : null) +
     dl("Ouvert le", a.opened ? fdate(a.opened) : null) +
-    dl("Échéance", a.maturity ? fdate(a.maturity) : null);
+    dl("Échéance", a.maturity ? fdate(a.maturity) : null) + safety(a);
   h += `</dl>${a.status != "ok" ? `<p class="note">Compte à compléter : il n'entre pas dans les plus-values.</p>` : ""}${a.note ? `<p class="note">${E(a.note)}</p>` : ""}</div>`;
 
   if (a.positions.length) {
@@ -372,15 +426,94 @@ function account(id) {
   }
   return h;
 }
+/* Établissement, titulaire, plafond et garantie du compte (exports récents seulement). */
+function safety(a) {
+  const B = O.benchmarks, dl = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : "";
+  const mine = a.holder == "joint" ? (a.joint_share == null ? 50 : Math.round(a.joint_share)) : null;
+  let h = dl("Établissement", a.institution ? E(a.institution) : "") +
+    dl("Titulaire", a.holder == "partner" ? "ton conjoint" : a.holder == "joint" ? `joint${mine == 50 ? "" : `, ta part ${mine} %`}` : "");
+  if (!B) return h;
+  const c = B.ceilings.rows.find(r => r.id == a.id);
+  if (c) h += dl("Plafond", `${E(c.label)} ${eur(c.cap)}<br><small class="${c.full ? "neg" : "mut"}">${c.full ? "plein" : `reste ${eur(c.left)}`}${c.when ? `, plein vers ${mois(c.when)}` : ""}</small>`);
+  const g = B.guarantees.rows.filter(x => x.accounts.some(n => n == a.name || n.startsWith(a.name + " (")));
+  if (g.length) h += dl("Garantie", g.map(x => `${E(x.label)}<br><small class="${x.excess > 0.5 ? "neg" : "mut"}">${x.excess > 0.5 ? `${eur(x.excess)} non couverts chez ${E(x.institution)}` : `couvert jusqu'à ${eur(x.cap)}`}</small>`).join("<br>"));
+  return h;
+}
+
 function bindAccount() {
   const b = $("#bFlows"); if (b) b.onclick = () => { flowsAll = !flowsAll; const y = window.scrollY; route(); window.scrollTo(0, y) };
 }
 
 /* ---------------------------------------------------------------- objectifs : allocation, projection, fiscalité */
+const OBJ_VIEWS = ["alloc", "rep", "proj", "tax"];
 function objectives() {
-  const v = pref("obj", "alloc");
-  let h = `<div class="seg" role="group" aria-label="Objectif" data-seg="obj" style="margin-top:12px">${[["alloc", "Allocation"], ["proj", "Projection"], ["tax", "Fiscalité"]].map(([k, l]) => `<button type="button" data-v="${k}" class="${k == v ? "on" : ""}" aria-pressed="${k == v}">${l}</button>`).join("")}</div>`;
-  return h + (v == "proj" ? projection() : v == "tax" ? tax() : allocation());
+  const views = [["alloc", "Allocation"], ["rep", "Repères"], ["proj", "Projection"], ["tax", "Fiscalité"]].filter(([k]) => k != "rep" || O.benchmarks);
+  let v = pref("obj", "alloc"); if (!views.some(([k]) => k == v)) v = "alloc";
+  let h = `<div class="seg" role="group" aria-label="Objectif" data-seg="obj" style="margin-top:12px">${views.map(([k, l]) => `<button type="button" data-v="${k}" class="${k == v ? "on" : ""}" aria-pressed="${k == v}">${l}</button>`).join("")}</div>`;
+  return h + (v == "proj" ? projection() : v == "tax" ? tax() : v == "rep" ? reperes() : allocation());
+}
+
+/* Repères usuels : mêmes verdicts que repTab() dans index.html, en lecture seule. Les réglages (dépenses, année du
+   besoin, seuils) se font sur l'ordinateur. st : "ok" dans le repère, "w" à voir, "" non évalué. */
+function repCard(st, title, verdict, key, body) {
+  return `<div class="card rep"><div class="rh"><span class="st ${st}" aria-label="${st == "ok" ? "dans le repère" : st == "w" ? "à voir" : "non évalué"}"></span>
+    <div class="l"><h3>${title}</h3><div class="vd ${st}">${E(verdict)}</div></div>${key ? `<b class="kv">${E(key)}</b>` : ""}</div>${body}</div>`;
+}
+const lst = rows => `<ul class="lst">${rows.join("")}</ul>`;
+const lsti = (l, sub, v, cls = "") => `<li><span>${l}${sub ? `<small>${sub}</small>` : ""}</span><b class="${cls}">${v}</b></li>`;
+function reperes() {
+  const B = O.benchmarks, S = (O.settings && O.settings.targets) || {}, AL = O.allocation, here = "<p class=\"note\">Se règle dans l'onglet Allocation, sur l'ordinateur.</p>";
+  let h = "";
+  /* épargne de précaution */
+  const C = B.cushion, mo = C.months, miss = mo == null ? 0 : C.keep - C.value, nm = nf(0).format(C.keep_months);
+  const w = x => Math.min(100, x / 12 * 100);
+  h += repCard(mo == null ? "" : miss > 0.5 ? "w" : "ok", "Épargne de précaution",
+    mo == null ? "Dépenses mensuelles non saisies" : miss > 0.5 ? `Il manque ${eur(miss)} pour garder ${nm} mois` : C.surplus > 0.5 ? `${eur(C.surplus)} déplaçables ailleurs` : "Réserve au complet",
+    mo == null ? "" : new Intl.NumberFormat("fr-FR", {maximumFractionDigits: 1}).format(mo) + " mois",
+    mo == null ? `<p class="note">${eur(C.value)} sur les comptes à disponibilité immédiate.</p>` + here :
+    `<div class="meter" role="img" aria-label="${nf(1).format(mo)} mois de dépenses"><em style="left:${w(3)}%;width:${w(6) - w(3)}%"></em><i style="width:${w(mo)}%"></i><b style="left:${w(3)}%"><span>3 mois</span></b><b style="left:${w(6)}%"><span>6</span></b><b style="left:${w(12)}%"><span>12</span></b></div>
+    ${lst([lsti("Disponible immédiatement", "", eur(C.value)), lsti("À garder disponible", `${nm} mois de ${eur(C.expenses)}`, eur(C.keep)),
+      lsti(miss > 0.5 ? "Manque" : "Déplaçable ailleurs", "", eur(miss > 0.5 ? miss : C.surplus), miss > 0.5 ? "neg" : C.surplus > 0.5 ? "pos" : "")])}
+    <p class="note">Repère courant : 3 mois de dépenses avec des revenus stables, 6 à 12 mois pour un revenu variable.</p>`);
+  /* horizon */
+  const H = B.horizon, rk = B.risky, rt = B.risky_target, rx = rt ?? rk, hout = !!H && rx != null && (rx < H.low - 0.001 || rx > H.high + 0.001);
+  h += repCard(!H || rx == null ? "" : hout ? "w" : "ok", "Horizon et part d'actions",
+    !H ? "Année du besoin non saisie" : `${rt != null ? `${pc0(rt)} dans ta cible` : `${pc0(rk)} aujourd'hui`}, ${hout ? "hors de" : "dans"} la fourchette du profil ${H.profile}`,
+    H ? `${Math.round(H.low * 100)} à ${Math.round(H.high * 100)} %` : "",
+    lst([lsti("Actions et non coté aujourd'hui", "", pc0(rk)), lsti("Dans ta cible", "", pc0(rt))]) +
+    `<p class="note">${H ? `Besoin de l'argent en ${H.year}${H.source == "PER" ? " (échéance du PER)" : ""}, dans ${pl(H.years, "an")}. ` : ""}Repère courant : moins de 3 ans en placements garantis, 3 à 8 ans en mixte, plus de 8 ans surtout en actions.</p>` + (H ? "" : here));
+  /* tolérance */
+  const ba = S.band_abs ?? 5, br = S.band_rel ?? 25, nout = AL && AL.out ? AL.out.length : 0, nt = AL ? AL.rows.filter(r => r.target != null).length : 0;
+  h += repCard(!AL ? "" : nout ? "w" : "ok", "Tolérance de l'allocation", !AL ? "Pas de cible fixée" : nout ? "Hors tolérance : " + AL.out.join(", ") : "Toutes les classes sont dans la tolérance",
+    AL ? `${nout} sur ${nt}` : "",
+    `<p class="note">On rééquilibre quand une classe s'écarte de sa cible de plus de ${nf(0).format(ba)} points, ou de plus de ${nf(0).format(br)} % de sa cible si c'est moins. Entre deux, laisser faire évite des arbitrages inutiles.</p>` + (AL ? `<p class="note"><a href="#obj/alloc">Voir l'allocation</a></p>` : here));
+  /* concentration */
+  const CO = B.concentration, nl = CO.lines.length;
+  const cv = [nl ? `${nl > 1 ? pl(nl, "ligne") : CO.lines[0].name} au-delà de ${pc0(CO.line_max)}` : "", CO.unlisted_over ? `non coté à ${pc0(CO.unlisted)}` : ""].filter(Boolean).join(" ; ");
+  h += repCard(cv ? "w" : "ok", "Concentration", cv ? cv[0].toUpperCase() + cv.slice(1) : CO.top ? `Plus grosse ligne : ${CO.top.name}` : "Aucune ligne isolée",
+    nl ? pc0(CO.lines[0].pct) : CO.top ? pc0(CO.top.pct) : "",
+    (nl ? lst(CO.lines.map(x => lsti(E(x.name), `${E(x.cls)} · ${E(x.accounts.join(", "))}`, pc0(x.pct), "neg"))) : "") +
+    `<p class="note">Repère : ${pc0(CO.line_max)} au plus du patrimoine sur une seule ligne non diversifiée (action en direct, produit structuré, non coté), tous comptes confondus ; les fonds et ETF ne sont pas concernés. Non coté : ${pc0(CO.unlisted)} du patrimoine, pour ${pc0(CO.unlisted_max)} au plus.</p>`);
+  /* plafonds */
+  const CE = B.ceilings, full = CE.rows.filter(r => r.full), nu = CE.unknown.length;
+  h += repCard(full.length || nu ? "w" : CE.rows.length ? "ok" : "", "Plafonds des comptes",
+    [full.length ? `Plein${full.length > 1 ? "s" : ""} : ${full.map(r => r.name).join(", ")}` : "", nu ? `${pl(nu, "plafond")} non reconnu${nu > 1 ? "s" : ""}` : ""].filter(Boolean).join(" ; ") || (CE.rows.length ? "Aucun compte plein" : "Aucun compte plafonné repéré"),
+    CE.rows.length ? pl(full.length, "plein") : "",
+    (CE.rows.length || CE.pea_combined ? lst(CE.rows.map(r => lsti(E(r.name), `${E(r.label)} : ${eur(r.cap)} ${r.base == "balance" ? "de solde" : "de versements"}${r.guessed ? " · deviné d'après le nom" : ""}${r.when ? ` · plein vers ${mois(r.when)}` : ""}`,
+      r.full ? "plein" : "reste " + eur(r.left), r.full ? "neg" : "")).concat(CE.pea_combined ? [lsti("PEA + PEA-PME", `plafond commun de ${eur(CE.pea_combined.cap)} de versements`, CE.pea_combined.full ? "plein" : "reste " + eur(CE.pea_combined.left), CE.pea_combined.full ? "neg" : "")] : [])) : "") +
+    (nu ? `<p class="note"><b>Plafond non reconnu, donc non vérifié : ${E(CE.unknown.join(", "))}.</b> Il se choisit dans la fiche du compte, sur l'ordinateur.</p>` : ""));
+  /* garanties */
+  const GA = B.guarantees, nov = GA.over.length;
+  h += repCard(!GA.rows.length ? "" : nov ? "w" : "ok", "Garantie en cas de faillite",
+    !GA.rows.length ? "Aucun compte concerné" : nov ? "Au-delà de la garantie : " + GA.over.map(x => x.institution).join(", ") : "Tout est couvert",
+    nov ? eur(GA.over.reduce((t, x) => t + x.excess, 0)) : "",
+    (GA.rows.length ? lst(GA.rows.map(x => lsti(E(x.institution) + (x.known ? "" : ` <span class="tag">établissement à saisir</span>`),
+      `${E(x.label)} : ${eur(x.cap)}${x.people.length > 1 ? " par personne" : ""} · ${E(x.accounts.join(", "))}` +
+      (x.people.length > 1 || x.people[0].who != "me" ? " · " + x.people.map(q => `${E(q.label)} ${eur(q.value)}${q.excess > 0.5 ? ` (${eur(q.excess)} non couverts)` : ""}`).join(", ") : ""),
+      x.excess > 0.5 ? eur(x.excess) + " non couverts" : eur(x.value), x.excess > 0.5 ? "neg" : ""))) : "") +
+    `<p class="note">Par personne et par établissement : 100 000 € pour les dépôts, 100 000 € de plus pour Livret A, LDDS et LEP ensemble, 70 000 € pour les titres d'une banque, 70 000 € pour les contrats d'un même assureur.</p>` +
+    (GA.missing.length ? `<p class="note">Sans établissement saisi, chaque compte est compté seul (${E(GA.missing.join(", "))}) : il se renseigne dans la fiche du compte, sur l'ordinateur.</p>` : ""));
+  return h + `<p class="note" style="margin:8px 4px">Repères courants, calculés par Cairn sur l'ordinateur. Ce ne sont pas des conseils.</p>`;
 }
 
 /* Versements récurrents par classe ; absent des exports plus anciens. */
@@ -405,13 +538,15 @@ function allocation() {
   let h = `<div class="card"><h2>Allocation cible</h2><p class="sub">Écart à la cible, sur ${eur(A.base)} répartis.</p><div class="bars">`;
   rows.forEach((r, i) => {
     const now = r.pct * 100, tg = r.target * 100, sc = Math.max(100, now, tg) / 100;
-    h += `<div class="b"><div class="bl"><span>${E(r.cls)}</span><span>${nf(1).format(now)} % <span class="mut">/ ${nf(1).format(tg)} %</span></span></div>
+    h += `<div class="b"><div class="bl"><span>${E(r.cls)}${r.out ? `<span class="tag">hors tolérance</span>` : ""}</span><span>${nf(1).format(now)} % <span class="mut">/ ${nf(1).format(tg)} %</span></span></div>
     <div class="track"><div class="fill" style="width:${now / sc}%;background:${COL[i % COL.length]}"></div><div class="mark" style="left:calc(${tg / sc}% - 1px)"></div></div>
     <div class="bx">${Math.abs(r.gap) < 1 ? "à la cible" : r.gap > 0 ? `manque ${eur(r.gap)}` : `${eur(-r.gap)} au-dessus`}${r.plan ? ` · à verser : ${eur(r.plan)}` : ""}</div></div>`;
   });
   h += `</div>`;
   if (A.amount) h += `<p class="note">Répartition proposée pour un versement ponctuel de ${eur(A.amount)}, sans rien vendre.</p>`;
   if (free.length) h += `<p class="note">Hors cible : ${free.map(r => `${E(r.cls)} (${eur(r.value)})`).join(", ")}.</p>`;
+  const S = (O.settings && O.settings.targets) || {};
+  if (A.out) h += `<p class="note">Tolérance : ${nf(0).format(S.band_abs ?? 5)} points, ou ${nf(0).format(S.band_rel ?? 25)} % de la cible si c'est moins.${O.benchmarks ? ` <a href="#obj/rep">Repères</a>` : ""}</p>`;
   return h + `</div>` + scheduledCard();
 }
 
@@ -422,7 +557,8 @@ function projection() {
   let h = `<div class="card hero"><div class="lbl">Dans ${P.years} ans, selon les hypothèses</div><div class="big">${eur(P.final)}</div>
     <div class="kpis"><div><span>En euros d'aujourd'hui</span><b>${eur(P.final_real)}</b></div><div><span>Total versé d'ici là</span><b>${eur(P.contributed)}</b></div>
     <div><span>Versement mensuel</span><b>${P.monthly_contrib ? eur(P.monthly_contrib) : "—"}</b></div>
-    <div><span>Objectif</span><b>${P.goal ? eur(P.goal) + (P.goal_reached ? `<br><small class="pos">atteint en ${fmonth(P.goal_reached)}</small>` : `<br><small class="mut">non atteint</small>`) : "—"}</b></div></div>
+    <div><span>Objectif${P.goal ? (P.goal_real ? ", en euros d'aujourd'hui" : ", en euros courants") : ""}</span><b>${P.goal ? eur(P.goal) + (P.goal_reached ? `<br><small class="pos">atteint en ${fmonth(P.goal_reached)}</small>` : `<br><small class="mut">non atteint en ${P.years} ans</small>`) : "—"}</b></div></div>
+    ${P.goal && P.goal_mode == "swr" ? `<p class="note">Objectif « vivre de ses placements » : ${eur(P.goal)} permettent de retirer ${pct1(+String(S.swr ?? 4).replace(",", "."))} par an, soit tes dépenses annuelles.</p>` : ""}
     <p class="note">Inflation ${pct1(S.inflation)}, fourchette ± ${pct1(S.spread)} sur les classes non garanties. Ce n'est pas une prévision.</p></div>`;
   h += `<div class="sect">Année par année</div><div class="card flush"><ul class="list">` + P.points.filter((p, i) => i && (i <= 5 || i % 5 == 0 || i == P.points.length - 1)).map(p =>
     `<li><div class="row"><div class="l"><div class="t">${p.year}</div><div class="x">versé ${eur(p.contributed)}${p.low != p.high ? ` · ${kfmt(p.low)} à ${kfmt(p.high)}` : ""}</div></div>
