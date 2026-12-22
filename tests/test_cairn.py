@@ -1142,6 +1142,34 @@ class ImmobilierCredits(unittest.TestCase):
             y, m = (y + 1, 1) if m == 12 else (y, m + 1)
         self.assertEqual(self.c.loan_balance(l, dt.date(2041, 1, 1)), 0)
 
+    def test_steps_match_amortization_table(self):
+        """Trois paliers : le capital emprunté est celui que les mensualités remboursent exactement."""
+        import datetime as dt
+        steps = [{"from": "2028-01-01", "payment": 1100}, {"from": "2033-01-05", "payment": 700}]
+        l, i = self.loan(rate=2.4, payment=800, end="2036-12-05", steps=steps), 0.002
+        pays = [800] * 24 + [1100] * 60 + [700] * 48  # de janvier 2026 à décembre 2036
+        left = sum(p / (1 + i) ** (k + 1) for k, p in enumerate(pays))
+        self.assertAlmostEqual(self.c.loan_balance(l, dt.date(2026, 1, 4)), left, places=6)
+        for k, p in enumerate(pays):
+            left = left * (1 + i) - p
+            self.assertAlmostEqual(self.c.loan_balance(l, dt.date(2026 + k // 12, k % 12 + 1, 5)), left, places=5)
+        self.assertAlmostEqual(left, 0, places=5)
+
+    def test_steps_saved_and_announced(self):
+        p = dict(name="P", rate=0, payment=100, insurance=10, end="2027-06-05", share=50)
+        self.op("saveloan", steps=[{"from": "2027-01-01", "payment": "300"}, {"from": "2026-09-01", "payment": 200}, {"from": "", "payment": ""}], **p)
+        l = self.w()["loans"][0]
+        self.assertEqual([x["payment"] for x in l["steps"]], [200, 300])
+        self.assertEqual((l["balance"], l["monthly"], l["interest_left"]), ((2 * 100 + 4 * 200 + 6 * 300) / 2, 55, 0))
+        self.assertEqual([(x["date"], x["before"], x["after"]) for x in l["changes"]], [("2026-09-05", 55, 105), ("2027-01-05", 105, 155)])
+        self.assertEqual([m["date"] for m in self.c.build(self.conn)["milestones"]], ["2026-09-05", "2027-01-05", "2027-06-05"])
+        for bad in ([{"from": "", "payment": 5}], [{"from": "2026-09-01", "payment": ""}], [{"from": "2030-01-01", "payment": 5}],
+                    [{"from": "2026-09-01", "payment": 5}, {"from": "2026-09-01", "payment": 6}]):
+            with self.assertRaises(ValueError, msg=bad):
+                self.op("saveloan", id=1, steps=bad, **p)
+        self.op("saveloan", id=1, steps=[], **p)
+        self.assertEqual(self.w()["loans"][0]["balance"], 600)
+
     def test_zero_rate_deferred_infine_and_month_end(self):
         import datetime as dt
         b = self.c.loan_balance
