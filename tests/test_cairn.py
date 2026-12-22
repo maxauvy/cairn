@@ -174,6 +174,10 @@ class Objectifs(unittest.TestCase):
         by_cls = {"Livrets": 9000, "Actions": 30000, "Fonds euros": 11000}
         b = self.c.benchmarks(accts, by_cls, {"expenses": "2 000", "targets": {"Actions": 70, "Fonds euros": 30}})
         self.assertAlmostEqual(b["cushion"]["months"], 4.5)
+        self.assertEqual((b["cushion"]["keep"], b["cushion"]["surplus"]), (12000, 0))  # 6 mois par défaut : rien à déplacer
+        c = self.c.benchmarks(accts, by_cls, {"expenses": 2000, "cushion_months": "3"})["cushion"]
+        self.assertEqual((c["keep"], c["surplus"]), (6000, 3000))
+        self.assertIsNone(self.c.benchmarks(accts, by_cls, {})["cushion"]["surplus"])  # dépenses non saisies
         self.assertEqual((b["horizon"]["year"], b["horizon"]["source"], b["horizon"]["profile"]), (2031, "PER", "équilibré"))
         self.assertAlmostEqual(b["risky"], 0.6)
         self.assertAlmostEqual(b["risky_target"], 0.7)

@@ -809,9 +809,9 @@ GUARANTEED = ("Livrets", "Espèces", "Fonds euros", "Compte à terme")  # pas de
 # Hypothèses par défaut, modifiables dans l'interface. Taux fiscaux : loi de finances et LFSS 2026.
 DEFAULTS = {
     # band_abs / band_rel : seuil de rééquilibrage « 5/25 » ; expenses : dépenses mensuelles (épargne de précaution, règle des 4 %) ;
-    # horizon : année où l'argent investi servira (vide : échéance du PER)
+    # cushion_months : mois de dépenses à garder disponibles ; horizon : année où l'argent investi servira (vide : échéance du PER)
     # line_max / unlisted_max : part maximale du patrimoine sur une seule ligne non diversifiée, et sur le non coté
-    "targets": {"targets": {}, "contrib": None, "band_abs": 5.0, "band_rel": 25.0, "expenses": 0, "horizon": None,
+    "targets": {"targets": {}, "contrib": None, "band_abs": 5.0, "band_rel": 25.0, "expenses": 0, "cushion_months": 6, "horizon": None,
                 "line_max": 10.0, "unlisted_max": 10.0},
     "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True, "reinvest": "target",
                    "goal_mode": "amount", "swr": 4.0,
@@ -1097,7 +1097,7 @@ def benchmarks(accounts, by_cls, cfg):
     et part d'actions usuelle selon l'horizon (année saisie, sinon échéance du PER la plus proche)."""
     t = D(today())
     cushion = sum(a["value"] for a in accounts if a["avail"] == "Immédiat")
-    exp = fnum(cfg.get("expenses"))
+    exp, keep = fnum(cfg.get("expenses")), max(0.0, fnum(cfg.get("cushion_months"), 6.0))
     year, source = None, None
     if fnum(cfg.get("horizon")) > 0:
         year, source = int(fnum(cfg.get("horizon"))), "réglage"
@@ -1112,7 +1112,9 @@ def benchmarks(accounts, by_cls, cfg):
         hz = dict(year=year, years=yrs, source=source, low=lo, high=hi, profile=name)
     total = sum(by_cls.values())
     tg = {c: fnum(v) for c, v in (cfg.get("targets") or {}).items() if fnum(v) > 0}
-    return dict(cushion=dict(value=cushion, expenses=exp, months=cushion / exp if exp > 0 else None),
+    return dict(cushion=dict(value=cushion, expenses=exp, months=cushion / exp if exp > 0 else None,
+                             keep_months=keep, keep=keep * exp if exp > 0 else None,  # à garder ; surplus : déplaçable
+                             surplus=max(0.0, cushion - keep * exp) if exp > 0 else None),
                 horizon=hz, risky=sum(by_cls.get(c, 0.0) for c in RISKY) / total if total else None,
                 risky_target=sum(tg.get(c, 0.0) for c in RISKY) / sum(tg.values()) if tg else None)
 
