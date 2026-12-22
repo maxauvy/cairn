@@ -211,8 +211,8 @@ function alerts() {
         : `<b>${E(r.name)}</b> sera plein (${E(r.label)}, ${eur(r.cap)}) vers ${mois(r.when)} au rythme de ${eur(r.monthly)} par mois.`) + lk("#obj/rep", "Repères")));
     if (CE.pea_combined && CE.pea_combined.full) add(2, "Plafond", `Tes versements sur PEA et PEA-PME atteignent le plafond commun de ${eur(CE.pea_combined.cap)}.` + lk("#obj/rep", "Repères"));
     if (GA.over.length) add(1, "Garantie", `Au-delà de la garantie en cas de faillite : ${GA.over.map(x => `<b>${E(x.institution)}</b> ${eur(x.excess)} non couverts (${E(x.label)})`).join(", ")}.` + lk("#obj/rep", "Repères"));
-    if (CO.lines.length) add(3, "Concentration", `${CO.lines.map(x => `<b>${E(x.name)}</b> pèse ${pc0(x.pct)} du patrimoine`).join(", ")} (repère : ${pc0(CO.line_max)} au plus par ligne).` + lk("#obj/rep", "Repères"));
-    if (CO.unlisted_over) add(3, "Concentration", `Le non coté représente ${pc0(CO.unlisted)} du patrimoine (repère : ${pc0(CO.unlisted_max)} au plus).` + lk("#obj/rep", "Repères"));
+    if (CO.lines.length) add(3, "Concentration", `${CO.lines.map(x => `<b>${E(x.name)}</b> pèse ${pc0(x.pct)} des placements`).join(", ")} (repère : ${pc0(CO.line_max)} au plus par ligne).` + lk("#obj/rep", "Repères"));
+    if (CO.unlisted_over) add(3, "Concentration", `Le non coté représente ${pc0(CO.unlisted)} des placements (repère : ${pc0(CO.unlisted_max)} au plus).` + lk("#obj/rep", "Repères"));
   }
   const AL = O.allocation;
   if (AL && AL.out && AL.out.length) add(3, "Allocation", `Hors tolérance : ${AL.rows.filter(r => r.out).map(r => `<b>${E(r.cls)}</b> ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard.` + lk("#obj/alloc", "Allocation"));
@@ -226,7 +226,10 @@ function alerts() {
 
 function overview() {
   const g = O.tracked_gain, gp = O.tracked_gain_pct;
-  let h = `<div class="card hero"><div class="lbl">Patrimoine total</div><div class="big">${eur(O.total)}</div>`;
+  const w = O.wealth && O.wealth.any ? O.wealth : null;  // absent d'un export plus ancien
+  let h = w ? `<div class="card hero"><div class="lbl">Patrimoine net, crédits déduits</div><div class="big">${eur(w.net)}</div>
+    <p class="note" style="margin-top:4px">Placements ${eur(O.total)}${w.property ? ` + immobilier ${eur(w.property)}` : ""}${w.debt ? ` − crédits ${eur(w.debt)}` : ""}</p>`
+    : `<div class="card hero"><div class="lbl">Patrimoine total</div><div class="big">${eur(O.total)}</div>`;
   if (O.tracked_invested) h += `<span class="chip ${sign(g)}">${seur(g)} · ${pct(gp)}</span>`;
   h += `<div class="kpis">
     <div><span>Versé sur les investissements</span><b>${eur(O.tracked_invested)}</b></div>
@@ -234,7 +237,7 @@ function overview() {
     <div><span>Épargne programmée</span><b>${O.monthly ? eur(O.monthly) + " / mois" : "—"}</b></div>
     <div><span>Comptes</span><b>${O.accounts.length}</b></div></div>`;
   if (O.irr == null && O.tracked_invested) h += `<p class="note">Performance annualisée affichée quand la moitié du capital a plus d'un an.</p>`;
-  h += `</div>` + alerts();
+  h += `</div>` + alerts() + (w ? realEstate(w) : "");
 
   /* courbe : passé et projection */
   const P = O.projection, maxY = P && P.curve ? Math.floor((P.curve.length - 1) / 12) : 0;
@@ -248,11 +251,20 @@ function overview() {
   /* répartition */
   const sp = pref("split", "cls"), src = {cls: O.by_class, kind: O.by_kind, avail: O.by_avail}[sp] || O.by_class;
   const e = entries(src), tot = e.reduce((s, [, v]) => s + v, 0) || 1;
-  h += `<div class="card"><h2>Répartition</h2>
+  h += `<div class="card"><h2>${w ? "Répartition des placements" : "Répartition"}</h2>
     <div class="seg" role="group" aria-label="Répartition" data-seg="split">${[["cls", "Par classe"], ["kind", "Par enveloppe"], ["avail", "Disponibilité"]].map(([k, l]) => `<button type="button" data-v="${k}" class="${k == sp ? "on" : ""}" aria-pressed="${k == sp}">${l}</button>`).join("")}</div>
     <div class="stackbar" aria-hidden="true">${e.map(([k, v], i) => `<i style="flex:${v};background:${COL[i % COL.length]}"></i>`).join("")}</div>
     <div class="legend">${e.map(([k, v], i) => `<div><span><b class="dot" style="background:${COL[i % COL.length]}"></b>${E(k)}</span><span>${eur(v)}<em>${nf(0).format(v / tot * 100)} %</em></span></div>`).join("")}</div></div>`;
   return h;
+}
+
+/* Biens et crédits : montants déjà ramenés à la quote-part par le desktop. */
+function realEstate(w) {
+  const row = (t, x, v, s) => `<li><div class="row"><div class="l"><div class="t">${E(t)}</div><div class="x">${x}</div></div><div class="r"><b>${v}</b><small class="mut">${s}</small></div></div></li>`;
+  const part = o => o.share < 100 ? ` · ta part ${qty(o.share)} %` : "";
+  return `<div class="sect">Immobilier et crédits</div><div class="card flush"><ul class="list">` +
+    w.properties.map(p => row(p.name, `${E(p.usage_label)}${part(p)} · estimé le ${fdate(p.value_date)}`, eur(p.mine), p.debt ? `net ${eur(p.net)}` : "")).join("") +
+    w.loans.map(l => row(l.name, `${qty(l.rate)} %${part(l)} · jusqu'au ${fdate(l.end)}`, l.balance > 0 ? "−" + eur(l.balance) : "remboursé", l.monthly ? `${eur(l.monthly)} / mois` : "")).join("") + `</ul></div>`;
 }
 
 function bindSeg() {
@@ -284,7 +296,7 @@ function chart(hm) {
   const F = HZ ? C.slice(0, HZ * 12 + 1).map((r, m) => ({t: now + m, v: r[1], lo: r[2], hi: r[3], k: r[0]})) : [];
   const t0 = past ? Math.min(PH[0].t, now) : now, t1 = HZ ? now + HZ * 12 : Math.max(PH[PH.length - 1].t, t0 + 1);
   const hasInv = PH.some(p => p.inv);
-  const k = [`<span><i></i>patrimoine</span>`];
+  const k = [`<span><i></i>${O.wealth && O.wealth.any ? "placements" : "patrimoine"}</span>`];
   if (hasInv) k.push(`<span><i class="d"></i>versé</span>`);
   if (HZ) { k.push(`<span><i style="border-top-style:dashed"></i>projection</span>`); if (F.some(p => p.hi != p.lo)) k.push(`<span><i class="f"></i>fourchette</span>`) }
   /* jalons (comme le desktop) : pastilles numérotées sur la courbe, nommées dans la liste ; empilées si trop proches */
