@@ -828,7 +828,8 @@ function pickInit(){
     e.preventDefault();bs[j].focus();bs[j].click();
   });
 }
-const KIND={PEA:"Plan d'épargne en actions",AV:"Assurance-vie",PER:"Plan d'épargne retraite",CTO:"Compte-titres",SCPI:"SCPI en direct",Livret:"Livret",CAT:"Compte à terme",Tontine:"Tontine"};
+const KIND={PEA:"Plan d'épargne en actions",AV:"Assurance-vie",PER:"Plan d'épargne retraite",CTO:"Compte-titres",SCPI:"SCPI en direct",Livret:"Livret",CAT:"Compte à terme",Tontine:"Tontine","Espèces":"Espèces"};
+const AVAIL=["Immédiat","Disponible","Peu liquide","Bloqué"];
 const ARROW=d=>`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${d?"M12 19V5M5 12l7-7 7 7":"M12 5v14M5 12l7 7 7-7"}"/></svg>`;
 let flowsAll=false;
 function accDetail(){
@@ -856,6 +857,9 @@ function accDetail(){
     (fl.length>8?`<button class="link" id="bFlows" style="margin-top:12px;font-size:13.5px">${flowsAll?"Afficher les 8 derniers":`Voir les ${fl.length} versements`}</button>`:"")+`</div>`;
   const next=(O.milestones||[]).find(m=>m.account_id==a.id&&!m.overdue);
   h+=`<div class="card settings"><h2 style="margin:0">Réglages du compte</h2>
+    <label>Nom<input id="selNa" value="${E(a.name)}"></label>
+    <label>Type<select id="selKi" title="le type détermine la fiscalité, le plafond et la garantie du compte ; les positions et l'historique sont conservés">${(KIND[a.kind]?[]:[a.kind]).concat(Object.keys(KIND)).map(k=>`<option value="${E(k)}" ${a.kind==k?"selected":""}>${E(KIND[k]||k)}</option>`).join("")}</select></label>
+    <label>Disponibilité<select id="selAv">${(AVAIL.includes(a.avail)?[]:[a.avail||""]).concat(AVAIL).map(v=>`<option value="${E(v)}" ${(a.avail||"")==v?"selected":""}>${E(v)}</option>`).join("")}</select></label>
     <label>Statut<select id="selSt"><option value="ok" ${a.status=="ok"?"selected":""}>ok (suivi complet)</option><option value="incomplete" ${a.status!="ok"?"selected":""}>à compléter (exclu des plus-values)</option></select></label>
     <label>${a.kind=="PER"?"Départ à la retraite prévu":"Échéance du compte"}<input type="date" id="selMat" value="${a.maturity||""}" title="${a.kind=="Tontine"?"date de dénouement":a.kind=="CAT"?"date d'échéance du compte à terme":"laisser vide si le compte n'a pas d'échéance"}"></label>
     ${a.kind=="CAT"?`<label>Retrait sans pénalité à chaque anniversaire<select id="selAn" title="contrat renouvelé chaque année, dont on peut sortir à chaque date anniversaire"><option value="0" ${!a.anniv_exit?"selected":""}>non</option><option value="1" ${a.anniv_exit?"selected":""}>oui</option></select></label>`:""}
@@ -871,6 +875,10 @@ function accDetail(){
     <label>Suivi de performance<select id="selTp"><option value="1" ${a.track_perf?"selected":""}>oui</option><option value="0" ${!a.track_perf?"selected":""}>non (livret, espèces)</option></select></label>
     ${next?`<div class="hint"><b>${fdate(next.date)} : ${E(next.title)}.</b> ${E(next.detail)}</div>`:""}</div></div>`;
   $("#accDetail").innerHTML=h;
+  onEdit($("#selNa"),()=>{const v=$("#selNa").value.trim();if(!v){$("#selNa").value=a.name;toast("Le nom ne peut pas être vide");return}
+    op({type:"editaccount",account:a.id,name:v},"Compte renommé")});
+  $("#selKi").onchange=e=>op({type:"editaccount",account:a.id,kind:e.target.value},"Type enregistré : vérifie la disponibilité et le suivi de performance");
+  $("#selAv").onchange=e=>op({type:"editaccount",account:a.id,avail:e.target.value},"Disponibilité enregistrée");
   $("#selSt").onchange=e=>op({type:"editaccount",account:a.id,status:e.target.value});
   onEdit($("#selIn"),()=>op({type:"editaccount",account:a.id,institution:$("#selIn").value},"Établissement enregistré"));
   $("#selHo").onchange=e=>op({type:"editaccount",account:a.id,holder:e.target.value},"Titulaire enregistré");
@@ -1174,7 +1182,8 @@ function repTab(){
     <div class="big">${!CE.rows.length?"—":nfull?nfull+" compte"+(nfull>1?"s":"")+" plein"+(nfull>1?"s":""):"Aucun compte plein"}</div>
     ${CE.rows.length?`<ul class="lst">${CE.rows.map(r=>`<li><span>${E(r.name)}<small>${E(r.label)} : ${eur(r.cap,0)} ${r.base=="balance"?"de solde":"de versements"}${r.guessed?" · deviné d'après le nom":""}${r.when?` · plein vers ${mois(r.when)}`:""}</small></span><b class="${r.full?"neg":""}">${r.full?"plein":"reste "+eur(r.left,0)}</b></li>`).join("")}
       ${CE.pea_combined?`<li><span>PEA + PEA-PME<small>plafond commun de ${eur(CE.pea_combined.cap,0)} de versements</small></span><b class="${CE.pea_combined.full?"neg":""}">${CE.pea_combined.full?"plein":"reste "+eur(CE.pea_combined.left,0)}</b></li>`:""}</ul>`:
-      `<p class="mut">Aucun compte plafonné repéré. Le plafond se devine d'après le type et le nom du compte (Livret A, LDDS, LEP, PEA, PEA-PME) ; sinon, choisis-le dans la fiche du compte.</p>`}
+      `<p class="mut">Aucun compte plafonné repéré. Le plafond se devine d'après le type et le nom du compte (Livret A, Livret Bleu, LDDS, LEP, PEA, PEA-PME) ; sinon, choisis-le dans la fiche du compte.</p>`}
+    ${CE.unknown.length?`<p class="mut"><b>Plafond non reconnu, donc non vérifié : ${E(CE.unknown.join(", "))}.</b> Choisis le plafond, ou « aucun plafond », dans la fiche du compte.</p>`:""}
     <p class="mut">Livret A 22 950 €, LDDS 12 000 €, LEP 10 000 € : plafonds de versement, les intérêts capitalisés peuvent les dépasser. PEA : 150 000 € de versements ; PEA-PME : 225 000 €, ensemble avec le PEA.</p>`;
   const GA=B.guarantees,nov=GA.over.length;
   $("#aGar").innerHTML=`<h3>Garanties en cas de faillite</h3>
