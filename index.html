@@ -178,7 +178,7 @@ td select{padding:5px 7px}
 .viz .nx label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}
 .key i.sw{width:12px;height:8px;border:0;border-radius:2px;background:var(--acc);vertical-align:0}.key i.sw.t{background:var(--neg)}
 .split{display:flex;gap:2px;height:8px;min-width:120px;border-radius:4px;overflow:hidden}.split i{background:var(--acc)}.split i.t{background:var(--neg)}
-#tTax td small,#tProj td small,#t_immo td small{display:block;font-size:12px;color:var(--mut)}
+#tTax td small,#tProj td small,#t_immo td small,#t_perf td small{display:block;font-size:12px;color:var(--mut)}
 tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .tl{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:26px 24px;position:relative}
 .tl li{position:relative;padding-top:30px}
@@ -419,7 +419,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <h1>Cairn</h1>
     </a>
     <nav id="nav">
-      <button data-t="over" class="on">Vue d'ensemble</button><button data-t="acc">Comptes</button><button data-t="immo" title="Biens immobiliers et crédits">Immobilier</button>
+      <button data-t="over" class="on">Vue d'ensemble</button><button data-t="acc">Comptes</button><button data-t="perf" title="Comparaison à un indice et frais">Performance</button><button data-t="immo" title="Biens immobiliers et crédits">Immobilier</button>
       <button data-t="alloc">Allocation</button><button data-t="proj">Projection</button><button data-t="tax">Fiscalité</button>
       <button data-t="assets">Actifs et cours</button><button data-t="rec" title="Versements récurrents">Récurrents</button>
     </nav>
@@ -459,6 +459,17 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <button class="pnav next" type="button" aria-label="Comptes suivants" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
   </div>
   <div id="accDetail"></div>
+</section>
+
+<section id="t_perf" class="hide"><div class="acchead"><div><h2>Performance et frais</h2>
+  <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, et combien te coûtent-ils chaque année ?</p></div></div>
+  <div class="figs" id="cKpis"></div>
+  <div class="card block"><div class="head"><div><h2>Face à l'indice <span id="cName"></span></h2><div class="sub" id="cSub"></div></div><span class="key" id="cKey"></span></div>
+    <div id="cChart"></div><div class="scroll"><table id="tCmp"></table></div>
+    <p class="note">L'indice est composé à 100 % d'actions : un compte prudent (fonds euros, obligations) varie moins, et il est normal qu'il rapporte moins quand les marchés montent. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait.</p></div>
+  <div class="two block"><div class="card scroll"><h2>Frais des supports</h2><p class="sub">Déjà déduits des cours : ta performance en tient compte. Trouvés pendant l'actualisation quand c'est possible ; ta saisie est prioritaire.</p><table id="tFeeS"></table></div>
+    <div class="card scroll"><h2>Frais des contrats</h2><p class="sub">Frais de gestion annuels de l'enveloppe, à lire dans tes conditions générales. Souvent prélevés en parts, donc visibles seulement après un relevé.</p><table id="tFeeC"></table></div></div>
+  <p class="note" id="fNote"></p>
 </section>
 
 <section id="t_immo" class="hide"><div class="acchead"><div><h2>Immobilier et crédits</h2>
@@ -666,7 +677,7 @@ function render(){
   if(!O.accounts.length){
     $("#t_over").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
   }else{kpis();cairn();pies();tableAcc();prof()}
-  selectAcc();immoTab();assets();rec();allocTab();projTab();netCard();taxTab();
+  selectAcc();perfTab();immoTab();assets();rec();allocTab();projTab();netCard();taxTab();
 }
 function kpis(){
   const g=O.tracked_gain,ent=eur(O.total,0).replace(/\s€$/,"");
@@ -685,7 +696,7 @@ function kpis(){
     ${O.tracked_gain_pct!=null?`<span class="chip" title="plus-value des comptes d'investissement">${pct(O.tracked_gain_pct)} sur l'investi</span>`:""}</div>
   <dl class="stats">
     <div><dt title="sur les comptes d'investissement, hors tontines dont la valeur n'est connue qu'au dénouement">Versé</dt><dd>${eur(O.tracked_invested,0)}<span>valeur ${eur(O.tracked_value,0)}<br>${eur(O.monthly,0)} programmés par mois</span></dd></div>
-    <div><dt>Plus-value</dt><dd class="${sg(g)}">${eur(g,0)}<span class="${O.irr==null?"":sg(O.irr)}">${O.irr==null?"performance annualisée affichée quand la moitié du capital a plus d'un an":pct(O.irr)+" par an"}</span></dd></div>
+    <div><dt>Plus-value</dt><dd class="${sg(g)}">${eur(g,0)}<span class="${O.irr==null?"":sg(O.irr)}">${O.irr==null?"performance annualisée affichée quand la moitié du capital a plus d'un an":pct(O.irr)+" par an"}</span>${O.compare.total?`<span><a href="#perf" onclick="tab('perf');return false" style="color:inherit">${E(O.compare.name)}</a> : ${eur(O.compare.total.index_value-O.compare.total.invested,0)}</span>`:""}</dd></div>
     <div><dt title="si tout était retiré aujourd'hui${w.any?", hors immobilier et crédits":""}">${w.any?"Placements nets d'impôts":"Net d'impôts"}</dt><dd>${O.tax?eur(O.tax.net,0):"—"}<span>${O.tax?`impôts estimés ${eur(O.tax.tax,0)} · <a href="#tax" onclick="tab('tax');return false">détail</a>`:""}</span></dd></div>
   </dl>`;
 }
@@ -1422,6 +1433,44 @@ function taxTab(){
   $("#xC").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
   $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"});
   document.querySelectorAll("[data-x]").forEach(i=>i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value}));
+}
+
+/* ---------- performance face à l'indice, et frais ---------- */
+const sEur=x=>(x>0?"+":x<0?"−":"")+eur(Math.abs(x),0),pc2f=x=>x.toLocaleString("fr-FR",{maximumFractionDigits:2})+" %";
+function perfTab(){
+  const C=O.compare,T=C.total,F=O.fees,yr=x=>x==null?"—":pct(x);
+  $("#cKpis").innerHTML=fig("Écart avec l'indice",T?sEur(T.diff):"—",T?(T.diff>=0?"tes placements font mieux":"l'indice aurait fait mieux"):"lance « Actualiser les cours »",T?sg(T.diff):"")+
+    fig("Performance par an",T?pct(T.irr):"—",T?(T.irr==null?"affichée quand la moitié du capital a plus d'un an":`indice : ${pct(T.index_irr)}`):"")+
+    fig("Frais par an",eur(F.yearly,0),`${pc2f(F.rate*100)} des placements`+(F.missing.length?", estimation incomplète":""))+
+    fig(`Coût des frais sur ${F.years} ans`,eur(F.impact,0),"capital en moins à l'arrivée");
+  $("#cName").textContent=C.name;
+  $("#cSub").innerHTML=C.date?`Les mêmes versements et retraits, aux mêmes dates, placés sur l'ETF ${E(C.etf)}. Indice au ${fdate(C.date)}.`:"L'historique de l'indice se charge avec « Actualiser les cours ».";
+  $("#tCmp").innerHTML=C.rows.length?`<tr><th>Compte</th><th>Versé</th><th>Valeur</th><th>Sur l'indice</th><th>Écart</th><th>Par an</th><th>Indice par an</th></tr>`+
+    C.rows.map(r=>`<tr><td>${E(r.name)}</td><td class="mut">${eur(r.invested,0)}</td><td>${eur(r.value,0)}</td><td>${eur(r.index_value,0)}</td><td class="${sg(r.diff)}">${sEur(r.diff)}</td><td>${yr(r.irr)}</td><td class="mut">${yr(r.index_irr)}</td></tr>`).join("")+
+    `<tr><td><b>Total</b></td><td class="mut">${eur(T.invested,0)}</td><td><b>${eur(T.value,0)}</b></td><td><b>${eur(T.index_value,0)}</b></td><td class="${sg(T.diff)}"><b>${sEur(T.diff)}</b></td><td>${yr(T.irr)}</td><td class="mut">${yr(T.index_irr)}</td></tr>`+
+    (C.missing.length?`<tr><td colspan="7" class="sub" style="white-space:normal;text-align:left">Non comparés, faute d'historique de l'indice à la date de leurs versements : ${E(C.missing.join(", "))}.</td></tr>`:""):
+    C.missing.length?`<tr><td class="mut" style="white-space:normal">Historique de l'indice indisponible aux dates de tes versements : actualise les cours.</td></tr>`:`<tr><td class="mut" style="white-space:normal">${C.date?"Aucun compte à comparer : il faut un suivi de performance et des versements datés.":"Pas encore de comparaison."}</td></tr>`;
+  cmpChart(C.curve);
+  const fee=(k,id,v,ph,l)=>`<input data-fee="${k}" data-id="${E(id)}" value="${v==null?"":fr(v)}" placeholder="${ph}" inputmode="decimal" style="width:76px" aria-label="Frais annuels de ${E(l)}, en %">`;
+  $("#tFeeS").innerHTML=`<tr><th>Support</th><th>Valeur</th><th>Frais (% par an)</th><th>Coût par an</th></tr>`+(F.assets.map(x=>`<tr><td style="white-space:normal">${E(x.name)}<small>${E(x.cls)}</small></td><td>${eur(x.value,0)}</td>
+    <td>${fee("asset",x.id,x.manual?x.fee:null,x.fee_auto!=null?fr(x.fee_auto):"à saisir",x.name)}<small class="${x.missing?"warn":"mut"}">${x.manual?"saisi":x.missing?"non trouvé":"trouvé en ligne"}</small></td><td>${x.missing?"—":eur(x.cost,0)}</td></tr>`).join("")||`<tr><td colspan="4" class="mut">Aucun fonds ni ETF détenu.</td></tr>`);
+  $("#tFeeC").innerHTML=`<tr><th>Contrat</th><th>Frais (% par an)</th><th>Coût par an</th></tr>`+(F.accounts.map(x=>`<tr><td style="white-space:normal">${E(x.name)}<small>sur ${eur(x.base,0)}</small></td><td>${fee("account",x.id,x.fee,x.missing?"à saisir":"0",x.name)}</td><td>${x.missing?"—":eur(x.cost,0)}</td></tr>`).join("")||`<tr><td colspan="3" class="mut">Aucun support détenu.</td></tr>`);
+  document.querySelectorAll("[data-fee]").forEach(i=>i.onchange=()=>op(i.dataset.fee=="asset"?{type:"editasset",asset:i.dataset.id,fee:i.value.trim()}:{type:"editaccount",account:i.dataset.id,fee:i.value.trim()},"Frais enregistrés"));
+  $("#fNote").innerHTML=(F.missing.length?`<span class="warn">Frais inconnus, comptés pour 0 : ${E(F.missing.join(", "))}.</span> `:"")+
+    `Le coût sur ${F.years} ans compare la projection de tes placements et versements actuels avec et sans ces frais, en prenant les rendements de l'onglet Projection comme des rendements avant frais. Fonds euros (rendement annoncé net), actions en direct et produits structurés sont comptés sans frais de support ; les frais d'entrée, de courtage et d'arbitrage ne sont pas suivis.`;
+}
+function cmpChart(P){
+  const box=$("#cChart");$("#cKey").innerHTML="";
+  if(P.length<2){box.innerHTML="";return}
+  $("#cKey").innerHTML=`<span><i></i>tes placements</span><span><i class="d"></i>mêmes versements sur l'indice</span>`;
+  const W=1000,H=240,pl=70,pr=12,pt=12,pb=26,t=P.map(p=>+new Date(p[0]+"T12:00")),v=P.flatMap(p=>[p[1],p[2]]),lo=Math.min(...v),hi=Math.max(...v),raw=(hi-lo)/4||hi/4||1,mag=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw),mn=Math.floor(lo/st)*st,mx=Math.max(Math.ceil(hi/st)*st,mn+st);
+  const X=i=>pl+(W-pl-pr)*(t[i]-t[0])/((t[t.length-1]-t[0])||1),Y=y=>pt+(H-pt-pb)*(1-(y-mn)/(mx-mn));let g="";
+  for(let y=mn;y<=mx+st/2;y+=st)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${pl-10}" y="${Y(y)+4}" text-anchor="end">${kfmt(y)}</text>`;
+  g+=`<text x="${pl}" y="${H-6}">${fdate(P[0][0])}</text><text x="${W-pr}" y="${H-6}" text-anchor="end">${fdate(P[P.length-1][0])}</text>`;
+  [[2,"var(--mut)",1.8,"5 4"],[1,"var(--acc)",2.8,""]].forEach(([k,c,w,d])=>g+=`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${P.map((p,i)=>X(i).toFixed(1)+","+Y(p[k]).toFixed(1)).join(" ")}"/>`);
+  P.forEach((p,i)=>{const a=i?(X(i-1)+X(i))/2:pl,b=i<P.length-1?(X(i)+X(i+1))/2:W-pr;g+=`<rect x="${a}" y="${pt}" width="${b-a}" height="${H-pt-pb}" fill="transparent"><title>${fdate(p[0])} : placements ${eur(p[1],0)}, indice ${eur(p[2],0)}</title></rect>`});
+  const L=P[P.length-1];
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;margin-bottom:12px" font-size="12.5" fill="var(--mut)" role="img" aria-label="Placements ${eur(L[1],0)}, mêmes versements sur l'indice ${eur(L[2],0)}">${g}</svg>`;
 }
 
 /* ---------- immobilier et crédits ---------- */
