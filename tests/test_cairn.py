@@ -179,6 +179,7 @@ class Objectifs(unittest.TestCase):
                          ["livretA", "ldds", "lep", "peapme", "pea", None, None])
         self.assertEqual(g(dict(name="Livret A", kind="Livret", ceiling="none")), None)  # choix de la fiche prioritaire
         self.assertEqual(g(dict(name="Épargne", kind="Livret", ceiling="ldds")), "ldds")
+        self.assertEqual(g(dict(name="Livret Bleu (Crédit Mutuel)", kind="Livret")), "livretA")
 
     def test_ceilings(self):
         accts = [dict(id="la", name="Livret A", kind="Livret", value=21950, deposits=20000, monthly=300, ceiling=None),
@@ -191,6 +192,30 @@ class Objectifs(unittest.TestCase):
         self.assertTrue(row["ld"]["full"])  # intérêts capitalisés au-delà du plafond
         self.assertEqual(row["pea"]["left"], 10000)  # sur les versements, pas la valeur
         self.assertEqual((r["pea_combined"]["used"], r["pea_combined"]["full"]), (230000, True))
+        self.assertEqual(r["unknown"], [])
+        r = self.c.ceilings([dict(id="x", name="Livret Avenir", kind="Livret", value=30000, deposits=0, ceiling=None),
+                             dict(id="y", name="CSL", kind="Livret", value=30000, deposits=0, ceiling="none")])
+        self.assertEqual((r["rows"], r["unknown"]), ([], ["Livret Avenir"]))
+
+    def test_edit_account_name_and_kind(self):
+        db = self.c.DB
+        self.addCleanup(setattr, self.c, "DB", db)
+        self.c.DB = os.path.join(tempfile.mkdtemp(), "t.db")
+        conn = self.c.connect()
+        self.addCleanup(conn.close)
+        conn.execute("INSERT INTO accounts(id,name,kind,avail,ceiling) VALUES('x','Ancien','PEA','Disponible','peapme')")
+        edit = lambda **k: self.c.do_op(conn, dict(type="editaccount", account="x", **k))
+        row = lambda: tuple(conn.execute("SELECT name,kind,ceiling,track_perf FROM accounts").fetchone())
+        edit(name=" Nouveau ")
+        self.assertEqual(row(), ("Nouveau", "PEA", "peapme", 1))
+        edit(kind="PEA")  # type inchangé : réglages conservés
+        self.assertEqual(row(), ("Nouveau", "PEA", "peapme", 1))
+        edit(kind="Livret")
+        self.assertEqual(row(), ("Nouveau", "Livret", None, 0))
+        for bad in (dict(name="  "), dict(kind="Inconnu")):
+            with self.assertRaises(ValueError):
+                edit(**bad)
+        self.assertEqual(row(), ("Nouveau", "Livret", None, 0))
 
     def test_guarantees(self):
         A = lambda id, kind, value, inst=None, cash=0.0, positions=(), **kw: dict(dict(id=id, name=id, kind=kind, value=value, institution=inst,

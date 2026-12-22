@@ -26,6 +26,7 @@ PORT_TRIES = 20  # sans --port : ports essayés à la suite si le premier est d�
 MOCK = os.environ.get("CAIRN_MOCK") == "1"  # cours simulés, pour tester sans réseau
 MOCK_DELAY = float(os.environ.get("CAIRN_MOCK_DELAY", "0"))  # délai simulé par cours (s), pour voir la progression
 NO_PERF_CLASSES = ("Produits structurés", "Tontine", "Compte à terme")  # jamais achetés par un versement automatique
+ACCOUNT_KINDS = ("PEA", "AV", "PER", "CTO", "SCPI", "Livret", "CAT", "Espèces", "Tontine")
 NO_TRACK_KINDS = ("Tontine", "CAT")  # tontine : valeur connue au seul dénouement ; compte à terme : capital garanti, intérêts au terme
 CASH_CLASS = {"Tontine": "Tontine", "CAT": "Compte à terme"}  # classe des liquidités d'un compte selon son type (défaut : Espèces)
 
@@ -927,7 +928,7 @@ def guess_ceiling(acc):
             return "ldds"
         if " lep " in n or "épargne populaire" in n:
             return "lep"
-        if " livret a " in n or n.strip() == "a":
+        if " livret a " in n or " livret bleu " in n or n.strip() == "a":  # Livret Bleu : le Livret A du Crédit Mutuel
             return "livretA"
     return None
 
@@ -953,7 +954,9 @@ def ceilings(accounts):
     if any(r["ceiling"] == "peapme" for r in peas):
         used = sum(r["used"] for r in peas)
         combined = dict(cap=PEA_COMBINED, used=used, left=PEA_COMBINED - used, full=used >= PEA_COMBINED)
-    return dict(rows=rows, pea_combined=combined)
+    # livrets sans plafond reconnu : signalés, pour ne pas laisser croire qu'ils ont été vérifiés
+    unknown = [a["name"] for a in accounts if a.get("kind") == "Livret" and not a.get("ceiling") and not guess_ceiling(a)]
+    return dict(rows=rows, pea_combined=combined, unknown=unknown)
 
 
 # Garanties en cas de faillite de l'établissement (décembre 2026), par personne et par établissement.
@@ -1779,6 +1782,20 @@ def do_op(conn, d):
             d["joint_share"] = num(d["joint_share"])
             if not 0 <= d["joint_share"] <= 100:
                 raise ValueError("part d'un compte joint entre 0 et 100 %")
+        if "name" in d and not str(d["name"] or "").strip():
+            raise ValueError("le nom du compte est vide")
+        if "kind" in d:
+            old = conn.execute("SELECT kind FROM accounts WHERE id=?", (acct,)).fetchone()
+            if not old:
+                raise ValueError("compte inconnu : %s" % acct)
+            if d["kind"] != old["kind"]:
+                if d["kind"] not in ACCOUNT_KINDS:
+                    raise ValueError("type de compte inconnu : %s" % d["kind"])
+                d.setdefault("ceiling", "")  # le plafond choisi valait pour l'ancien type
+                if d["kind"] != "CAT":
+                    d.setdefault("anniv_exit", 0)
+                if d["kind"] in ("Livret", "Espèces", "CAT"):  # comme à la création : pas de plus-value à suivre
+                    d.setdefault("track_perf", 0)
         for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee", "holder", "joint_share"):
             if k in d:
                 v = d[k].strip() if isinstance(d[k], str) else d[k]
