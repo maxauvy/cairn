@@ -64,6 +64,7 @@ Le fichier `.claude/launch.json` fixe la commande lancée par l'aperçu de l'éd
 ## Utilisation courante
 
 - **Opérations** : bouton « + Opération » (versement, retrait, dividendes/intérêts, cours manuel, nouvel actif, nouveau compte).
+- **Annuler** : la dernière opération est rappelée sous l'en-tête, avec un lien « Annuler » ; on peut remonter ainsi les 50 dernières, une par une (réglages compris). Seules les valeurs changées par l'opération sont rétablies : les cours reçus depuis sont gardés. Si ces valeurs ont changé entre-temps (parts achetées par un versement récurrent, par exemple), l'annulation est refusée et rien n'est modifié. La photo du jour est refaite, pas celles des jours précédents. L'annulation ne s'annule pas, mais une copie de la base est faite avant.
 - **Relevé** : onglet Comptes → « Mettre à jour d'après un relevé » (parts, cours, PRU).
 - **Renommer un compte ou changer son type** : onglet Comptes → choisir le compte → « Réglages du compte ». Les positions et l'historique sont conservés ; changer le type remet le plafond en automatique et, pour un livret, des espèces ou un compte à terme, coupe le suivi de performance.
 - **Versements récurrents** : onglet dédié ; ajoutés seuls à chaque `serve`/`update`, au dernier cours connu, selon une répartition : `prorata`, `cash`, `asset:<id>` ou cible en %. Les SCPI (`whole_units`) accumulent un « latent » converti en parts entières.
@@ -166,6 +167,10 @@ Deux formats acceptés par `import` :
 - **seed** : saisie simplifiée à la main (comptes, actifs, positions, versements, récurrents). Voir `examples/exemple.json`.
 
 La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ailleurs avec `CAIRN_DB=/chemin/cairn.db`, par exemple dans un dossier synchronisé et chiffré.
+
+### Copies automatiques
+
+Avant chaque opération (sauf les réglages d'allocation, de projection et de fiscalité), la base est copiée dans `data/sauvegardes/`, à côté d'elle ; les 20 dernières copies sont gardées. Pour en reprendre une : arrêter `serve`, puis `cp data/sauvegardes/cairn-<date>.db data/cairn.db`. Ces copies sont sur le même disque que la base et ne sont pas chiffrées : elles ne remplacent pas un export gardé ailleurs.
 
 ### Où mettre ses données ?
 - Jamais dans le dépôt public. Le `.gitignore` exclut `data/`, `*.db`, `export-*.json`, `mon-*.json` et `private/`.

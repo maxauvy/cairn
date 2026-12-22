@@ -1,5 +1,5 @@
 """Tests sans réseau : python3 -m unittest discover -s tests"""
-import http.client, importlib.util, json, os, shutil, subprocess, sys, tempfile, threading, unittest
+import http.client, importlib.util, json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples", "exemple.json")
@@ -907,6 +907,104 @@ class Serveur(unittest.TestCase):
             self.assertEqual(self.req("POST", "/api/op", dict(add, name=host), Host=host, Origin="http://" + host)[0], 200)
         self.assertEqual(self.req("POST", "/api/op", add)[0], 200)  # sans navigateur (curl)
         self.assertEqual(len(self.req("GET", "/api/overview")[1]["accounts"]), 4)
+
+
+class Annulation(unittest.TestCase):
+    """Annuler une opération rétablit exactement la base, sans perdre ce qui est arrivé depuis."""
+    def setUp(self):
+        self.c = load_cairn()
+        self.d = tempfile.mkdtemp()
+        self.c.DB = os.path.join(self.d, "p.db")
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        with open(EX, encoding="utf-8") as f:
+            self.c._load_seed(self.conn, json.load(f))
+        self.conn.commit()
+        self.pea = self.conn.execute("SELECT id FROM accounts WHERE kind='PEA'").fetchone()["id"]
+        self.asset = self.conn.execute("SELECT asset FROM positions WHERE account=?", (self.pea,)).fetchone()["asset"]
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def undo(self):
+        return self.op("undo", id=self.c.last_undo(self.conn)["id"])
+
+    def copies(self):
+        d = os.path.join(self.d, "sauvegardes")
+        return sorted(os.listdir(d)) if os.path.isdir(d) else []
+
+    def test_every_operation(self):
+        rec = self.conn.execute("SELECT id FROM recurring").fetchone()["id"]
+        flow = self.conn.execute("SELECT id FROM flows").fetchone()["id"]
+        ops = [("deposit", dict(account=self.pea, amount="50 000")), ("withdrawal", dict(account=self.pea, amount=100)),
+               ("income", dict(account=self.pea, amount=12.5)), ("setprice", dict(asset=self.asset, price=1)),
+               ("acceptprice", dict(asset=self.asset, price=1, split=2, drop_wrong=True)),
+               ("statement", dict(account=self.pea, positions=[], cash=3)), ("editaccount", dict(account=self.pea, kind="AV", name="Z")),
+               ("addaccount", dict(name="Neuf", kind="Livret", avail="Immédiat")), ("addasset", dict(name="Truc", cls="Actions")),
+               ("editasset", dict(asset=self.asset, name="Autre", ticker="ft:x")),
+               ("addrecurring", dict(account=self.pea, amount=5, day=1, next_due="2030-01-01")), ("editrecurring", dict(id=rec, amount=1)),
+               ("deleterecurring", dict(id=rec)), ("deleteflow", dict(id=flow)), ("settings", dict(key="tax", value={"tmi": 41}))]
+        states = []
+        for t, k in ops:
+            states.append(self.c._db_state(self.conn))
+            self.op(t, **k)
+            self.assertNotEqual(self.c._db_state(self.conn), states[-1], t)
+            self.assertNotEqual(self.c.last_undo(self.conn)["label"], t)
+        for (t, _), st in reversed(list(zip(ops, states))):
+            self.undo()
+            self.assertEqual(self.c._db_state(self.conn), st, t)
+        self.assertIsNone(self.c.last_undo(self.conn))
+
+    def test_keeps_later_prices(self):
+        total = self.c.build(self.conn)["total"]
+        self.op("deposit", account=self.pea, amount=50000)
+        self.assertAlmostEqual(self.c.build(self.conn)["total"], total + 50000, places=2)
+        self.conn.execute("INSERT INTO prices VALUES(?,?,?,?)", (self.asset, "2099-01-01", 7, "ft"))
+        self.conn.execute("UPDATE assets SET last_status='ok', ticker='ft:y'")
+        self.conn.commit()
+        self.undo()
+        self.assertEqual(self.c.latest_price(self.conn, self.asset)[0], 7)
+
+    def test_refused_after_recurring_buy(self):
+        self.op("deposit", account=self.pea, amount=500)
+        self.conn.execute("UPDATE positions SET qty=qty+1 WHERE account=?", (self.pea,))
+        self.conn.commit()
+        st = self.c._db_state(self.conn)
+        with self.assertRaisesRegex(ValueError, "impossible d'annuler"):
+            self.undo()
+        self.assertEqual(self.c._db_state(self.conn), st)
+        self.assertIsNotNone(self.c.last_undo(self.conn))
+
+    def test_only_the_displayed_one(self):
+        self.op("income", account=self.pea, amount=1)
+        first = self.c.last_undo(self.conn)["id"]
+        self.op("income", account=self.pea, amount=2)
+        with self.assertRaises(ValueError):
+            self.op("undo", id=first)
+
+    def test_failed_operation_leaves_nothing(self):
+        st = self.c._db_state(self.conn)
+        with self.assertRaises(Exception):
+            self.op("statement", account=self.pea, positions=[{"asset": self.asset, "qty": 1}, {"asset": "x", "qty": "abc"}])
+        self.assertEqual(self.c._db_state(self.conn), st)
+        self.assertIsNone(self.c.last_undo(self.conn))
+        self.assertEqual(self.copies(), [])
+
+    def test_backups(self):
+        st = self.c._db_state(self.conn)
+        self.op("deposit", account=self.pea, amount=500)
+        self.op("settings", key="tax", value={"tmi": 41})
+        self.assertEqual(len(self.copies()), 1)
+        b = sqlite3.connect(os.path.join(self.d, "sauvegardes", self.copies()[0]))
+        b.row_factory = sqlite3.Row
+        self.assertEqual(self.c._db_state(b), st)  # l'état d'avant l'opération
+        b.close()
+        self.c.BACKUP_KEEP = 3
+        first = self.copies()[0]
+        for i in range(4):
+            self.op("income", account=self.pea, amount=1)
+        self.assertEqual(len(self.copies()), 3)
+        self.assertNotIn(first, self.copies())
 
 
 class Actualisation(unittest.TestCase):

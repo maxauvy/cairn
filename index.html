@@ -609,6 +609,7 @@ function onEdit(i,save){
     v0=i.value;save()};
   i.onchange=null;i.onblur=go;i.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();go()}};
 }
+function undoOp(){if(confirm(`Annuler la dernière opération ?\n\n${O.undo.label}`))op({type:"undo",id:O.undo.id},"Annulé : "+O.undo.label)}
 async function op(d,msg){try{await api("/api/op",d);toast(msg||"Enregistré");await load()}catch(e){toast("Erreur : "+e.message)}}
 
 /* Points à surveiller : un seul encadré, trié par urgence (1 : à faire, 2 : bientôt, 3 : repères dépassés).
@@ -644,7 +645,8 @@ function alerts(){
 function render(){
   const lu=O.meta.last_price_update;
   $("#status").innerHTML=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu.slice(0,10))} à ${E(lu.slice(11))}`:", cours jamais actualisés : utilise « Actualiser les cours »")+
-    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <button class="link" onclick="exportDialog()">Exporter</button>`;
+    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <button class="link" onclick="exportDialog()">Exporter</button>`+
+    (O.undo?`<br>Dernière opération : ${E(O.undo.label)} (${fdate(O.undo.at.slice(0,10))} à ${E(O.undo.at.slice(11))}). <button class="link" onclick="undoOp()">Annuler</button>`:"");
   $("#banners").innerHTML=alerts();
   if(!O.accounts.length){
     $("#t_over").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
@@ -924,7 +926,7 @@ function accDetail(){
   $("#selTp").onchange=e=>op({type:"editaccount",account:a.id,track_perf:+e.target.value});
   if($("#selAn"))$("#selAn").onchange=e=>op({type:"editaccount",account:a.id,anniv_exit:+e.target.value});
   onEdit($("#selMat"),()=>op({type:"editaccount",account:a.id,maturity:$("#selMat").value},"Échéance enregistrée"));
-  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce versement de l'historique ? (les positions ne sont pas modifiées)"))op({type:"deleteflow",id:+b.dataset.del})});
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce versement de l'historique ? Les parts achetées restent sur le compte. Si c'est ta dernière opération, utilise plutôt « Annuler » en haut de la page."))op({type:"deleteflow",id:+b.dataset.del})});
   if($("#bFlows"))$("#bFlows").onclick=()=>{flowsAll=!flowsAll;accDetail()};
   $("#bOpAcc").onclick=()=>opDialog("deposit");
   $("#bStmtTop").onclick=()=>{$("#bStmtTop").disabled=true;$("#stmtRow").classList.remove("hide");stmtMode(a);$("#posCard").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"})};
