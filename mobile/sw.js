@@ -1,6 +1,6 @@
 /* Hors connexion : garde les fichiers de la page (jamais les données, qui sont dans localStorage).
    Change VERSION à chaque modification de la page pour que les téléphones la mettent à jour. */
-const VERSION = "cairn-mobile-5";
+const VERSION = "cairn-mobile-6";
 const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {

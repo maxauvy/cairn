@@ -237,6 +237,7 @@ function overview() {
     <div><span>Épargne programmée</span><b>${O.monthly ? eur(O.monthly) + " / mois" : "—"}</b></div>
     <div><span>Comptes</span><b>${O.accounts.length}</b></div>
     ${O.compare && O.compare.total ? `<div><span>Écart avec l'indice ${E(O.compare.name)}</span><b class="${sign(O.compare.total.diff)}">${seur(O.compare.total.diff)}</b></div>` : ""}
+    ${O.income && O.income.total ? `<div><span>Revenus sur 12 mois</span><b>${eur(O.income.last12)}</b></div>` : ""}
     ${O.fees && O.fees.base ? `<div><span>Frais estimés par an</span><b>${eur(O.fees.yearly)}</b></div>` : ""}</div>`;
   if (O.irr == null && O.tracked_invested) h += `<p class="note">Performance annualisée affichée quand la moitié du capital a plus d'un an.</p>`;
   h += `</div>` + alerts() + (w ? realEstate(w) : "");
@@ -416,6 +417,7 @@ function account(id) {
   const dl = (k, v) => v == null || v === "" ? "" : `<dt>${k}</dt><dd>${v}</dd>`;
   h += dl("Versements nets", a.track_perf ? eur(a.invested, 2) : null) +
     dl("Performance annualisée", a.irr != null ? `<span class="${sign(a.irr)}">${pct(a.irr)}</span>` : null) +
+    dl("Revenus versés hors du compte", a.paid_out ? eur(a.paid_out, 2) : null) +
     dl("Liquidités", a.cash ? eur(a.cash, 2) : null) +
     dl("Versement programmé", a.monthly ? eur(a.monthly) + " / mois" : null) +
     dl("Ouvert le", a.opened ? fdate(a.opened) : null) +

@@ -23,6 +23,7 @@ Pour refaire la capture : base d'exemple dans un fichier à part (CAIRN_DB=…),
 - **Tout le patrimoine sur une page** : total, versé, plus-value, performance annualisée, montant net d'impôts si tout était retiré aujourd'hui.
 - **Patrimoine net** : biens immobiliers et crédits à côté des placements, avec le capital restant dû calculé mois par mois.
 - **Performance et frais** : tes versements comparés aux mêmes versements sur un ETF MSCI World, et le coût annuel de tes supports et contrats.
+- **Revenus perçus** : dividendes, intérêts et revenus de SCPI, par année et par compte, comptés dans la performance.
 - **Cours automatiques par ISIN** (Financial Times, Boursorama, Euodia, Yahoo), avec garde-fous contre les cours aberrants ; saisie manuelle pour le reste.
 - **Versements mensuels programmés** ajoutés tout seuls, selon la répartition choisie.
 - **Allocation cible** : écart par classe d'actifs, ventilation des versements programmés et répartition d'un versement ponctuel, sans rien vendre.
@@ -38,6 +39,7 @@ Python 3.8+, aucune dépendance à installer.
 - [Utilisation courante](#utilisation-courante)
 - [Objectifs : allocation, projection, fiscalité](#objectifs--allocation-projection-fiscalité)
 - [Performance et frais](#performance-et-frais)
+- [Revenus perçus](#revenus-perçus)
 - [Immobilier et crédits](#immobilier-et-crédits)
 - [Produits structurés](#produits-structurés)
 - [Échéances et calendrier fiscal](#échéances-et-calendrier-fiscal)
@@ -67,7 +69,7 @@ Le fichier `.claude/launch.json` fixe la commande lancée par l'aperçu de l'éd
 
 ## Utilisation courante
 
-- **Opérations** : bouton « + Opération » (versement, retrait, dividendes/intérêts, cours manuel, nouvel actif, nouveau compte).
+- **Opérations** : bouton « + Opération » (versement, retrait, revenu perçu, cours manuel, nouvel actif, nouveau compte).
 - **Annuler** : la dernière opération est rappelée sous l'en-tête, avec un lien « Annuler » ; on peut remonter ainsi les 50 dernières, une par une (réglages compris). Seules les valeurs changées par l'opération sont rétablies : les cours reçus depuis sont gardés. Si ces valeurs ont changé entre-temps (parts achetées par un versement récurrent, par exemple), l'annulation est refusée et rien n'est modifié. La photo du jour est refaite, pas celles des jours précédents. L'annulation ne s'annule pas, mais une copie de la base est faite avant.
 - **Relevé** : onglet Comptes → « Mettre à jour d'après un relevé » (parts, cours, PRU).
 - **Renommer un compte ou changer son type** : onglet Comptes → choisir le compte → « Réglages du compte ». Les positions et l'historique sont conservés ; changer le type remet le plafond en automatique et, pour un livret, des espèces ou un compte à terme, coupe le suivi de performance.
@@ -129,6 +131,18 @@ Onglet **Performance**.
 - **Coût sur l'horizon** : écart entre la projection des supports détenus et des versements actuels avec et sans ces frais, en prenant les rendements supposés comme des rendements avant frais. L'onglet Projection, lui, n'en déduit aucun. Un frais inconnu compte pour 0 et est signalé.
 
 Frais d'entrée, de courtage, d'arbitrage et commissions de performance ne sont pas suivis. Dans un seed : champ `fee` (% par an) d'un compte ou d'un actif.
+
+## Revenus perçus
+
+« + Revenu » dans l'onglet **Performance**, ou « + Opération » → « Revenu perçu ». Saisir le montant réellement reçu, sa date, son type et, si besoin, le support. Trois cas, proposés d'après le type du compte :
+
+- **Resté dans les liquidités du compte** (dividende sur un PEA) : le montant est ajouté aux liquidités.
+- **Versé hors du compte** (loyers de SCPI sur le compte courant) : la valeur du compte ne change pas. Le revenu compte dans la plus-value et la performance annualisée, et il est retiré de l'indice de référence à la même date.
+- **Déjà compris dans la valeur** (intérêts d'un fonds euros, revenu ancien déjà dans un relevé) : simple suivi, rien n'est ajouté.
+
+L'onglet montre le total par année et par type, les douze derniers mois et, pour un compte de plus d'un an, le rendement : revenus des douze derniers mois rapportés à la valeur actuelle. Supprimer un revenu le retire de l'historique sans toucher aux liquidités ; « Annuler » rétablit les deux.
+
+Les revenus se saisissent à la main et leur impôt annuel n'est pas calculé. La projection suppose que les revenus sont réinvestis. Les loyers d'un bien immobilier ne sont pas suivis. Les dividendes saisis avant l'arrivée de ce suivi n'ont pas laissé de trace : les ressaisir en « déjà compris ». Dans un seed : liste `incomes` (`account`, `date`, `amount`, `kind` : `dividend`, `interest`, `scpi`, `coupon` ou `other`, et `asset`, `dest: "out"` facultatifs ; sans `dest`, le revenu est supposé déjà compris).
 
 ## Immobilier et crédits
 
@@ -229,7 +243,7 @@ PBKDF2-SHA256 (600 000 itérations, sel aléatoire) puis AES-256-GCM, qui détec
 - **Code** : dossier `mobile/` (HTML, CSS et JS sans dépendance), publié sur GitHub Pages par `.github/workflows/pages.yml` à chaque modification sur `main`. En local : `python3 -m http.server 8770 --directory mobile`. Après une modification, changer `VERSION` dans `mobile/sw.js` pour que les téléphones prennent la nouvelle version. Les champs de l'export lus par la page sont listés dans `MOBILE_READS` (tests) : un test échoue si `build()` en renomme un.
 
 ## Règles de calcul
-- Versé = somme des versements datés. Plus-value = valeur − versé.
+- Versé = somme des versements datés. Plus-value = valeur + revenus versés hors du compte − versé.
 - Performance annualisée (XIRR) seulement avec ≥ 1 an d'historique par compte ; global si la moitié du capital a plus d'un an.
 - Livrets/espèces : dans le patrimoine, hors plus-values (`track_perf: 0`).
 - Compte à terme (type `CAT`) : capital saisi en liquidités, compté dans sa propre classe « Compte à terme » (garantie, taux réglable dans la projection, 2 % par défaut), hors plus-values. À son échéance, la projection le réinvestit comme les autres échéances. Pour un contrat renouvelé chaque année dont on peut sortir sans pénalité à chaque anniversaire (option `anniv_exit` dans la fiche du compte), le calendrier affiche le prochain anniversaire ; l'échéance saisie est alors la fin de la durée maximale.
