@@ -316,6 +316,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   main,#status{padding-left:16px;padding-right:16px}
 }
 @media(max-width:480px){.actions .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+.evb{padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:12px}
 /* ---------- panneau d'actualisation ---------- */
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--surf);border-left:1px solid var(--line);box-shadow:-24px 0 60px rgba(10,20,20,.18);z-index:15;display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
 .drawer.open{transform:none;visibility:visible;transition:transform .22s ease}
@@ -444,7 +445,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <div class="head"><h2>Comptes</h2><div class="seg2" id="accView" role="group" aria-label="Regrouper">
       <button data-v="acc" class="on">Par compte</button><button data-v="kind">Par enveloppe</button><button data-v="avail">Par disponibilité</button></div></div>
     <div id="v_acc" class="scroll"><table id="tAcc"></table></div>
-    <div id="v_kind" class="hide"><div class="seg" id="c2"></div><div class="legend" id="l2"></div></div>
+    <div id="v_kind" class="hide"><div class="seg" id="c2"></div><div class="legend" id="l2"></div><div id="evKind"></div></div>
     <div id="v_avail" class="hide"><div class="seg" id="c3"></div><div class="legend" id="l3"></div></div>
   </div>
 </section>
@@ -461,6 +462,8 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 <section id="t_perf" class="hide"><div class="acchead"><div><h2>Performance, revenus et frais</h2>
   <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, combien t'ont-ils versé, et combien te coûtent-ils chaque année ?</p></div><div class="acts"><button class="btn" id="bInc">+ Revenu</button></div></div>
   <div class="figs" id="cKpis"></div>
+  <div class="card block"><div class="head"><div><h2>Valeur et versements</h2><div class="sub" id="evSub"></div></div><div class="seg2 evhz" role="group" aria-label="Période"></div></div>
+    <div class="key" id="evKey" style="margin:10px 0"></div><div id="evChart"></div><div id="evGain"></div><div class="note" id="evNote"></div></div>
   <div class="card block"><div class="head"><div><h2>Face à l'indice <span id="cName"></span></h2><div class="sub" id="cSub"></div></div><span class="key" id="cKey"></span></div>
     <div id="cChart"></div><div class="scroll"><table id="tCmp"></table></div>
     <p class="note">L'indice est composé à 100 % d'actions : un compte prudent (fonds euros, obligations) varie moins, et il est normal qu'il rapporte moins quand les marchés montent. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait. Un revenu versé hors d'un compte est aussi retiré de l'indice, à la même date.</p></div>
@@ -675,7 +678,7 @@ function render(){
   if(!O.accounts.length){
     $("#t_over").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
   }else{kpis();cairn();pies();tableAcc();prof()}
-  selectAcc();perfTab();immoTab();assets();rec();allocTab();projTab();netCard();taxTab();
+  selectAcc();perfTab();evoCards();immoTab();assets();rec();allocTab();projTab();netCard();taxTab();
 }
 function kpis(){
   const g=O.tracked_gain,ent=eur(O.total,0).replace(/\s€$/,"");
@@ -844,7 +847,7 @@ function prof(){
     if(near>=0)return draw(null,near);let bi=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.abs(X(p.t)-mp);if(d<bd){bd=d;bi=i}});draw(bi)};
   c.onmouseleave=()=>draw();
 }
-addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length)prof();if(O&&O.projection)projChart()},120)});
+addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length)prof();if(O&&O.projection)projChart();if(O)evoCards()},120)});
 function selectAcc(){
   const s=$("#accPick");if(!O.accounts.length){s.innerHTML="";$("#accDetail").innerHTML=`<p class="mut">Aucun compte.</p>`;return}
   if(!cur||!O.accounts.some(a=>a.id==cur))cur=O.accounts[0].id;
@@ -1475,6 +1478,67 @@ function incCard(){
   if($("#bIncAll"))$("#bIncAll").onclick=()=>{incAll=!incAll;incCard()};
   document.querySelectorAll("[data-idel]").forEach(b=>b.onclick=()=>{const r=L.find(x=>x.id==b.dataset.idel);
     if(confirm("Supprimer ce revenu de l'historique ?"+(r.dest=="cash"?" Les liquidités du compte ne changent pas. Si c'est ta dernière opération, utilise plutôt « Annuler » en haut de la page.":"")))op({type:"deleteincome",id:r.id},"Revenu supprimé")});
+}
+/* Évolution par compte : valeurs relevées chaque jour, précédées si on le demande d'une reconstitution (en pointillés). */
+let EVH=localStorage.getItem("cairn.evo")||"1",evBusy=false;
+const evBadge='<span class="evb">estimé</span>';
+function evFrame(P,series,H,n=4){
+  const W=innerWidth<700?460:1000,pl=innerWidth<700?56:70,pr=12,pt=12,pb=26,t=P.map(p=>+new Date(p.date+"T12:00")),hi=Math.max(...series,1),lo=Math.min(...series,0),raw=(hi-lo)/n,mag=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw),mx=Math.ceil(hi/st)*st,mn=Math.floor(lo/st)*st;
+  const X=i=>pl+(W-pl-pr)*(t[i]-t[0])/((t[t.length-1]-t[0])||1),Y=y=>pt+(H-pt-pb)*(1-(y-mn)/(mx-mn));let g="";
+  for(let y=mn;y<=mx+st/2;y+=st)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${pl-10}" y="${Y(y)+4}" text-anchor="end">${kfmt(y)}</text>`;
+  g+=`<text x="${pl}" y="${H-6}">${fdate(P[0].date)}</text><text x="${W-pr}" y="${H-6}" text-anchor="end">${fdate(P[P.length-1].date)}</text>`;
+  const hits=f=>P.map((p,i)=>{const a=i?(X(i-1)+X(i))/2:pl,b=i<P.length-1?(X(i)+X(i+1))/2:W-pr;return `<rect x="${a}" y="${pt}" width="${b-a}" height="${H-pt-pb}" fill="transparent"><title>${E(f(p))}</title></rect>`}).join("");
+  const svg=(s,l)=>`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-size="12.5" fill="var(--mut)" role="img" aria-label="${E(l)}">${g}${s}</svg>`;
+  return {X,Y,hits,svg,x0:pl,x1:W-pr};
+}
+function evoCards(){
+  const V=O.evolution,all=V.points,est=all.some(p=>p.est),L=all[all.length-1];
+  const from=new Date(O.today+"T12:00");from.setFullYear(from.getFullYear()-1);
+  const long=all.length&&new Date(all[0].date+"T12:00")<from,P=long&&EVH=="1"?all.filter(p=>new Date(p.date+"T12:00")>=from):all;
+  const hz=long?[["1","1 an"],["0","Tout"]].map(([v,l])=>`<button data-ev="${v}" class="${v==EVH?"on":""}" aria-pressed="${v==EVH}">${l}</button>`).join(""):"";
+  $("#t_perf .evhz").innerHTML=hz;$("#t_perf .evhz").classList.toggle("hide",!hz);
+  const go=evBusy?`<span class="spin" aria-hidden="true"></span>Reconstitution en cours…`:`<button class="link" data-eg>${est?"Recalculer":"Reconstituer le passé"}</button>${est?` · <button class="link" data-ex>Effacer l'estimation</button>`:""}`;
+  if(!L){$("#evSub").textContent="Aucun compte de placement avec des versements datés.";$("#evKey").innerHTML=$("#evChart").innerHTML=$("#evGain").innerHTML=$("#evNote").innerHTML=$("#evKind").innerHTML="";return}
+  const gain=L.value+L.paid-L.invested;
+  $("#evSub").innerHTML=`Tous tes placements, hors livrets et espèces : <b>${eur(L.value,0)}</b> pour ${eur(L.invested,0)} versés, soit <b class="${sg(gain)}">${sEur(gain)}</b>${L.paid?`, revenus versés hors des comptes compris`:""}.`;
+  const miss=(V.info&&V.info.missing)||[];
+  $("#evNote").innerHTML=(est?`En pointillés : estimation du ${fdate(V.info.at)}, d'après tes versements, les cours passés et ta composition actuelle ; les arbitrages passés n'y sont pas. `+(miss.length?`Sans cours passés, tracés en ligne droite : ${E(miss.join(", "))}. `:""):
+    `La courbe se construit au fil des jours. Cairn peut reconstituer le passé d'après tes versements et les cours en ligne (seuls les ISIN et les dates sont envoyés). `)+go;
+  const two=P.length>1;
+  $("#evKey").innerHTML=two?(P.some(p=>p.est)?`<span><i style="border-top-style:dashed"></i>valeur estimée</span>`:"")+(P.filter(p=>!p.est).length>1?`<span><i></i>valeur relevée</span>`:"")+`<span><i style="border-color:var(--mut)"></i>versé</span><span><i class="sw" style="opacity:.35"></i>au-dessus des versements</span><span><i class="sw t" style="opacity:.35"></i>en dessous</span>`:"";
+  if(!two)$("#evChart").innerHTML=$("#evGain").innerHTML="";
+  else{
+    const F=evFrame(P,P.flatMap(p=>[p.value,p.invested]),260),{X,Y}=F;let s="";
+    for(let i=1;i<P.length;i++){
+      const a=P[i-1],b=P[i],da=a.value-a.invested,db=b.value-b.invested,x0=X(i-1),x1=X(i),poly=(pts,up)=>s+=`<polygon points="${pts.map(q=>q.map(n=>n.toFixed(1)).join(",")).join(" ")}" fill="var(--${up?"acc":"neg"})" opacity=".3"/>`;
+      if(da*db<0){const f=da/(da-db),xm=x0+(x1-x0)*f,ym=Y(a.value+(b.value-a.value)*f);poly([[x0,Y(a.value)],[xm,ym],[x0,Y(a.invested)]],da>0);poly([[xm,ym],[x1,Y(b.value)],[x1,Y(b.invested)]],db>0)}
+      else poly([[x0,Y(a.value)],[x1,Y(b.value)],[x1,Y(b.invested)],[x0,Y(a.invested)]],da+db>=0)}
+    const line=(pts,c,w,d)=>pts.length>1?`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${pts.join(" ")}"/>`:"",at=(k,i)=>X(i).toFixed(1)+","+Y(P[i][k]).toFixed(1),n=P.filter(p=>p.est).length,ix=P.map((p,i)=>i);
+    s+=line(ix.map(i=>at("invested",i)),"var(--mut)",1.6,"")+line(ix.slice(0,n+1).map(i=>at("value",i)),"var(--acc)",n?2.6:0,"8 5")+line(ix.slice(n).map(i=>at("value",i)),"var(--acc)",2.8,"");
+    $("#evChart").innerHTML=F.svg(s+F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : valeur ${eur(p.value,0)}, versé ${eur(p.invested,0)}, écart ${sEur(p.value+p.paid-p.invested)}`),`Valeur ${eur(L.value,0)}, versé ${eur(L.invested,0)}`);
+    /* l'écart seul, à son échelle : sur celle des montants, il se voit à peine */
+    const D=P.map(p=>p.value+p.paid-p.invested),G=evFrame(P,D,150,3);let q="";
+    for(let i=1;i<P.length;i++){const a=D[i-1],b=D[i],x0=G.X(i-1),x1=G.X(i),z=G.Y(0),tri=(pts,up)=>q+=`<polygon points="${pts.map(e=>e.map(n=>n.toFixed(1)).join(",")).join(" ")}" fill="var(--${up?"acc":"neg"})" opacity=".55"/>`;
+      if(a*b<0){const xm=x0+(x1-x0)*a/(a-b);tri([[x0,G.Y(a)],[xm,z],[x0,z]],a>0);tri([[xm,z],[x1,G.Y(b)],[x1,z]],b>0)}else tri([[x0,G.Y(a)],[x1,G.Y(b)],[x1,z],[x0,z]],a+b>=0)}
+    q+=`<line x1="${G.x0}" x2="${G.x1}" y1="${G.Y(0)}" y2="${G.Y(0)}" stroke="var(--mut)"/>`;
+    $("#evGain").innerHTML=`<div class="sub" style="margin:14px 0 4px">Écart avec les versements${L.paid?", revenus versés hors des comptes compris":""}</div>`+G.svg(q+G.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : ${sEur(p.value+p.paid-p.invested)}`),`Écart avec les versements : ${sEur(gain)}`)}
+  /* par enveloppe, empilé : les plus sûres en bas */
+  const ks=Object.keys(L.kinds).concat(...P.map(p=>Object.keys(p.kinds))).filter((k,i,a)=>a.indexOf(k)==i),soft=k=>V.soft.includes(k),order=ks.sort((a,b)=>soft(b)-soft(a)||(L.kinds[b]||0)-(L.kinds[a]||0));
+  const col=k=>{const i=entries(O.by_kind)[0].findIndex(e=>e[0]==k);return COL[(i<0?COL.length-1:i)%COL.length]};
+  if(!two)$("#evKind").innerHTML="";
+  else{
+    const F=evFrame(P,P.map(p=>p.value),240),{X,Y}=F;let base=P.map(()=>0),s=`<defs><pattern id="evh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" x2="0" y1="0" y2="7" stroke="var(--surf)" stroke-width="3"/></pattern></defs>`;
+    const nE=P.filter(p=>p.est).length;
+    order.forEach(k=>{const top=base.map((b,i)=>b+(P[i].kinds[k]||0)),pg=n=>P.slice(0,n).map((p,i)=>X(i).toFixed(1)+","+Y(top[i]).toFixed(1)).concat(P.slice(0,n).map((p,i)=>X(i).toFixed(1)+","+Y(base[i]).toFixed(1)).reverse()).join(" ");
+      s+=`<polygon points="${pg(P.length)}" fill="${col(k)}" stroke="var(--surf)" stroke-width="1.5"/>`+(soft(k)&&nE?`<polygon points="${pg(nE+1)}" fill="url(#evh)" opacity=".55"/>`:"");base=top});
+    $("#evKind").innerHTML=`<div class="head" style="margin-top:24px"><div><h2>Évolution par enveloppe</h2><div class="sub">Hors livrets et espèces${nE?`. ${evBadge} jusqu'au ${fdate(P[nE-1].date)}`:""}</div></div>${hz?`<div class="seg2" role="group" aria-label="Période">${hz}</div>`:""}</div><div style="margin-top:12px">${F.svg(s+F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""}\n`+order.slice().reverse().filter(k=>p.kinds[k]).map(k=>`${KIND[k]||k} : ${eur(p.kinds[k],0)}`).join("\n")),"Évolution de la valeur par enveloppe")}</div>
+      <div class="note">${est&&order.some(soft)?`Hachuré : ${E(order.filter(soft).map(k=>KIND[k]||k).join(", "))}, dont l'estimation repose surtout sur des valeurs saisies, reliées en ligne droite. `:""}${est?`<a href="#perf" onclick="tab('perf');return false" style="color:inherit">Gérer l'estimation</a>`:`Pour voir plus loin en arrière : <a href="#perf" onclick="tab('perf');return false" style="color:inherit">reconstituer le passé</a>.`}</div>`}
+  const call=async remove=>{if(evBusy)return;evBusy=!remove;evoCards();
+    try{const r=await api("/api/estimate",remove?{remove:true}:{});toast(remove?"Estimation effacée":"Passé reconstitué"+(r.info.missing.length?`, ${r.info.missing.length} support${r.info.missing.length>1?"s":""} sans cours passés`:""))}
+    catch(e){toast("Erreur : "+e.message)}
+    evBusy=false;await load()};
+  document.querySelectorAll("[data-ev]").forEach(b=>b.onclick=()=>{EVH=b.dataset.ev;localStorage.setItem("cairn.evo",EVH);evoCards()});
+  const g=$("[data-eg]"),x=$("[data-ex]");if(g)g.onclick=()=>call(false);if(x)x.onclick=()=>call(true);
 }
 function cmpChart(P){
   const box=$("#cChart");$("#cKey").innerHTML="";

@@ -46,6 +46,77 @@ class T(unittest.TestCase):
         db2 = os.path.join(self.d, "q.db")
         self.assertEqual(run(db2, "import", a).returncode, 0)
 
+    def test_rebuild_account(self):
+        """Reconstitution : parts achetées au cours de chaque versement, valeur finale égale à la valeur actuelle."""
+        c = load_cairn()
+        closes = [("2026-01-01", 10.0), ("2026-02-01", 20.0), ("2026-03-01", 20.0)]
+        flows, dates = [("2026-01-01", 100.0), ("2026-02-01", 100.0)], ["2026-01-01", "2026-02-01", "2026-03-01"]
+        # 10 parts à 10 €, puis 5 parts à 20 € : 15 parts
+        r = c.rebuild_account(flows, [(15, closes, [("2026-03-01", 20.0)])], 0, [], dates)
+        self.assertEqual([round(v, 2) for _, v, _ in r], [100, 300, 300])
+        self.assertEqual([m for *_, m in r], [1, 1, 1])
+        # même compte sans lignes saisies, d'après la répartition des versements : ramené à la valeur actuelle
+        r = c.rebuild_account(flows, [], 330, [(1.0, closes)], dates)
+        self.assertEqual([round(v, 2) for _, v, _ in r], [110, 330, 330])
+        # valeur seule : écart réparti régulièrement, sans vrai cours
+        r = c.rebuild_account(flows, [], 210, [], dates)
+        self.assertAlmostEqual(r[0][1], 100); self.assertAlmostEqual(r[-1][1], 210)
+        self.assertEqual(r[-1][2], 0)
+        # support sans cours en ligne : ligne droite entre prix d'achat et dernier cours
+        r = c.rebuild_account(flows[:1], [(10, [], [("2026-01-01", 10.0), ("2026-03-02", 16.0)])], 0, [], ["2026-01-01", "2026-01-31", "2026-03-02"])
+        self.assertEqual([round(v, 2) for _, v, _ in r], [100, 130, 160])
+
+    def test_estimate_history(self):
+        """L'estimation s'arrête avant le premier relevé réel, ne le modifie pas, s'exporte et s'efface."""
+        run(self.db, "init", EX)
+        e = dict(os.environ, CAIRN_DB=self.db, CAIRN_MOCK="1", PYTHONPATH=ROOT)
+        def py(code, day):
+            r = subprocess.run([sys.executable, "-c", "import cairn,json;c=cairn.connect();" + code], capture_output=True, text=True,
+                               env=dict(e, CAIRN_TODAY=day), cwd=ROOT)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return json.loads(r.stdout) if r.stdout.strip() else None
+        def rows(where):
+            k = sqlite3.connect(self.db)
+            try:
+                return k.execute("SELECT * FROM account_history WHERE %s ORDER BY date, account" % where).fetchall()
+            finally:
+                k.close()
+        snaps = lambda: sqlite3.connect(self.db).execute("SELECT * FROM snapshots WHERE date<'2026-06-16'").fetchall()
+        py("cairn.snapshot(c)", "2026-06-15")
+        real, before = rows("date='2026-06-15'"), snaps()
+        self.assertTrue(real and all(r[3] == 0 for r in real))
+        out = py("cairn.estimate_history(c);print(json.dumps(cairn.build(c)))", "2026-06-16")
+        ev = out["evolution"]
+        self.assertEqual(rows("date='2026-06-15' AND est=0"), real)
+        self.assertEqual(snaps(), before)
+        est = rows("est=1")
+        self.assertTrue(est)
+        self.assertTrue(all(r[0] < "2026-06-15" and r[2] >= 0 for r in est if r[1] in {x[1] for x in real}))
+        cash = {a["id"] for a in out["accounts"] if a["kind"] in ("Livret", "Espèces", "CAT")}
+        self.assertFalse(cash & {r[1] for r in est + real})
+        self.assertTrue(ev["points"][0]["est"]); self.assertFalse(ev["points"][-1]["est"])
+        last = ev["points"][-1]
+        self.assertAlmostEqual(last["value"], sum(a["value"] for a in out["accounts"] if a["id"] not in cash and a["flows"]), places=1)
+        self.assertAlmostEqual(last["value"], sum(last["kinds"].values()), places=2)
+        # relancer donne le même résultat, et l'export le conserve
+        py("cairn.estimate_history(c)", "2026-06-16")
+        self.assertEqual(rows("est=1"), est)
+        a = os.path.join(self.d, "e.json"); run(self.db, "export", a)
+        with open(a, encoding="utf-8") as f:
+            self.assertEqual(sum(1 for r in json.load(f)["account_history"] if r["est"]), len(est))
+        py("cairn.clear_estimate(c)", "2026-06-16")
+        self.assertEqual(rows("est=1"), [])
+        self.assertEqual(rows("date='2026-06-15'"), real)
+
+    def test_estimate_checks_last_close(self):
+        """Une page FT dont la dernière clôture s'écarte du cours actuel est celle d'un autre titre : ignorée."""
+        c = load_cairn()
+        c.http_get = lambda *a, **k: '"symbol":"123" Price (EUR)'
+        c.ft_history = lambda x, a, b: [("2026-01-02", 7.4), ("2026-01-05", 7.5)]
+        asset = lambda p: dict(ticker="ft:funds/tearsheet/summary?s=X:EUR", price=p)
+        self.assertEqual(c.ft_closes(asset(75.0), "2026-01-01"), [])
+        self.assertEqual(len(c.ft_closes(asset(7.6), "2026-01-01")), 2)
+
     # Champs de 'view' lus par mobile/app.js en plus de ses accès directs O.<clé> (vérifiés automatiquement).
     # À compléter quand le mobile lit un champ de plus ; si un champ change de nom dans build(), ce test échoue.
     MOBILE_READS = (

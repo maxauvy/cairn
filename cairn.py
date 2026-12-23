@@ -16,6 +16,7 @@ Commandes :
 import argparse, base64, bisect, calendar, getpass, hashlib, hmac, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
 import unicodedata
 import threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from html import unescape as html_unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -63,6 +64,8 @@ CREATE TABLE IF NOT EXISTS loans(
 CREATE TABLE IF NOT EXISTS benchmark(date TEXT PRIMARY KEY, price REAL);
 CREATE TABLE IF NOT EXISTS incomes(
   id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, date TEXT, amount REAL, kind TEXT, dest TEXT, asset TEXT);
+CREATE TABLE IF NOT EXISTS account_history(
+  date TEXT, account TEXT, value REAL, est INTEGER DEFAULT 0, market REAL, PRIMARY KEY(date, account));
 CREATE TABLE IF NOT EXISTS undo(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, label TEXT, diff TEXT);
 """
 
@@ -1046,7 +1049,7 @@ def build(conn):
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
                 projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts, hist),
-                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts), tax=tax, milestones=ms)
+                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts), evolution=evolution(conn, accounts), tax=tax, milestones=ms)
 
 
 # ---------------------------------------------------------------- objectifs : réglages
@@ -2166,9 +2169,211 @@ def milestones(accounts, loans=()):
     return sorted(keep, key=lambda m: m["date"])
 
 
+# ---------------------------------------------------------------- évolution par compte
+# Table account_history : valeur de chaque compte, relevée avec la photo du jour (est = 0) ou reconstituée (est = 1).
+# 'market' : part de la valeur reconstituée qui repose sur de vrais cours. Les livrets et espèces en sont absents : leurs
+# mouvements ne sont pas saisis. Les montants versés ne sont pas enregistrés : build() les relit dans les versements.
+CASH_KINDS = ("Livret", "Espèces", "CAT")
+EST_LOCK = threading.Lock()
+
+
+def ft_closes(asset, start):
+    """Clôtures en euros [(date, cours)] d'un actif sur FT, ou [] si aucune page sûre. Le cours actuel sert de contrôle :
+    une page dont la dernière clôture s'en écarte trop est celle d'un autre titre. Devise convertie au taux du jour."""
+    paths, tol = [asset["ticker"][3:]] if (asset["ticker"] or "").startswith("ft:") else [], 0.1
+    if not paths:
+        try:
+            paths = [fetch_ft(asset)[1][3:]]
+        except Exception:  # action d'une place écartée pour le cours du jour : la clôture suffit ici à la reconnaître
+            try:
+                paths, tol = [p for p in ft_candidates(asset["isin"]) if p.startswith("equities/")][:4], 0.04
+            except Exception:
+                return []
+    for path in paths:
+        try:
+            page = html_unescape(http_get(FT + path.replace("/summary?", "/historical?").replace(" ", "%20")))
+            m = re.search(r'"symbol":"(\d+)"', page) or re.search(r"xid[^0-9]{1,12}(\d{4,})", page)
+            cur = re.search(r"Price \(([A-Za-z]{3})\)", page)
+            if not m or not cur:
+                continue
+            k = fx_to_eur(cur.group(1))
+            rows = [(d, p * k) for d, p in ft_history(m.group(1), start, today())]
+            if rows and abs(rows[-1][1] / asset["price"] - 1) <= tol:
+                return rows
+        except Exception:
+            continue
+    return []
+
+
+def step_at(rows, d):
+    """Dernière valeur connue à la date d ; avant la première, la première."""
+    return rows[max(0, bisect.bisect_right(rows, (d, float("inf"))) - 1)][1]
+
+
+def linear_at(points, d):
+    """Interpolation linéaire entre des points datés ; constante au-delà des extrémités."""
+    if d <= points[0][0]:
+        return points[0][1]
+    for (a, x), (b, y) in zip(points, points[1:]):
+        if d <= b:
+            return x + (y - x) * (D(d) - D(a)).days / max(1, (D(b) - D(a)).days)
+    return points[-1][1]
+
+
+def rebuild_account(flows, positions, cash, plan, dates):
+    """[(date, valeur, part sur de vrais cours)] d'un compte, d'après ses versements [(date, montant)] et sa composition actuelle.
+
+    positions : [(quantité, clôtures ou [], points saisis [(date, cours)])]. Chaque versement est supposé avoir acheté
+    toutes les lignes actuelles, dans les mêmes proportions : les arbitrages passés sont inconnus.
+    plan : [(part, clôtures ou [])], répartition des versements récurrents d'un compte dont les lignes ne sont pas saisies ;
+    le résultat est ramené à la valeur actuelle du compte (cash)."""
+    total, first, last = sum(e for _, e in flows), flows[0][0], dates[-1]
+    def paid(d):
+        return sum(e for x, e in flows if x <= d)
+    def frac(d):
+        return paid(d) / total if total > 0 else 1.0
+    def held(closes, d):  # part de la quantité actuelle déjà acquise
+        den = sum(e / step_at(closes, x) for x, e in flows)
+        return sum(e / step_at(closes, x) for x, e in flows if x <= d) / den if den > 0 else frac(d)
+    out = []
+    if positions:
+        for d in dates:
+            real = sum(q * held(c, d) * step_at(c, d) for q, c, _ in positions if c)
+            v = real + sum(q * frac(d) * linear_at(pts, d) for q, c, pts in positions if not c) + cash * frac(d)
+            out.append((d, max(0.0, v), real / v if v > 0 else 0.0))
+        return out
+    if plan and total > 0:
+        def sim(d):
+            real = sum(w * e * step_at(c, d) / step_at(c, x) for w, c in plan if c for x, e in flows if x <= d)
+            return real, real + sum(w for w, c in plan if not c) * paid(d)
+        k = cash / sim(last)[1] if sim(last)[1] > 0 else 1.0
+        return [(d, max(0.0, sim(d)[1] * k), sim(d)[0] / sim(d)[1] if sim(d)[1] else 0.0) for d in dates]
+    # valeur seule : l'écart entre valeur et versements est réparti régulièrement
+    return [(d, max(0.0, paid(d) + (cash - total) * linear_at([(first, 0.0), (last, 1.0)], d)), 0.0) for d in dates]
+
+
+def estimate_history(conn):
+    """Reconstitue la valeur passée des comptes, jusqu'à leur premier relevé réel. Remplace l'estimation précédente.
+    Aucune écriture n'est en cours pendant les requêtes réseau."""
+    if not EST_LOCK.acquire(blocking=False):
+        raise ValueError("une reconstitution est déjà en cours")
+    try:
+        t, accts = today(), []
+        for a in conn.execute("SELECT * FROM accounts").fetchall():
+            fl = [(r["date"][:10], r["amount"]) for r in conn.execute("SELECT date, amount FROM flows WHERE account=? AND date<=? ORDER BY date", (a["id"], t))]
+            if fl and a["kind"] not in CASH_KINDS:
+                accts.append((dict(a), fl))
+        if not accts:
+            raise ValueError("aucun versement daté : rien à reconstituer")
+        assets = {}
+        for r in conn.execute("SELECT * FROM assets").fetchall():
+            lp = latest_price(conn, r["id"])
+            if lp and lp[0] > 0:
+                assets[r["id"]] = dict(r, price=lp[0])
+        jobs, plans = {}, {}
+        for a, fl in accts:
+            ids = [r["asset"] for r in conn.execute("SELECT asset FROM positions WHERE account=? AND qty>0", (a["id"],))]
+            if not ids:  # lignes non saisies : la répartition des versements récurrents, si elle est connue
+                for r in conn.execute("SELECT alloc FROM recurring WHERE account=? AND active=1", (a["id"],)):
+                    try:
+                        parts = [(p["asset"], float(p["pct"])) for p in json.loads(r["alloc"])]
+                        s = sum(w for _, w in parts)
+                        plans[a["id"]] = [(i, w / s) for i, w in parts]
+                    except (TypeError, ValueError, KeyError, ZeroDivisionError):
+                        continue
+                ids = [i for i, _ in plans.get(a["id"], [])]
+            for i in ids:
+                if i in assets:
+                    jobs[i] = min(jobs.get(i, fl[0][0]), fl[0][0])
+        auto = [i for i in jobs if assets[i]["source"] == "auto" and assets[i]["isin"]]
+        def closes(i):
+            start = (D(jobs[i]) - dt.timedelta(days=10)).isoformat()
+            if MOCK:
+                h = mock_history(start, t)
+                return [(d, assets[i]["price"] * x / h[-1][1]) for d, x in h]
+            return ft_closes(assets[i], start)
+        with ThreadPoolExecutor(4) as ex:
+            hist = dict(zip(auto, ex.map(closes, auto)))
+        rows, eve = [], (D(t) - dt.timedelta(days=1)).isoformat()
+        for a, fl in accts:
+            first_real = conn.execute("SELECT MIN(date) d FROM account_history WHERE account=? AND est=0 AND date<?", (a["id"], t)).fetchone()["d"]
+            end = (D(first_real) - dt.timedelta(days=1)).isoformat() if first_real else eve
+            if fl[0][0] > end:
+                continue
+            grid, d = {x for x, _ in fl if x <= end} | {end}, D(fl[0][0])
+            grid |= {e for e in ((D(x) - dt.timedelta(days=1)).isoformat() for x in grid) if e >= fl[0][0]}  # palier net
+            d += dt.timedelta(days=(4 - d.weekday()) % 7)
+            while d.isoformat() <= end:  # chaque vendredi, chaque jour de versement et sa veille
+                grid.add(d.isoformat())
+                d += dt.timedelta(days=7)
+            if fl[0][0] > min(x[0][0] for _, x in accts):  # compte ouvert en cours de route : à zéro la veille
+                rows.append(((D(fl[0][0]) - dt.timedelta(days=1)).isoformat(), a["id"], 0.0, 1, 0.0))
+            pos = []
+            for p in conn.execute("SELECT * FROM positions WHERE account=? AND qty>0", (a["id"],)).fetchall():
+                if p["asset"] not in assets:
+                    continue
+                known = [(r["date"], r["price"]) for r in conn.execute("SELECT date, price FROM prices WHERE asset=? AND price>0 ORDER BY date", (p["asset"],))]
+                if p["avg_cost"] and fl[0][0] < known[0][0]:
+                    known.insert(0, (fl[0][0], p["avg_cost"]))
+                pos.append((p["qty"], hist.get(p["asset"]) or [], known))
+            plan = [(w, hist.get(i) or []) for i, w in plans.get(a["id"], [])]
+            dates = sorted(grid | {t})
+            rows += [(d, a["id"], round(v, 2), 1, round(m, 4)) for d, v, m in rebuild_account(fl, pos, a["cash"] or 0.0, plan, dates) if d <= end]
+        missing = sorted(assets[i]["name"] for i in auto if not hist.get(i))
+        info = dict(at=t, missing=missing)
+        conn.execute("DELETE FROM account_history WHERE est=1")
+        conn.executemany("INSERT OR IGNORE INTO account_history VALUES(?,?,?,?,?)", rows)
+        conn.execute("INSERT OR REPLACE INTO meta VALUES('estimate',?)", (json.dumps(info, ensure_ascii=False),))
+        conn.commit()
+        snapshot(conn)
+        return info
+    finally:
+        EST_LOCK.release()
+
+
+def clear_estimate(conn):
+    conn.execute("DELETE FROM account_history WHERE est=1")
+    conn.execute("DELETE FROM meta WHERE key='estimate'")
+    conn.commit()
+
+
+def evolution(conn, accounts):
+    """Valeur et versements des comptes de placement dans le temps, au total et par enveloppe."""
+    accs = {a["id"]: a for a in accounts if a["kind"] not in CASH_KINDS}
+    by_date, last_est = {}, {}
+    for r in conn.execute("SELECT * FROM account_history ORDER BY date").fetchall():
+        if r["account"] in accs:
+            by_date.setdefault(r["date"], []).append(r)
+            if r["est"]:
+                last_est[r["account"]] = r
+    cur, points = {}, []
+    for d in sorted(by_date):
+        cur.update((r["account"], r) for r in by_date[d])  # un compte sans valeur ce jour-là garde la précédente
+        kinds = {}
+        for i, r in cur.items():
+            kinds[accs[i]["kind"]] = kinds.get(accs[i]["kind"], 0.0) + r["value"]
+        points.append(dict(date=d, est=any(r["est"] for r in cur.values()), value=sum(kinds.values()), kinds=kinds,
+                           invested=sum(f["amount"] for i in cur for f in accs[i]["flows"] if f["date"][:10] <= d),
+                           paid=sum(x["amount"] for i in cur for x in accs[i]["incomes"] if x["dest"] == "out" and x["date"] <= d)))
+    # tous les points de la dernière année ; plus loin, 300 au plus
+    old = sum(p["date"] < (D(today()) - dt.timedelta(days=370)).isoformat() for p in points)
+    keep = max(1, math.ceil(old / 300))
+    soft = {}
+    for i, r in last_est.items():
+        s = soft.setdefault(accs[i]["kind"], [0.0, 0.0])
+        s[0] += r["value"] * (r["market"] or 0)
+        s[1] += r["value"]
+    m = conn.execute("SELECT value FROM meta WHERE key='estimate'").fetchone()
+    return dict(points=[p for i, p in enumerate(points) if i >= old or i % keep == 0],
+                soft=sorted(k for k, (x, y) in soft.items() if y > 0 and x / y < 0.5), info=json.loads(m["value"]) if m else None)
+
+
 def snapshot(conn, log=_nolog):
     o = build(conn)
     conn.execute("INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?)", (today(), o["total"], o["tracked_value"], o["tracked_invested"]))
+    conn.execute("DELETE FROM account_history WHERE date=?", (today(),))
+    conn.executemany("INSERT INTO account_history VALUES(?,?,?,0,NULL)",
+                     [(today(), a["id"], round(a["value"], 2)) for a in o["accounts"] if a["kind"] not in CASH_KINDS and a["flows"]])
     conn.commit()
     log("Patrimoine du %s : %s" % (today(), fmt_eur(o["total"])), "ok")
 
@@ -2620,7 +2825,7 @@ def ask_passphrase(confirm=False):
 
 
 # ---------------------------------------------------------------- initialisation
-TABLES = ("accounts", "assets", "positions", "prices", "flows", "incomes", "recurring", "properties", "loans", "benchmark", "snapshots", "meta")
+TABLES = ("accounts", "assets", "positions", "prices", "flows", "incomes", "recurring", "properties", "loans", "benchmark", "snapshots", "account_history", "meta")
 FORMAT = "cairn-export"
 LEGACY_FORMATS = ("patrimoine-export",)
 FORMAT_VERSION = 1
@@ -2885,6 +3090,9 @@ class H(BaseHTTPRequestHandler):
                     if d.get("type") == "acceptprice":
                         job_resolve(d["asset"], note)
                     return self._send(200, json.dumps({"ok": True, "note": note}))
+                if self.path == "/api/estimate":  # {"remove": true} : efface les valeurs reconstituées
+                    info = clear_estimate(conn) if d.get("remove") else estimate_history(conn)
+                    return self._send(200, json.dumps({"ok": True, "info": info}))
                 if self.path == "/api/refresh":
                     launched = start_refresh()
                     return self._send(200, json.dumps(dict(job_status(), ok=True, launched=launched)))
