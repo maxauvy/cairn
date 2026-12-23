@@ -251,14 +251,31 @@ function overview() {
     <div class="chart"><canvas id="cH" role="img" aria-label="Évolution du patrimoine et projection"></canvas><div class="tip" id="tip"></div></div>
     <div class="key" id="hKey"></div><ol class="ms" id="hMs" aria-label="Jalons à venir"></ol></div>`;
 
+  /* valeur et versements : absent d'un export plus ancien, ou tant qu'il n'y a qu'un relevé */
+  const ev = evoPoints(), seg1 = ev.long ? `<div class="seg" role="group" aria-label="Période" data-seg="evo">${[["1", "1 an"], ["0", "Tout"]].map(([k, l]) => `<button type="button" data-v="${k}" class="${k == ev.sel ? "on" : ""}" aria-pressed="${k == ev.sel}">${l}</button>`).join("")}</div>` : "";
+  if (ev.P.length > 1) {
+    const L = ev.P[ev.P.length - 1], est = ev.P.some(p => p.est), g2 = evGain(L), miss = (O.evolution.info && O.evolution.info.missing) || [];
+    h += `<div class="card"><h2>Valeur et versements</h2>
+      <p class="sub">Placements, hors livrets et espèces : <b>${eur(L.value)}</b> pour ${eur(L.invested)} versés, soit <b class="${sign(g2)}">${seur(g2)}</b>${L.paid ? ", revenus versés hors des comptes compris" : ""}.</p>
+      ${seg1}<div class="evo" id="evV"></div>
+      <div class="key">${est ? `<span><i class="e"></i>valeur estimée</span>` : ""}${ev.P.some(p => !p.est) ? `<span><i></i>valeur relevée</span>` : ""}<span><i class="v"></i>versé</span></div>
+      <p class="sub" style="margin-top:14px">Écart avec les versements</p><div class="evo" id="evG"></div>
+      ${est ? `<p class="note">En pointillés : estimation d'après les versements, les cours passés et la composition actuelle ; les arbitrages passés n'y sont pas.${miss.length ? ` Sans cours passés, tracés en ligne droite : ${E(miss.join(", "))}.` : ""}</p>` : ""}</div>`;
+  }
+
   /* répartition */
   const sp = pref("split", "cls"), src = {cls: O.by_class, kind: O.by_kind, avail: O.by_avail}[sp] || O.by_class;
   const e = entries(src), tot = e.reduce((s, [, v]) => s + v, 0) || 1;
   h += `<div class="card"><h2>${w ? "Répartition des placements" : "Répartition"}</h2>
     <div class="seg" role="group" aria-label="Répartition" data-seg="split">${[["cls", "Par classe"], ["kind", "Par enveloppe"], ["avail", "Disponibilité"]].map(([k, l]) => `<button type="button" data-v="${k}" class="${k == sp ? "on" : ""}" aria-pressed="${k == sp}">${l}</button>`).join("")}</div>
     <div class="stackbar" aria-hidden="true">${e.map(([k, v], i) => `<i style="flex:${v};background:${COL[i % COL.length]}"></i>`).join("")}</div>
-    <div class="legend">${e.map(([k, v], i) => `<div><span><b class="dot" style="background:${COL[i % COL.length]}"></b>${E(k)}</span><span>${eur(v)}<em>${nf(0).format(v / tot * 100)} %</em></span></div>`).join("")}</div></div>`;
-  return h;
+    <div class="legend">${e.map(([k, v], i) => `<div><span><b class="dot" style="background:${COL[i % COL.length]}"></b>${E(k)}</span><span>${eur(v)}<em>${nf(0).format(v / tot * 100)} %</em></span></div>`).join("")}</div>`;
+  if (sp == "kind" && ev.P.length > 1) {
+    const est = ev.P.filter(p => p.est), soft = (O.evolution.soft || []).filter(k => est.some(p => p.kinds[k]));
+    h += `<h3 style="margin-top:20px">Évolution par enveloppe</h3><p class="sub">Hors livrets et espèces${est.length ? `, estimée jusqu'au ${fdate(est[est.length - 1].date)}` : ""}</p>${seg1}
+      <div class="evo" id="evK"></div>${soft.length ? `<p class="note">Hachuré : ${E(soft.join(", "))}, dont l'estimation repose surtout sur des valeurs saisies, reliées en ligne droite.</p>` : ""}`;
+  }
+  return h + `</div>`;
 }
 
 /* Biens et crédits : montants déjà ramenés à la quote-part par le desktop. */
@@ -277,9 +294,70 @@ function bindSeg() {
   }));
 }
 function bindOverview() {
-  bindSeg(); chart();
+  bindSeg(); chart(); evoCharts();
   clearTimeout(bindOverview.t);
-  window.onresize = () => { clearTimeout(bindOverview.t); bindOverview.t = setTimeout(() => $("#cH") && chart(), 150) };
+  window.onresize = () => { clearTimeout(bindOverview.t); bindOverview.t = setTimeout(() => { if ($("#cH")) { chart(); evoCharts() } }, 150) };
+}
+
+/* Évolution des placements : mêmes graphiques que evoCards() dans index.html. */
+const evGain = p => p.value + p.paid - p.invested;
+function evoPoints() {
+  const all = (O.evolution && O.evolution.points) || [], from = D(O.today); from.setFullYear(from.getFullYear() - 1);
+  const long = all.length > 1 && D(all[0].date) < from, sel = pref("evo", "1");
+  return {long, sel, P: long && sel == "1" ? all.filter(p => D(p.date) >= from) : all};
+}
+/* Cadre SVG à la largeur réelle ; body(X, Y, line, area) dessine, tip(point) donne le texte de l'info-bulle. */
+function evoFrame(id, P, series, H, n, label, body, tip) {
+  const box = $("#" + id); if (!box) return;
+  const W = box.clientWidth || 320, pl = 48, pr = 6, pt = 10, pb = 22, t = P.map(p => +D(p.date));
+  const hi = Math.max(...series, 1), lo = Math.min(...series, 0), raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= raw);
+  const mx = Math.ceil(hi / st) * st, mn = Math.floor(lo / st) * st;
+  const X = i => pl + (W - pl - pr) * (t[i] - t[0]) / ((t[t.length - 1] - t[0]) || 1), Y = v => pt + (H - pt - pb) * (1 - (v - mn) / (mx - mn));
+  const xy = (i, v) => X(i).toFixed(1) + "," + Y(v).toFixed(1);
+  const line = (f, a, b, attrs) => b - a > 1 ? `<polyline fill="none" stroke-linejoin="round" ${attrs} points="${P.slice(a, b).map((p, i) => xy(a + i, f(p, a + i))).join(" ")}"/>` : "";
+  const area = (top, base, a, b, attrs) => { const r = P.slice(a, b).map((p, i) => a + i); return `<polygon ${attrs} points="${[...r.map(i => xy(i, top(P[i], i))), ...r.reverse().map(i => xy(i, base(P[i], i)))].join(" ")}"/>` };
+  let g = "";
+  for (let v = mn; v <= mx + st / 2; v += st) g += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${kfmt(v)}</text>`;
+  g += `<text x="${pl}" y="${H - 5}">${fdate(P[0].date)}</text><text x="${W - pr}" y="${H - 5}" text-anchor="end">${fdate(P[P.length - 1].date)}</text>`;
+  box.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${E(label)}">${g}${body(X, Y, line, area)}<line class="cur" y1="${pt}" y2="${H - pb}" stroke="var(--mut)" visibility="hidden"/></svg><div class="tip"></div>`;
+  const b = box.querySelector(".tip"), cur = box.querySelector(".cur"), hide = () => { b.style.display = "none"; cur.setAttribute("visibility", "hidden") };
+  let later;
+  box.onpointerdown = box.onpointermove = ev => {
+    clearTimeout(later);
+    const cx = ev.clientX - box.getBoundingClientRect().left; let k = 0;
+    P.forEach((p, i) => { if (Math.abs(X(i) - cx) < Math.abs(X(k) - cx)) k = i });
+    b.innerHTML = `${fdate(P[k].date)}${P[k].est ? " (estimé)" : ""}<br>${tip(P[k])}`; b.style.display = "block";
+    const w = b.offsetWidth; b.style.left = Math.min(Math.max(X(k), w / 2), W - w / 2) + "px"; b.style.top = -b.offsetHeight + pt + "px";
+    cur.setAttribute("x1", X(k)); cur.setAttribute("x2", X(k)); cur.setAttribute("visibility", "visible");
+  };
+  box.onpointerleave = ev => { if (ev.pointerType == "mouse") hide(); else later = setTimeout(hide, 1800) };
+  box.onpointercancel = hide;
+}
+function evoCharts() {
+  const {P} = evoPoints(); if (P.length < 2) return;
+  const L = P[P.length - 1], n = P.filter(p => p.est).length, z = P.length;
+  /* entre valeur et versements : la partie verte est au-dessus du trait des versements, la rouge en dessous */
+  evoFrame("evV", P, P.flatMap(p => [p.value, p.invested]), 190, 4, `Valeur ${eur(L.value)}, versé ${eur(L.invested)}`, (X, Y, line, area) =>
+    area(p => Math.max(p.value, p.invested), p => p.invested, 0, z, `fill="var(--acc)" opacity=".25"`) + area(p => p.invested, p => Math.min(p.value, p.invested), 0, z, `fill="var(--neg)" opacity=".3"`) +
+    line(p => p.invested, 0, z, `stroke="var(--mut)" stroke-width="1.4"`) + (n ? line(p => p.value, 0, Math.min(n + 1, z), `stroke="var(--acc)" stroke-width="2.2" stroke-dasharray="5 4"`) : "") +
+    line(p => p.value, n, z, `stroke="var(--acc)" stroke-width="2.4"`),
+    p => `<b>${eur(p.value)}</b><br>versé ${eur(p.invested)}`);
+  evoFrame("evG", P, P.map(evGain), 120, 3, `Écart avec les versements : ${seur(evGain(L))}`, (X, Y, line, area) =>
+    area(p => Math.max(evGain(p), 0), () => 0, 0, z, `fill="var(--acc)" opacity=".55"`) + area(() => 0, p => Math.min(evGain(p), 0), 0, z, `fill="var(--neg)" opacity=".55"`) +
+    line(() => 0, 0, z, `stroke="var(--mut)"`), p => `<b>${seur(evGain(p))}</b>`);
+  /* empilé, les enveloppes les moins sûres en bas ; mêmes couleurs que la répartition au-dessus */
+  const soft = k => (O.evolution.soft || []).includes(k), cols = entries(O.by_kind).map(([k]) => k);
+  const ks = [...new Set(P.flatMap(p => Object.keys(p.kinds)))].sort((a, b) => soft(b) - soft(a) || (L.kinds[b] || 0) - (L.kinds[a] || 0));
+  evoFrame("evK", P, P.map(p => p.value), 200, 4, "Évolution de la valeur par enveloppe", (X, Y, line, area) => {
+    let base = P.map(() => 0), s = `<defs><pattern id="evh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" x2="0" y1="0" y2="7" stroke="var(--surf)" stroke-width="3"/></pattern></defs>`;
+    ks.forEach(k => {
+      const lo = base, top = base.map((v, i) => v + (P[i].kinds[k] || 0)), c = cols.indexOf(k);
+      s += area((p, i) => top[i], (p, i) => lo[i], 0, z, `fill="${COL[(c < 0 ? COL.length - 1 : c) % COL.length]}" stroke="var(--surf)"`);
+      if (soft(k) && n) s += area((p, i) => top[i], (p, i) => lo[i], 0, Math.min(n + 1, z), `fill="url(#evh)" opacity=".55"`);
+      base = top;
+    });
+    return s;
+  }, p => `<b>${eur(p.value)}</b>` + [...ks].reverse().filter(k => p.kinds[k] > 0.5).map(k => `<br>${E(k)} : ${eur(p.kinds[k])}`).join(""));
 }
 
 /* Courbe : photos du patrimoine (history), puis projection mois par mois avec sa fourchette. Temps compté en mois. */

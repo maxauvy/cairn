@@ -158,6 +158,8 @@ class T(unittest.TestCase):
         "benchmarks.guarantees.rows[].accounts", "benchmarks.guarantees.rows[].people[].who",
         "benchmarks.guarantees.rows[].people[].label", "benchmarks.guarantees.rows[].people[].value",
         "benchmarks.guarantees.rows[].people[].excess",
+        "evolution.soft", "evolution.info.missing", "evolution.points[].date", "evolution.points[].est", "evolution.points[].value",
+        "evolution.points[].invested", "evolution.points[].paid", "evolution.points[].kinds",
         "income.total", "income.last12", "accounts[].paid_out", "compare.name", "compare.total.diff", "fees.base", "fees.yearly", "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
         "wealth.properties[].share", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
         "wealth.properties[].debt", "wealth.loans[].name", "wealth.loans[].rate", "wealth.loans[].share", "wealth.loans[].end",
@@ -173,7 +175,8 @@ class T(unittest.TestCase):
                 "'expenses':2000,'horizon':2040}});"
                 "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':100000}});"
                 "cairn.do_op(c,{'type':'saveproperty','name':'Maison','usage':'principale','value':300000});"
-                "cairn.do_op(c,{'type':'saveloan','name':'Prêt','rate':2,'payment':900,'end':'2040-01-05','property':1})")
+                "cairn.do_op(c,{'type':'saveloan','name':'Prêt','rate':2,'payment':900,'end':'2040-01-05','property':1});"
+                "cairn.estimate_history(c)")
         e = dict(os.environ, CAIRN_DB=self.db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
         self.assertEqual(subprocess.run([sys.executable, "-c", code], capture_output=True, env=e, cwd=ROOT).returncode, 0)
         a = os.path.join(self.d, "a.json"); run(self.db, "export", a)
