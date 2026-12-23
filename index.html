@@ -316,6 +316,8 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   main,#status{padding-left:16px;padding-right:16px}
 }
 @media(max-width:480px){.actions .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+#evStart:not(:empty){text-align:center;padding:26px 16px 20px}
+#evStart p{margin:0 auto 14px;max-width:46ch}#evStart small{display:block;margin:12px auto 0;max-width:52ch;color:var(--mut)}#evStart .spin{margin-right:8px}
 .evb{padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:12px}
 /* ---------- panneau d'actualisation ---------- */
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--surf);border-left:1px solid var(--line);box-shadow:-24px 0 60px rgba(10,20,20,.18);z-index:15;display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
@@ -463,7 +465,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, combien t'ont-ils versé, et combien te coûtent-ils chaque année ?</p></div><div class="acts"><button class="btn" id="bInc">+ Revenu</button></div></div>
   <div class="figs" id="cKpis"></div>
   <div class="card block"><div class="head"><div><h2>Valeur et versements</h2><div class="sub" id="evSub"></div></div><div class="seg2 evhz" role="group" aria-label="Période"></div></div>
-    <div class="key" id="evKey" style="margin:10px 0"></div><div id="evChart"></div><div id="evGain"></div><div class="note" id="evNote"></div></div>
+    <div class="key" id="evKey" style="margin:10px 0"></div><div id="evChart"></div><div id="evGain"></div><div id="evStart"></div><div class="note" id="evNote"></div></div>
   <div class="card block"><div class="head"><div><h2>Face à l'indice <span id="cName"></span></h2><div class="sub" id="cSub"></div></div><span class="key" id="cKey"></span></div>
     <div id="cChart"></div><div class="scroll"><table id="tCmp"></table></div>
     <p class="note">L'indice est composé à 100 % d'actions : un compte prudent (fonds euros, obligations) varie moins, et il est normal qu'il rapporte moins quand les marchés montent. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait. Un revenu versé hors d'un compte est aussi retiré de l'indice, à la même date.</p></div>
@@ -1497,13 +1499,14 @@ function evoCards(){
   const long=all.length&&new Date(all[0].date+"T12:00")<from,P=long&&EVH=="1"?all.filter(p=>new Date(p.date+"T12:00")>=from):all;
   const hz=long?[["1","1 an"],["0","Tout"]].map(([v,l])=>`<button data-ev="${v}" class="${v==EVH?"on":""}" aria-pressed="${v==EVH}">${l}</button>`).join(""):"";
   $("#t_perf .evhz").innerHTML=hz;$("#t_perf .evhz").classList.toggle("hide",!hz);
-  const go=evBusy?`<span class="spin" aria-hidden="true"></span>Reconstitution en cours…`:`<button class="link" data-eg>${est?"Recalculer":"Reconstituer le passé"}</button>${est?` · <button class="link" data-ex>Effacer l'estimation</button>`:""}`;
-  if(!L){$("#evSub").textContent="Aucun compte de placement avec des versements datés.";$("#evKey").innerHTML=$("#evChart").innerHTML=$("#evGain").innerHTML=$("#evNote").innerHTML=$("#evKind").innerHTML="";return}
+  const go=evBusy?`<span class="spin" aria-hidden="true"></span>Reconstitution en cours…`:`<button class="link" data-eg>Recalculer</button> · <button class="link" data-ex>Effacer l'estimation</button>`;
+  if(!L){$("#evSub").textContent="Aucun compte de placement avec des versements datés.";$("#evKey").innerHTML=$("#evChart").innerHTML=$("#evGain").innerHTML=$("#evNote").innerHTML=$("#evStart").innerHTML=$("#evKind").innerHTML="";return}
   const gain=L.value+L.paid-L.invested;
   $("#evSub").innerHTML=`Tous tes placements, hors livrets et espèces : <b>${eur(L.value,0)}</b> pour ${eur(L.invested,0)} versés, soit <b class="${sg(gain)}">${sEur(gain)}</b>${L.paid?`, revenus versés hors des comptes compris`:""}.`;
   const miss=(V.info&&V.info.missing)||[];
   $("#evNote").innerHTML=(est?`En pointillés : estimation du ${fdate(V.info.at)}, d'après tes versements, les cours passés et ta composition actuelle ; les arbitrages passés n'y sont pas. `+(miss.length?`Sans cours passés, tracés en ligne droite : ${E(miss.join(", "))}. `:""):
-    `La courbe se construit au fil des jours. Cairn peut reconstituer le passé d'après tes versements et les cours en ligne (seuls les ISIN et les dates sont envoyés). `)+go;
+    "")+(est?go:"");
+  $("#evStart").innerHTML=est?"":`<p>${all.length>1?"Le passé d'avant ces relevés n'est pas connu, mais Cairn peut l'estimer":"La courbe se construit au fil des jours, mais Cairn peut aussi estimer le passé"} d'après tes versements et les cours en ligne.</p><button class="btn p" data-eg ${evBusy?"disabled":""}>${evBusy?'<span class="spin" aria-hidden="true"></span>Reconstitution en cours…':"Reconstituer le passé"}</button><small>Une quinzaine de secondes. Seuls les ISIN et les dates sont envoyés&nbsp;; tes relevés ne changent pas, et l'estimation s'efface d'un clic.</small>`;
   const two=P.length>1;
   $("#evKey").innerHTML=two?(P.some(p=>p.est)?`<span><i style="border-top-style:dashed"></i>valeur estimée</span>`:"")+(P.filter(p=>!p.est).length>1?`<span><i></i>valeur relevée</span>`:"")+`<span><i style="border-color:var(--mut)"></i>versé</span><span><i class="sw" style="opacity:.35"></i>au-dessus des versements</span><span><i class="sw t" style="opacity:.35"></i>en dessous</span>`:"";
   if(!two)$("#evChart").innerHTML=$("#evGain").innerHTML="";
