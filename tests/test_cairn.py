@@ -1256,6 +1256,21 @@ class ImmobilierCredits(unittest.TestCase):
         eom = self.loan(payment=100, end="2026-08-31")
         self.assertEqual([b(eom, dt.date(2026, 6, 29)), b(eom, dt.date(2026, 6, 30))], [300, 200])
 
+    def test_deferred_loan_pays_interest_only(self):
+        """Avant la première mensualité : intérêts et assurance seulement, puis la mensualité prévue est annoncée."""
+        p = dict(payment=100, insurance=10, first="2027-01-05", end="2027-10-05", share=50)
+        self.op("saveloan", name="PTZ", rate=0, **p)
+        w = self.w()
+        self.assertEqual((w["loans"][0]["deferred"], w["loans"][0]["balance"], w["monthly"]), (True, 500, 5))
+        self.assertEqual(w["loans"][0]["changes"], [dict(date="2027-01-05", before=5, after=55)])
+        self.op("saveloan", id=1, name="Taux", rate=12, steps=[{"from": "2027-03-01", "payment": 200}], **p)
+        l = self.w()["loans"][0]
+        self.assertAlmostEqual(l["monthly"], (l["balance_full"] * 0.01 + 10) / 2)
+        self.assertEqual([(c["date"], c["after"]) for c in l["changes"]], [("2027-01-05", 55), ("2027-03-05", 105)])
+        self.op("saveloan", id=1, name="Commencé", rate=0, **dict(p, first="2026-01-05"))
+        l = self.w()["loans"][0]
+        self.assertEqual((l["deferred"], l["monthly"], l["changes"]), (False, 55, []))
+
     def test_net_wealth_and_share(self):
         self.op("addaccount", name="L", kind="Livret", avail="Immédiat")
         self.op("deposit", account="l", amount=10000, mode="cash")

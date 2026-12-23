@@ -1935,14 +1935,15 @@ def loan_rows(conn):
         l["left"] = payments_left(end, t, first)
         l["steps"], fine = loan_steps(l), l["kind"] == "infine"
         due = [] if fine else loan_payments(l, t)
-        pay = l["amount"] * (l["rate"] or 0) / 1200.0 if fine else due[0][1] if due else l["payment"]
+        l["deferred"] = bool(first and first > t)
+        # in fine, ou capital en différé : seuls les intérêts sont payés chaque mois
+        pay = l["balance_full"] * (l["rate"] or 0) / 1200.0 if fine or l["deferred"] else due[0][1] if due else l["payment"]
         l["last_monthly"] = ((due[-1][1] if due else pay) + (l["insurance"] or 0)) * k
         # changements de mensualité à venir, à ta quote-part et assurance comprise
         l["changes"] = [dict(date=b[0], before=(a[1] + (l["insurance"] or 0)) * k, after=(b[1] + (l["insurance"] or 0)) * k)
-                        for a, b in zip(due, due[1:]) if a[1] != b[1]]
+                        for a, b in zip(([(None, pay)] if l["deferred"] else []) + due, due if l["deferred"] else due[1:]) if a[1] != b[1]]
         l["monthly"] = (pay + (l["insurance"] or 0)) * k if t < end else 0.0
         l["interest_left"] = max(0.0, (pay * l["left"] if fine else sum(p for _, p in due) - l["balance_full"]) * k)
-        l["deferred"] = bool(first and first > t)
         out.append(l)
     return out
 
