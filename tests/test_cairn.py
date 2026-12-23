@@ -129,18 +129,19 @@ class T(unittest.TestCase):
         "accounts[].positions[].name", "accounts[].positions[].qty", "accounts[].positions[].price", "accounts[].positions[].price_date",
         "accounts[].positions[].value", "accounts[].positions[].gain", "accounts[].positions[].avg_cost", "accounts[].positions[].cls",
         "accounts[].positions[].isin", "accounts[].positions[].stale", "accounts[].positions[].maturity", "accounts[].positions[].struct",
-        "milestones[].date", "milestones[].account", "milestones[].kind", "milestones[].title", "milestones[].event",
+        "milestones[].date", "milestones[].account", "milestones[].account_id", "milestones[].kind", "milestones[].title", "milestones[].event",
         "milestones[].detail", "milestones[].overdue", "milestones[].days", "milestones[].value",
         "allocation.base", "allocation.amount", "allocation.out", "allocation.rows[].cls", "allocation.rows[].value",
         "allocation.rows[].pct", "allocation.rows[].target", "allocation.rows[].gap", "allocation.rows[].plan", "allocation.rows[].out",
-        "scheduled.total", "scheduled.rows[].cls", "scheduled.rows[].amount", "scheduled.rows[].pct", "scheduled.rows[].target",
+        "scheduled.total", "scheduled.rows[].cls", "scheduled.rows[].amount", "scheduled.rows[].pct", "scheduled.rows[].target", "scheduled.rows[].target_pct",
         "projection.years", "projection.curve", "projection.final", "projection.final_real", "projection.contributed",
         "projection.monthly_contrib", "projection.goal", "projection.goal_real", "projection.goal_mode", "projection.goal_reached",
         "projection.points[].year", "projection.points[].nominal", "projection.points[].real", "projection.points[].low",
         "projection.points[].high", "projection.points[].contributed", "projection.maturities[].name", "projection.maturities[].value",
+        "projection.maturities[].value_now", "projection.maturities[].account", "projection.maturities[].month", "projection.maturities[].struct",
         "settings.projection.inflation", "settings.projection.spread", "settings.projection.returns", "settings.projection.swr",
         "settings.targets.band_abs", "settings.targets.band_rel",
-        "tax.gross", "tax.tax", "tax.net", "tax.rows[].name", "tax.rows[].rule", "tax.rows[].net", "tax.rows[].tax",
+        "tax.gross", "tax.tax", "tax.net", "tax.rows[].id", "tax.rows[].name", "tax.rows[].rule", "tax.rows[].net", "tax.rows[].tax",
         "tax.rows[].next", "tax.rows[].warnings",
         "benchmarks.cushion.value", "benchmarks.cushion.expenses", "benchmarks.cushion.months", "benchmarks.cushion.keep",
         "benchmarks.cushion.keep_months", "benchmarks.cushion.surplus", "benchmarks.horizon.year", "benchmarks.horizon.years",
@@ -160,7 +161,11 @@ class T(unittest.TestCase):
         "benchmarks.guarantees.rows[].people[].excess",
         "evolution.soft", "evolution.info.missing", "evolution.points[].date", "evolution.points[].est", "evolution.points[].value",
         "evolution.points[].invested", "evolution.points[].paid", "evolution.points[].kinds",
-        "income.total", "income.last12", "accounts[].paid_out", "compare.name", "compare.total.diff", "fees.base", "fees.yearly", "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
+        "income.total", "income.last12", "accounts[].paid_out", "compare.name", "compare.etf", "compare.total.diff",
+        "compare.total.value", "compare.total.irr", "compare.total.index_value", "compare.total.index_irr", "compare.rows[].id",
+        "compare.rows[].diff", "fees.base", "fees.yearly", "fees.contract", "fees.support", "fees.impact", "fees.years", "fees.missing",
+        "income.labels", "income.years[].year", "income.years[].total", "income.years[].kinds", "income.accounts[].name",
+        "income.accounts[].rate", "wealth.points[].net", "wealth.points[].debt", "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
         "wealth.properties[].share", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
         "wealth.properties[].debt", "wealth.loans[].name", "wealth.loans[].rate", "wealth.loans[].share", "wealth.loans[].end",
         "wealth.loans[].balance", "wealth.loans[].monthly",
@@ -174,6 +179,7 @@ class T(unittest.TestCase):
                 "cairn.do_op(c,{'type':'settings','key':'targets','value':{'targets':{'Actions':50,'Fonds euros':30,'Immobilier':20},"
                 "'expenses':2000,'horizon':2040}});"
                 "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':100000}});"
+                "cairn.do_op(c,{'type':'income','account':'scpi','date':'2026-03-01','amount':20,'kind':'scpi','dest':'out'});"
                 "cairn.do_op(c,{'type':'saveproperty','name':'Maison','usage':'principale','value':300000});"
                 "cairn.do_op(c,{'type':'saveloan','name':'Prêt','rate':2,'payment':900,'end':'2040-01-05','property':1});"
                 "cairn.estimate_history(c)")

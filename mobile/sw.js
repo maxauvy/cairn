@@ -1,7 +1,8 @@
 /* Hors connexion : garde les fichiers de la page (jamais les données, qui sont dans localStorage).
    Change VERSION à chaque modification de la page pour que les téléphones la mettent à jour. */
-const VERSION = "cairn-mobile-7";
-const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
+const VERSION = "cairn-mobile-8";
+const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png",
+  "font/geologica.woff2", ...[0, 1, 2, 3, 4, 5].map(i => `galets/galet-${i}.webp`)];
 
 self.addEventListener("install", e => {
   /* cache: "reload" : sans passer par le cache HTTP du navigateur, qui pourrait rendre l'ancien style.css avec le nouvel app.js */
