@@ -117,11 +117,16 @@ main{padding:4px max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-i
 
 /* graphique */
 .chart{position:relative;margin-top:8px}
+.evo{position:relative;margin-top:8px;touch-action:pan-y}
+.evo svg{display:block;font-size:11px;fill:var(--mut)}
+.evo .tip{z-index:2}
 .chart canvas{display:block;width:100%;height:210px;touch-action:pan-y}
 .tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.35;padding:6px 9px;border-radius:8px;white-space:nowrap;transform:translateX(-50%);display:none}
 .key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin-top:8px}
 .key i{display:inline-block;width:16px;border-top:2px solid var(--acc);vertical-align:middle;margin-right:6px}
 .key i.d{border-top-color:var(--mut);border-top-style:dashed}
+.key i.e{border-top-style:dashed}
+.key i.v{border-top-color:var(--mut)}
 .key i.f{border-top:8px solid color-mix(in srgb,var(--acc) 18%,transparent)}
 
 .ms{list-style:none;margin:10px 0 0;padding:0}
