@@ -360,6 +360,42 @@ class Objectifs(unittest.TestCase):
         self.assertEqual(g(dict(name="Épargne", kind="Livret", ceiling="ldds")), "ldds")
         self.assertEqual(g(dict(name="Livret Bleu (Crédit Mutuel)", kind="Livret")), "livretA")
 
+    def test_livret_enfant(self):
+        """Plafond, garantie, taux net de flat tax en projection jusqu'à l'échéance, puis retour à la cible."""
+        c = self.c
+        self.assertEqual(c.guess_ceiling(dict(name="Livret Enfant", kind="Livret")), "enfant")
+        c.DB = os.path.join(tempfile.mkdtemp(), "e.db")
+        conn = c.connect()
+        self.addCleanup(conn.close)
+        c._load_seed(conn, dict(accounts=[dict(id="e", name="Livret Enfant", kind="Livret", avail="Immédiat", track_perf=0)],
+                                assets=[dict(id="es", name="Livret Enfant", cls="Livrets", source="manual")],
+                                positions=[dict(account="e", asset="es", qty=1600, price=1, price_date=c.today())]))
+        edit = lambda **k: c.apply_op(conn, dict(k, type="editaccount", account="e"))
+        after = lambda: c.build(conn)["projection"]["points"][1]["nominal"]
+        self.assertAlmostEqual(after(), 1600 * 1.017, places=2)  # sans taux : celui de la classe
+        edit(rate="5,75")
+        o = c.build(conn)
+        self.assertAlmostEqual(o["accounts"][0]["rate_net"], 5.75 * 0.686)
+        self.assertAlmostEqual(after(), 1600 * (1 + 0.0575 * 0.686), places=2)
+        self.assertEqual(o["projection"]["maturities"], [])  # sans échéance : rien au calendrier
+        self.assertTrue(o["benchmarks"]["ceilings"]["rows"][0]["full"])
+        self.assertEqual(o["benchmarks"]["guarantees"]["rows"][0]["scheme"], "depots")
+        edit(maturity=c.add_years(c.D(c.today()), 1).isoformat())
+        o = c.build(conn)
+        self.assertEqual(len(o["projection"]["maturities"]), 1)
+        self.assertIn("Livret", o["milestones"][0]["title"])
+        p = o["projection"]["points"]
+        self.assertAlmostEqual(p[2]["nominal"] / p[1]["nominal"], 1.017, places=5)  # ensuite, le taux de la classe
+        edit(ceiling="ldds")
+        self.assertEqual(c.build(conn)["accounts"][0]["rate_net"], 5.75)  # livret exonéré
+        with self.assertRaises(ValueError):
+            edit(rate=50)
+        edit(rate="")
+        self.assertIsNone(c.build(conn)["accounts"][0]["rate_net"])
+        edit(rate=3)
+        edit(kind="Espèces")
+        self.assertIsNone(conn.execute("SELECT rate FROM accounts").fetchone()["rate"])
+
     def test_ceilings(self):
         accts = [dict(id="la", name="Livret A", kind="Livret", value=21950, deposits=20000, monthly=300, ceiling=None),
                  dict(id="ld", name="LDDS", kind="Livret", value=12100, deposits=12000, monthly=0, ceiling=None),

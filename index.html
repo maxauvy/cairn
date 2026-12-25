@@ -557,7 +557,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <li>Des parts de SCPI logées dans une assurance-vie suivent la fiscalité de l'assurance-vie.</li></ul></details>
     <details><summary>Livrets<span>exonérés</span></summary><ul>
       <li>Livret A (plafond de 22 950 €), LDDS (12 000 €) et LEP (10 000 €) : intérêts exonérés d'impôt et de prélèvements sociaux. Le taux du Livret A et du LDDS est de 1,7 % depuis le 1<sup>er</sup> août 2026.</li>
-      <li>Les livrets bancaires ordinaires ne sont pas exonérés : leurs intérêts sont imposés à la flat tax de 31,4 %.</li></ul></details>
+      <li>Les livrets bancaires ordinaires ne sont pas exonérés : leurs intérêts sont imposés à la flat tax de 31,4 %. C'est aussi le cas du Livret Enfant du Crédit Mutuel (jusqu'à 11 ans, plafond de 1 600 €).</li></ul></details>
     <details><summary>Compte à terme<span>flat tax</span></summary><ul>
       <li>Le capital est bloqué pour une durée et à un taux fixés à l'ouverture. Les intérêts sont en général versés à l'échéance.</li>
       <li>Ils sont imposés à la flat tax de 31,4 % (12,8 % d'impôt et 18,6 % de prélèvements sociaux), retenue par la banque quand elle les verse, ou au barème si tu choisis cette option pour l'ensemble de tes revenus de placement.</li>
@@ -936,8 +936,9 @@ function accDetail(){
     <label>${a.kind=="PER"?"Départ à la retraite prévu":"Échéance du compte"}<input type="date" id="selMat" value="${a.maturity||""}" title="${a.kind=="Tontine"?"date de dénouement":a.kind=="CAT"?"date d'échéance du compte à terme":"laisser vide si le compte n'a pas d'échéance"}"></label>
     ${a.kind=="CAT"?`<label>Retrait sans pénalité à chaque anniversaire<select id="selAn" title="contrat renouvelé chaque année, dont on peut sortir à chaque date anniversaire"><option value="0" ${!a.anniv_exit?"selected":""}>non</option><option value="1" ${a.anniv_exit?"selected":""}>oui</option></select></label>`:""}
     ${["Livret","PEA"].includes(a.kind)?(()=>{const g=(O.benchmarks.ceilings.rows.find(r=>r.id==a.id&&r.guessed)||{}).label,
-      o=a.kind=="PEA"?[["pea","PEA (150 000 € de versements)"],["peapme","PEA-PME (225 000 €, avec le PEA)"]]:[["livretA","Livret A (22 950 €)"],["ldds","LDDS (12 000 €)"],["lep","LEP (10 000 €)"]];
+      o=a.kind=="PEA"?[["pea","PEA (150 000 € de versements)"],["peapme","PEA-PME (225 000 €, avec le PEA)"]]:[["livretA","Livret A (22 950 €)"],["ldds","LDDS (12 000 €)"],["lep","LEP (10 000 €)"],["enfant","Livret Enfant (1 600 €)"]];
       return `<label>Plafond réglementaire<select id="selCe"><option value="" ${!a.ceiling?"selected":""}>automatique (${g?"deviné : "+E(g):"aucun deviné"})</option>${o.map(([v,l])=>`<option value="${v}" ${a.ceiling==v?"selected":""}>${l}</option>`).join("")}<option value="none" ${a.ceiling=="none"?"selected":""}>aucun plafond</option></select></label>`})():""}
+    ${a.kind=="Livret"?`<label>Taux annuel brut (%)<input id="selRa" value="${a.rate==null?"":fr(a.rate)}" placeholder="celui de la projection" inputmode="decimal" title="utilisé par la projection jusqu'à l'échéance du compte ; vide : rendement supposé de la classe Livrets">${a.rate!=null&&a.rate_net<a.rate?`<small>${fr(Math.round(a.rate_net*100)/100)} % après flat tax</small>`:""}</label>`:""}
     <label>Établissement<input id="selIn" value="${E(a.institution||"")}" list="instList" placeholder="banque ou assureur" title="les comptes d'un même établissement partagent la même garantie en cas de faillite"></label>
     <datalist id="instList">${[...new Set(O.accounts.map(x=>x.institution).filter(Boolean))].map(x=>`<option value="${E(x)}">`).join("")}</datalist>
     ${(()=>{const auto=["AV","PER","Tontine"].includes(a.kind)?"FGAP":a.kind=="SCPI"?"aucune":"FGDR";
@@ -957,6 +958,7 @@ function accDetail(){
   if($("#selJs"))onEdit($("#selJs"),()=>op({type:"editaccount",account:a.id,joint_share:$("#selJs").value.trim()},"Part enregistrée"));
   $("#selGa").onchange=e=>op({type:"editaccount",account:a.id,guarantee:e.target.value},"Garantie enregistrée");
   if($("#selCe"))$("#selCe").onchange=e=>op({type:"editaccount",account:a.id,ceiling:e.target.value},"Plafond enregistré");
+  if($("#selRa"))onEdit($("#selRa"),()=>op({type:"editaccount",account:a.id,rate:$("#selRa").value.trim()},"Taux enregistré"));
   $("#selTp").onchange=e=>op({type:"editaccount",account:a.id,track_perf:+e.target.value});
   if($("#selAn"))$("#selAn").onchange=e=>op({type:"editaccount",account:a.id,anniv_exit:+e.target.value});
   onEdit($("#selMat"),()=>op({type:"editaccount",account:a.id,maturity:$("#selMat").value},"Échéance enregistrée"));
@@ -1296,9 +1298,9 @@ function repTab(){
     CE.rows.length?pl(nfull,"plein"):"—",
     `${CE.rows.length?`<ul class="lst">${CE.rows.map(r=>`<li><span>${E(r.name)}<small>${E(r.label)} : ${eur(r.cap,0)} ${r.base=="balance"?"de solde":"de versements"}${r.guessed?" · deviné d'après le nom":""}${r.when?` · plein vers ${mois(r.when)}`:""}</small></span><b class="${r.full?"neg":""}">${r.full?"plein":"reste "+eur(r.left,0)}</b></li>`).join("")}
       ${CE.pea_combined?`<li><span>PEA + PEA-PME<small>plafond commun de ${eur(CE.pea_combined.cap,0)} de versements</small></span><b class="${CE.pea_combined.full?"neg":""}">${CE.pea_combined.full?"plein":"reste "+eur(CE.pea_combined.left,0)}</b></li>`:""}</ul>`:
-      `<p class="mut">Aucun compte plafonné repéré. Le plafond se devine d'après le type et le nom du compte (Livret A, Livret Bleu, LDDS, LEP, PEA, PEA-PME) ; sinon, choisis-le dans la fiche du compte.</p>`}`,
+      `<p class="mut">Aucun compte plafonné repéré. Le plafond se devine d'après le type et le nom du compte (Livret A, Livret Bleu, LDDS, LEP, Livret Enfant, PEA, PEA-PME) ; sinon, choisis-le dans la fiche du compte.</p>`}`,
     `${CE.unknown.length?`<p class="mut"><b>Plafond non reconnu, donc non vérifié : ${E(CE.unknown.join(", "))}.</b> Choisis le plafond, ou « aucun plafond », dans la fiche du compte.</p>`:""}
-    <p class="mut">Livret A 22 950 €, LDDS 12 000 €, LEP 10 000 € : plafonds de versement, les intérêts capitalisés peuvent les dépasser. PEA : 150 000 € de versements ; PEA-PME : 225 000 €, ensemble avec le PEA.</p>`);
+    <p class="mut">Livret A 22 950 €, LDDS 12 000 €, LEP 10 000 €, Livret Enfant 1 600 € : plafonds de versement, les intérêts capitalisés peuvent les dépasser. PEA : 150 000 € de versements ; PEA-PME : 225 000 €, ensemble avec le PEA.</p>`);
   const GA=B.guarantees,nov=GA.over.length;
   rep("aGar",!GA.rows.length?"":nov?"w":"ok",!GA.rows.length?"Aucun compte concerné":nov?"Au-delà de la garantie : "+GA.over.map(x=>x.institution).join(", "):"Tout est couvert",
     nov?eur(GA.over.reduce((s,x)=>s+x.excess,0),0):"",
