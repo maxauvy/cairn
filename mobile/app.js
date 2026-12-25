@@ -144,6 +144,7 @@ function route() {
 function showBase(t) {
   BASE = t; stamp();
   document.querySelectorAll("#tabs a").forEach(a => a.dataset.t == t ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  $("#tabs").style.setProperty("--i", TABS.indexOf(t));
   $("#main").innerHTML = {over: overview, acc: accounts, obj: objectives, cal: calendar}[t]();
   if (t == "over") bindOverview(); else if (t == "obj") bindProjection();
 }
@@ -168,9 +169,11 @@ function openSheet(html, cls, bind) {
   clearTimeout(hideSheet.t); s.classList.remove("closing"); s.style.transform = "";
   s.className = cls; b.innerHTML = html; b.scrollTop = 0;
   const t = b.querySelector("h1,h2"); s.setAttribute("aria-label", t ? t.textContent : "Détail");
-  if (fresh) s.showModal();
+  if (fresh) { recede(); s.showModal() }
   if (bind) bind();
 }
+/* L'écran recule derrière le panneau (style.css) : autour du milieu de ce qui est visible, pas du milieu de la page. */
+const recede = () => $("#main").style.transformOrigin = `50% ${scrollY + innerHeight * .3}px`;
 function hideSheet(now) {
   const s = $("#sheet"); if (!s.open || s.classList.contains("closing")) return;
   const end = () => { s.close(); s.classList.remove("closing"); s.style.transform = ""; $("#sheetB").innerHTML = "" };
@@ -256,7 +259,12 @@ const line = (l, r, sub = "", rs = "", rc = "mut", lc = "") => `<div class="line
 const note = t => t ? `<p class="note">${t}</p>` : "";
 const go = (href, t, sub, cls = "mut") => `<a class="go" href="${href}"><span><span class="t">${t}</span><small class="${cls}">${sub}</small></span>${CHEV}</a>`;
 const fold = (head, body, cls = "") => `<details class="fold ${cls}"><summary>${head}${DOWN}</summary><div class="in">${body}</div></details>`;
-const seg = (name, opts, cur) => opts.map(([v, l]) => `<button type="button" class="opt" data-seg="${name}" data-v="${v}" aria-pressed="${v == cur}">${l}</button>`).join("");
+const seg = (name, opts, cur) => `<div class="cap">` + opts.map(([v, l]) => `<button type="button" class="opt" data-seg="${name}" data-v="${v}" aria-pressed="${v == cur}">${v == cur ? `<i class="pill"></i>` : ""}${l}</button>`).join("") + `</div>`;
+/* La pastille glisse de l'ancien choix vers le nouveau ; draw() redessine la capsule. */
+function glide(box, draw) {
+  const at = () => { const p = box.querySelector(".pill"); return p && [p, p.getBoundingClientRect()] }, a = at(); draw(); const b = at();
+  if (a && b && !still.matches) b[0].animate([{transform: `translateX(${a[1].left - b[1].left}px)`, width: a[1].width + "px"}, {transform: "none", width: b[1].width + "px"}], {duration: 280, easing: "cubic-bezier(.3,1.3,.5,1)"});
+}
 /* « dans 82 jours », compté depuis aujourd'hui et non depuis l'export */
 function delay(date) {
   const n = Math.round((D(date) - new Date(new Date().toDateString() + " 12:00")) / 864e5), a = Math.abs(n);
@@ -390,7 +398,7 @@ function stage() {
     $("#opts").innerHTML = seg("hz", S.hzs, S.hz) + flip("cairn", "Voir le cairn", `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><rect x="3" y="16" width="18" height="5" rx="2.5"/><rect x="5.5" y="10" width="13" height="5" rx="2.5"/><rect x="8.5" y="4" width="7" height="5" rx="2.5"/></svg>`);
   }
   $("#opts").querySelectorAll("[data-seg]").forEach(b => b.onclick = () => {
-    const {seg: s, v} = b.dataset; setPref(s, v); stage();
+    const {seg: s, v} = b.dataset; setPref(s, v); s == "view" ? stage() : glide($("#opts"), stage);
     const f = $(`#opts [data-seg="${s}"][data-v="${v}"]`) || $("#opts .flip"); f.focus({preventScroll: true});
   });
   homeFig();
@@ -545,7 +553,7 @@ function evoCharts() {
   const near = f => x => show(P.reduce((k, p, i) => Math.abs(X(i) * f - x) < Math.abs(X(k) * f - x) ? i : k, 0), true), end = () => { if ($("#evV") && z) show(z - 1, false) };
   scrub($("#evV"), near(1), end); scrub($("#evK"), near(W / (W - 26)), end);
   B.forEach(b => b.onclick = () => { const on = b.getAttribute("aria-pressed") != "true"; B.forEach(x => x.setAttribute("aria-pressed", on && x == b)); $(".strata").classList.toggle("sel", on); document.querySelectorAll("#evK g[data-k]").forEach(q => q.style.opacity = on && q.dataset.k != b.dataset.k ? .22 : 1) });
-  $("#sheetB").querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { setPref("evo", b.dataset.v); const y = $("#sheetB").scrollTop; route(); $("#sheetB").scrollTop = y });
+  $("#sheetB").querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { setPref("evo", b.dataset.v); const y = $("#sheetB").scrollTop; glide($("#sheetB"), route); $("#sheetB").scrollTop = y });
 }
 
 /* ---------------------------------------------------------------- performance, frais, revenus */
@@ -780,7 +788,7 @@ function calendar() {
   return `<div class="head"><h1>Calendrier</h1><p class="mut">${next < 0 ? pl(M.length, "jalon") : "Prochain jalon " + delay(M[next].date)}</p></div><div class="ripe">` + M.map((m, i) => {
     const s = startOf(m), a = s && +D(s), b = +D(m.date), f = s && b > a ? Math.max(0, Math.min(1, (today - a) / (b - a))) : m.overdue ? 1 : null, w = 46;
     return `<details${i == Math.max(next, 0) ? " open" : ""}><summary><span class="hd"><span class="t">${E(m.title)}</span>${f == null ? "" : `<b>${Math.floor(f * 100)} %</b>`}</span>
-      ${f == null ? "" : `<span class="bar2${m.overdue ? " late" : ""}" style="--f:${f.toFixed(4)}"><i></i>${stone(accStone(m.account_id), w, `left:clamp(0px, calc(${(f * 100).toFixed(2)}% - ${w / 2}px), calc(100% - ${w}px))`)}</span>`}
+      ${f == null ? "" : `<span class="bar2${m.overdue ? " late" : ""}" style="--f:${f.toFixed(4)}"><i></i><u style="left:clamp(4px, calc(${(f * 100).toFixed(2)}% - ${w / 2 - 4}px), calc(100% - ${w - 4}px));width:${w - 8}px"></u>${stone(accStone(m.account_id), w, `left:clamp(0px, calc(${(f * 100).toFixed(2)}% - ${w / 2}px), calc(100% - ${w}px))`)}</span>`}
       <span class="ft"><span>${fdate(m.date)}</span><span class="${m.overdue ? "neg" : ""}">${m.overdue ? "dépassé" : delay(m.date)}</span></span></summary>
       <div class="in"><p>${txt(m.detail)}</p>${note(`${kind(m)}, ${E(m.account)}${m.value ? `, ${eur(m.value)}` : ""}${s ? `. Jauge depuis le ${fdate(s)}` : ""}`)}</div></details>`;
   }).join("") + `</div>`;
@@ -791,7 +799,7 @@ $("#bMenu").onclick = () => {
   const enc = !!storedEnc();
   $("#menuInfo").textContent = DATA ? `Export ${enc ? "chiffré " : "non chiffré "}du ${fdate(DATA.exported)}${DATA.file ? ` (${DATA.file})` : ""}, ouvert le ${new Date(DATA.loaded).toLocaleDateString("fr-FR", {day: "numeric", month: "short", year: "numeric"})}.` : "";
   $("#bLock").hidden = !enc;
-  $("#menu").style.transform = ""; $("#menu").showModal();
+  $("#menu").style.transform = ""; recede(); $("#menu").showModal();
 };
 $("#bHide").onclick = () => { HIDE = !HIDE; setPref("hide", HIDE ? 1 : 0); refresh(); toast(HIDE ? "Montants masqués" : "Montants affichés", 1600) };
 $("#bClose").onclick = () => $("#menu").close();
@@ -804,6 +812,9 @@ $("#sheet").onclick = e => { if (e.target === $("#sheet")) leaveSheet() };
 $("#sheet").addEventListener("cancel", e => { e.preventDefault(); leaveSheet() });
 dragToClose($("#sheet"), $("#sheetH"), leaveSheet);
 dragToClose($("#menu"), $("#menuH"), () => $("#menu").close());
+/* L'en-tête ne devient du verre que lorsque la page passe dessous. */
+const onTop = () => document.documentElement.classList.toggle("scrolled", scrollY > 8);
+window.addEventListener("scroll", onTop, {passive: true}); onTop();
 window.addEventListener("hashchange", route);
 window.addEventListener("storage", e => { if (e.key == STORE || e.key == STORE_ENC) { DATA = O = BASE = null; restore(); route() } });
 restore(); route();
