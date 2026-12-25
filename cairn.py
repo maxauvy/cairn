@@ -40,7 +40,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
   track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT,
-  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT, holder TEXT, joint_share REAL, fee REAL);
+  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT, holder TEXT, joint_share REAL, fee REAL, rate REAL);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
   ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT, terms TEXT,
@@ -90,7 +90,7 @@ def connect():
     for table, col, typ in (("accounts", "maturity", "TEXT"), ("assets", "maturity", "TEXT"), ("assets", "terms", "TEXT"),
                             ("accounts", "anniv_exit", "INTEGER DEFAULT 0"), ("accounts", "ceiling", "TEXT"),
                             ("accounts", "institution", "TEXT"), ("accounts", "guarantee", "TEXT"),
-                            ("accounts", "holder", "TEXT"), ("accounts", "joint_share", "REAL"), ("accounts", "fee", "REAL"),
+                            ("accounts", "holder", "TEXT"), ("accounts", "joint_share", "REAL"), ("accounts", "fee", "REAL"), ("accounts", "rate", "REAL"),
                             ("assets", "fee", "REAL"), ("assets", "fee_auto", "REAL"), ("assets", "fee_date", "TEXT"), ("loans", "steps", "TEXT")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
             conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, typ))
@@ -1021,7 +1021,7 @@ def build(conn):
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
                              flows=[dict(f) for f in fl], incomes=incomes, paid_out=paid_out, monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
-                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], holder=a["holder"], joint_share=a["joint_share"], fee=a["fee"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
+                             anniv_exit=bool(a["anniv_exit"]), ceiling=a["ceiling"], institution=a["institution"], guarantee=a["guarantee"], holder=a["holder"], joint_share=a["joint_share"], fee=a["fee"], rate=a["rate"], deposits=sum(f["amount"] for f in fl if f["amount"] > 0)))
     old = sum(-a for d, a in glob_flows if (D(t) - d).days >= 365)
     allf = sum(-a for d, a in glob_flows)
     # performance globale annualisée : seulement si la moitié du capital a plus d'un an
@@ -1031,6 +1031,8 @@ def build(conn):
     meta = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM meta").fetchall() if not r["key"].startswith("settings:")}
     monthly = sum(a["monthly"] for a in accounts)
     cfg = settings(conn)
+    for a in accounts:
+        a["rate_net"] = net_rate(a, cfg["tax"])
     alloc = allocation(by_cls, cfg["targets"])
     bench = benchmarks(accounts, by_cls, cfg["targets"])
     bench["concentration"] = concentration(accounts, by_cls, cfg["targets"])
@@ -1186,6 +1188,7 @@ SINGLE_CLASSES = ("Non coté", "Produits structurés")  # une ligne = un seul é
 
 # Plafonds réglementaires (décembre 2026). "balance" : sur le solde, hors intérêts capitalisés ; "deposits" : sur les versements.
 CEILINGS = {"livretA": ("Livret A", 22950, "balance"), "ldds": ("LDDS", 12000, "balance"), "lep": ("LEP", 10000, "balance"),
+            "enfant": ("Livret Enfant", 1600, "balance"),  # plafond fixé par la banque (Crédit Mutuel), pas par la loi
             "pea": ("PEA", 150000, "deposits"), "peapme": ("PEA-PME", 225000, "deposits")}
 PEA_COMBINED = 225000  # PEA + PEA-PME, versements cumulés
 
@@ -1203,9 +1206,23 @@ def guess_ceiling(acc):
             return "ldds"
         if " lep " in n or "épargne populaire" in n:
             return "lep"
+        if " livret enfant " in n:
+            return "enfant"
         if " livret a " in n or " livret bleu " in n or n.strip() == "a":  # Livret Bleu : le Livret A du Crédit Mutuel
             return "livretA"
     return None
+
+
+TAX_FREE_CEILINGS = ("livretA", "ldds", "lep")
+
+
+def net_rate(acc, tax):
+    """Taux annuel propre à un livret (%), après flat tax sauf s'il est exonéré. None : aucun taux saisi, celui de la classe vaut."""
+    if acc.get("kind") != "Livret" or acc.get("rate") is None:
+        return None
+    if guess_ceiling(acc) in TAX_FREE_CEILINGS:
+        return acc["rate"]
+    return acc["rate"] * (1 - (fnum(tax["pfu_ir"]) + fnum(tax["ps"])) / 100)
 
 
 def ceilings(accounts):
@@ -1291,7 +1308,7 @@ def guarantees(accounts):
         parts = {}
         if g == "fgap":
             parts["fgap"] = a["value"]
-        elif guess_ceiling(a) in ("livretA", "ldds", "lep"):
+        elif guess_ceiling(a) in TAX_FREE_CEILINGS:
             parts["livrets"] = a["value"]
         else:
             if a.get("kind") in DEPOSIT_KINDS:  # tout le compte est un dépôt, même saisi comme un actif « livret »
@@ -1627,7 +1644,8 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
     échéance, son capital est réinvesti selon la cible (ou la répartition actuelle) ou laissé en liquidités.
     Un produit structuré dont les conditions sont saisies suit son sous-jacent : celui-ci progresse au rendement
     de la classe Actions (± l'écart), moins son décrément ; le produit sort au premier rappel ou à l'échéance,
-    selon ses barrières. Sa valeur reste celle d'aujourd'hui jusqu'à sa sortie."""
+    selon ses barrières. Sa valeur reste celle d'aujourd'hui jusqu'à sa sortie.
+    Un livret dont le taux est saisi suit ce taux, net d'impôt, jusqu'à son échéance s'il en a une."""
     years = max(1, min(50, int(fnum(cfg.get("years"), 20))))
     infl = fnum(cfg.get("inflation")) / 100
     spread = fnum(cfg.get("spread")) / 100
@@ -1659,8 +1677,8 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
                 tranches.append(dict(name=p["name"], account=a["name"], cls=p["cls"], end=st["maturity"], value=p["value"],
                                      struct=st, units=p["qty"]))
                 base[p["cls"]] = max(0.0, base.get(p["cls"], 0.0) - p["value"])
-            elif end and end > t0.isoformat() and p["value"] > 0:
-                tranches.append(dict(name=p["name"], account=a["name"], cls=p["cls"], end=end, value=p["value"]))
+            elif p["value"] > 0 and (end > t0.isoformat() if end else a.get("rate_net") is not None):
+                tranches.append(dict(name=p["name"], account=a["name"], cls=p["cls"], end=end, value=p["value"], rate=a.get("rate_net")))
                 base[p["cls"]] = max(0.0, base.get(p["cls"], 0.0) - p["value"])
         end, cash = (a.get("maturity") if a["kind"] != "PER" else None), a.get("cash") or 0.0
         if end and end > t0.isoformat() and cash > 0:  # capital d'un compte à échéance saisi sans support (tontine)
@@ -1723,8 +1741,9 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
                                 for c, w in ({"Espèces": 1.0} if to_cash else weights).items():
                                     vals[c] = vals.get(c, 0.0) + cash * w
                 else:
-                    t["v"] *= (1 + rate(t["cls"], delta)) ** (1 / 12.0)
-                    if key >= t["end"][:7]:
+                    own = t.get("rate")
+                    t["v"] *= (1 + (rate(t["cls"], delta) if own is None else own / 100)) ** (1 / 12.0)
+                    if t["end"] and key >= t["end"][:7]:
                         out = t["v"]
                 if out is not None:  # échéance ou rappel : le capital est à réinvestir
                     t["v"] = out
@@ -1747,7 +1766,7 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
     mid, low, high = run(0.0, events), run(-spread, scen="low"), run(spread, scen="high")
     released = {(e["name"], e["account"]) for e in events}
     maturities = events + [dict(name=t["name"], account=t["account"], cls=t["cls"], end=t["end"], month=None, value_now=t["value"], value=None)
-                           for t in tranches if (t["name"], t["account"]) not in released]
+                           for t in tranches if t["end"] and (t["name"], t["account"]) not in released]
     for m in maturities:  # issues du produit structuré selon le scénario, en euros
         t = next(t for t in tranches if (t["name"], t["account"]) == (m["name"], m["account"]))
         if t.get("struct"):
@@ -2098,6 +2117,9 @@ def milestones(accounts, loans=()):
             elif k == "CAT":
                 add(d, a, "echeance", "Compte à terme : échéance",
                     "Le capital et les intérêts seront versés à cette date : prévois où les réinvestir.", a["value"], event="échéance")
+            elif k == "Livret":
+                add(d, a, "echeance", "Livret : fin des conditions actuelles",
+                    "Le taux ou le livret lui-même prend fin à cette date : vois avec la banque ce qu'il devient, ou prévois où placer l'argent.", a["value"], event="fin des conditions actuelles")
             elif k == "Tontine":
                 add(d, a, "echeance", "Tontine : dénouement", "Le capital sera versé à cette date : prévois où le réinvestir.", a["value"], event="dénouement")
             else:
@@ -2603,6 +2625,8 @@ def apply_op(conn, d):
                 raise ValueError("part d'un compte joint entre 0 et 100 %")
         if "fee" in d:
             d["fee"] = _pos(d, "fee", "frais du contrat (%)", top=20)
+        if "rate" in d:
+            d["rate"] = _pos(d, "rate", "taux du livret (%)", top=20)
         if "name" in d and not str(d["name"] or "").strip():
             raise ValueError("le nom du compte est vide")
         if "kind" in d:
@@ -2613,11 +2637,13 @@ def apply_op(conn, d):
                 if d["kind"] not in ACCOUNT_KINDS:
                     raise ValueError("type de compte inconnu : %s" % d["kind"])
                 d.setdefault("ceiling", "")  # le plafond choisi valait pour l'ancien type
+                if d["kind"] != "Livret":
+                    d["rate"] = None
                 if d["kind"] != "CAT":
                     d.setdefault("anniv_exit", 0)
                 if d["kind"] in ("Livret", "Espèces", "CAT"):  # comme à la création : pas de plus-value à suivre
                     d.setdefault("track_perf", 0)
-        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee", "holder", "joint_share", "fee"):
+        for k in ("name", "kind", "avail", "status", "track_perf", "note", "opened", "maturity", "anniv_exit", "ceiling", "institution", "guarantee", "holder", "joint_share", "fee", "rate"):
             if k in d:
                 v = d[k].strip() if isinstance(d[k], str) else d[k]
                 conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((v or None) if k in ("maturity", "ceiling", "institution", "guarantee", "holder") else
@@ -2851,6 +2877,9 @@ def _load_seed(conn, s):
         for a in s[table]:
             if a.get("fee") is not None:
                 conn.execute("UPDATE %s SET fee=? WHERE id=?" % table, (_pos(a, "fee", "frais (%)", top=20), a["id"]))
+    for a in s["accounts"]:
+        if a.get("rate") is not None:
+            conn.execute("UPDATE accounts SET rate=? WHERE id=?", (_pos(a, "rate", "taux du livret (%)", top=20), a["id"]))
     for p in s.get("positions", []):
         conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (p["account"], p["asset"], p["qty"], p.get("avg_cost")))
         conn.execute("INSERT OR IGNORE INTO prices VALUES(?,?,?,?)", (p["asset"], p["price_date"], p["price"], "relevé"))
