@@ -277,7 +277,7 @@ function heights(vals, base, maxH, min) {
   return at();
 }
 const byValue = () => [...O.accounts].sort((a, b) => b.value - a.value);
-const accStone = id => Math.max(0, byValue().findIndex(a => a.id == id));
+const accStone = id => { const i = byValue().findIndex(a => a.id == id); return i < 0 ? 5 : i };  // crédits : le rocher
 
 function cairn(items, W) {
   const base = Math.min(208, W * .58), H = heights(items.map(x => x[1]), base, 244, 19), cx = base / 2;
@@ -426,96 +426,126 @@ function ticks(lo, hi, n) {
   return r;
 }
 const poly = (pts, attrs) => pts.length > 1 ? `<polyline fill="none" stroke-linejoin="round" stroke-linecap="round" ${attrs} points="${pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ")}"/>` : "";
+/* Tracé lissé (cubique monotone) : passe par chaque point sans jamais dépasser les valeurs réelles. back : parcouru à rebours, pour fermer une surface. */
+function smooth(P, back) {
+  const n = P.length, f = (...a) => a.map(v => v.toFixed(1)).join(" "); if (!n) return "";
+  const s = P.slice(1).map((p, i) => (p[1] - P[i][1]) / ((p[0] - P[i][0]) || 1)), m = P.map((_, i) => !i ? s[0] || 0 : i == n - 1 ? s[n - 2] : s[i - 1] * s[i] <= 0 ? 0 : 2 * s[i - 1] * s[i] / (s[i - 1] + s[i]));
+  const seg = P.slice(1).map((b, i) => { const a = P[i], k = (b[0] - a[0]) / 3, c = [a[0] + k, a[1] + m[i] * k], d = [b[0] - k, b[1] - m[i + 1] * k]; return back ? "C" + f(...d, ...c, ...a) : "C" + f(...c, ...d, ...b) });
+  return back ? "L" + f(...P[n - 1]) + seg.reverse().join("") : "M" + f(...P[0]) + seg.join("");
+}
+const path = (d, attrs) => d ? `<path fill="none" stroke-linecap="round" stroke-linejoin="round" d="${d}" ${attrs}/>` : "";
+/* Environ n points régulièrement espacés, le dernier compris, plus ceux d'indices keep : le tracé garde la forme sans le bruit. */
+const thin = (P, n, keep = []) => { const st = Math.max(1, Math.round(P.length / n)); return P.filter((_, i) => !i || (P.length - 1 - i) % st == 0 || keep.includes(i)) };
 const gon = (pts, attrs) => `<polygon ${attrs} points="${pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ")}"/>`;
 
 /* Courbe : photos du patrimoine (history), puis projection mois par mois avec sa fourchette. Temps compté en mois. */
 const mi = s => { const [y, m, d] = s.split("-").map(Number); return y * 12 + m - 1 + ((d || 15) - 1) / 30.4 };
 const mlabel = t => new Date(Math.floor(t / 12), Math.floor(t % 12), 15).toLocaleDateString("fr-FR", {month: "long", year: "numeric"});
-function curve(box, HZ, W) {
-  const H = O.history || [], P = O.projection, now = mi(O.today), H0 = 262, name = wealth() ? "Placements" : "Patrimoine";
-  const PH = H.length > 1 ? H.map(h => ({t: mi(h.date), v: h.total, inv: h.tracked_invested, d: h.date})) : [];
+function curve(box, HZ, W0) {
+  const pad = 20, W = W0 + 2 * pad, H = O.history || [], P = O.projection, now = mi(O.today), H0 = 286, B = 252, name = wealth() ? "Placements" : "Patrimoine";
+  const PH = H.length > 1 ? thin(H, HZ ? 30 : 48).map(h => ({t: mi(h.date), v: h.total, inv: h.tracked_invested, d: h.date})) : [];
   const F = HZ ? P.curve.slice(0, HZ * 12 + 1).map((r, m) => ({t: now + m, v: r[1], lo: r[2], hi: r[3], k: r[0]})) : [], all = [...PH, ...F.slice(PH.length ? 1 : 0)];
   if (all.length < 2) { box.innerHTML = `<div class="empty">${note("La courbe se construit au fil des jours, avec les photos du patrimoine prises par Cairn.")}</div>`; return }
   const t0 = all[0].t, t1 = all[all.length - 1].t, vals = [...PH.flatMap(p => p.inv ? [p.v, p.inv] : [p.v]), ...F.flatMap(p => [p.lo, p.hi])];
   let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1) { hi++; lo-- }
-  const X = t => 6 + (W - 14) * (t - t0) / ((t1 - t0) || 1), Y = v => 226 - 200 * (v - lo) / (hi - lo), at = t => F[Math.max(0, Math.min(F.length - 1, Math.round(t - now)))];
-  /* jalons posés sur la courbe ; nommés quand le doigt passe dessus */
-  const ms = HZ ? (O.milestones || []).filter(m => !m.overdue && mi(m.date) > now && mi(m.date) <= t1).map(m => ({t: mi(m.date), txt: `${fdate(m.date)} : ${m.event || m.title}`, ech: m.kind == "echeance" || m.kind == "observation"})) : [];
-  const goal = HZ && P.goal && P.goal_reached ? F.find(p => p.k == P.goal_reached) : null;
-  if (goal) ms.push({t: goal.t, txt: "Objectif atteint selon la projection", goal: 1});
-  const hasInv = PH.some(p => p.inv), band = F.some(p => p.hi != p.lo);
-  box.innerHTML = `<div class="plot" id="plot"><svg width="${W}" height="${H0}" role="img" aria-label="Évolution : ${eur(O.total)} aujourd'hui${F.length ? `, ${eur(F[F.length - 1].v)} projetés en ${mlabel(t1)}` : ""}">
-    ${ticks(lo, hi, 3).map(v => `<line class="grid" x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="0" y="${Y(v) - 5}">${kfmt(v)}</text>`).join("")}
-    ${band ? gon([...F.map(p => [X(p.t), Y(p.hi)]), ...[...F].reverse().map(p => [X(p.t), Y(p.lo)])], `fill="var(--acc)" opacity=".18"`) : ""}
-    ${poly(PH.filter(p => p.inv).map(p => [X(p.t), Y(p.inv)]), `stroke="var(--mut)" stroke-width="1.6"`)}
-    ${poly(F.map(p => [X(p.t), Y(p.v)]), `stroke="var(--acc)" stroke-width="3" stroke-dasharray="1 7"`)}${poly(PH.map(p => [X(p.t), Y(p.v)]), `stroke="var(--acc)" stroke-width="3"`)}
-    ${ms.map(m => `<circle cx="${X(m.t)}" cy="${Y(at(m.t).v)}" r="${m.goal ? 6 : 4.5}" fill="${m.goal ? "var(--bg)" : m.ech ? "var(--warn)" : "var(--ink)"}" stroke="${m.goal ? "var(--acc)" : "var(--bg)"}" stroke-width="2"/>`).join("")}
-    <line class="cur" y1="14" y2="232" visibility="hidden"/><circle class="dot" cx="${X(now)}" cy="${Y(O.total)}" r="8"/>
-    <text x="0" y="256">${PH.length ? fdate(PH[0].d) : "aujourd'hui"}</text><text x="${W}" y="256" text-anchor="end">${HZ ? mlabel(t1) : fdate(PH[PH.length - 1].d)}</text></svg></div>
-    <div class="key">${PH.length ? `<span><i></i>${name}</span>` : ""}${hasInv ? `<span><i class="v"></i>Versé</span>` : ""}${HZ ? `<span><i class="p"></i>Projection</span>` : ""}${ms.some(m => m.ech) ? `<span><i class="o w"></i>Échéance</span>` : ""}${ms.some(m => !m.ech && !m.goal) ? `<span><i class="o"></i>Date fiscale</span>` : ""}</div>`;
-  const cur = box.querySelector(".cur"), dot = box.querySelector(".dot"), put = (x, y, on) => { cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("visibility", on ? "visible" : "hidden"); dot.setAttribute("cx", x); dot.setAttribute("cy", y) };
+  /* objectif : une ligne seulement s'il est dans l'unité de la courbe (pas en euros d'aujourd'hui) et à portée de l'horizon */
+  const G = HZ && P.goal && !P.goal_real && P.goal > lo && P.goal < hi + (hi - lo) * .25 ? P.goal : 0; if (G) hi = Math.max(hi, G);
+  const X = t => (W - (HZ ? 0 : 26)) * (t - t0) / ((t1 - t0) || 1), Y = v => B - 12 - (B - 40) * (v - lo) / (hi - lo), at = t => F[Math.max(0, Math.min(F.length - 1, Math.round(t - now)))];
+  /* dates à venir : un galet posé sur la courbe, un seul quand elles se touchent ; nommées quand le doigt passe dessus */
+  const ms = [], xn = X(now), reach = HZ && P.goal && P.goal_reached ? F.find(p => p.k == P.goal_reached) : null;
+  if (HZ) (O.milestones || []).filter(m => !m.overdue && mi(m.date) > now && mi(m.date) <= t1).sort((a, b) => a.date < b.date ? -1 : 1).forEach(m => {
+    const t = mi(m.date), last = ms[ms.length - 1], ech = m.kind == "echeance" || m.kind == "observation";
+    if (last && X(t) - X(last.t) < 24) { last.more++; last.ech = last.ech || ech } else ms.push({t, date: m.date, name: m.title, more: 0, ech, st: accStone(m.account_id)});
+  });
+  const hasInv = PH.some(p => p.inv), band = F.some(p => p.hi != p.lo), pts = (L, k) => L.map(p => [X(p.t), Y(p[k])]), past = pts(PH, "v");
+  box.innerHTML = `<div class="plot wide" id="plot"><svg width="${W}" height="${H0}" role="img" aria-label="Évolution : ${eur(O.total)} aujourd'hui${F.length ? `, ${eur(F[F.length - 1].v)} projetés en ${mlabel(t1)}` : ""}">
+    <defs><linearGradient id="gPast" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".3"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient><linearGradient id="gFan" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="var(--acc)" stop-opacity=".5"/><stop offset="1" stop-color="var(--acc)" stop-opacity=".14"/></linearGradient></defs>
+    ${past.length ? path(smooth(past) + `L${past[past.length - 1][0].toFixed(1)} ${B}L${past[0][0].toFixed(1)} ${B}Z`, `style="fill:url(#gPast)"`) : ""}${band ? path(smooth(pts(F, "hi")) + smooth(pts(F, "lo"), true) + "Z", `style="fill:url(#gFan)"`) : ""}
+    ${path(smooth(pts(PH.filter(p => p.inv), "inv")), `stroke="var(--mut)" stroke-width="1.6"`)}
+    ${G ? `<line class="ref" x1="0" x2="${W}" y1="${Y(G)}" y2="${Y(G)}"/>` : ""}
+    ${path(smooth(pts(F, "v")), `stroke="var(--acc)" stroke-width="2.6" stroke-dasharray="1 7"`)}${path(smooth(past), `stroke="var(--acc)" stroke-width="3"`)}
+    ${ticks(lo, hi, 3).filter(v => !G || Math.abs(Y(v) - Y(G)) > 20).map(v => `<text x="${pad}" y="${Y(v) + 4}">${kfmt(v)}</text>`).join("")}${G ? `<text x="${pad}" y="${Y(G) - 8}">Objectif, ${kfmt(G)}</text>` : ""}
+    ${reach ? `<circle cx="${X(reach.t)}" cy="${Y(reach.v)}" r="6" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/>` : ""}
+    <text x="${pad}" y="${H0 - 10}">${PH.length ? fdate(PH[0].d) : "aujourd'hui"}</text>${PH.length && HZ && xn > 140 && xn < W - 150 ? `<text class="now" x="${xn}" y="${H0 - 10}" text-anchor="middle">aujourd'hui</text>` : ""}<text x="${W - pad}" y="${H0 - 10}" text-anchor="end">${HZ ? mlabel(t1) : fdate(PH[PH.length - 1].d)}</text></svg>
+    ${ms.map(m => { const w = 30, h = w / ASP[m.st % 6]; return stone(m.st, w, `left:${(Math.min(X(m.t), W - 18) - w / 2).toFixed(1)}px;top:${(Y(at(m.t).v) - h + 3).toFixed(1)}px`) }).join("")}
+    <svg class="over" width="${W}" height="${H0}" aria-hidden="true"><line class="cur" y1="10" y2="${B}" visibility="hidden"/><circle class="halo" r="15"/><circle class="dot" r="7.5"/></svg></div>
+    <div class="key">${PH.length ? `<span><i></i>${name}</span>` : ""}${hasInv ? `<span><i class="v"></i>Versé</span>` : ""}${HZ ? `<span><i class="p"></i>Projection</span>` : ""}${ms.length ? `<span>${stone(ms[0].st, 22)}Date à venir</span>` : ""}${reach ? `<span><i class="o"></i>Objectif atteint</span>` : ""}</div>`;
+  const put = cursor(box);
+  put(xn, Y(O.total), false);
   scrub($("#plot"), x => {
-    const m = ms.find(q => Math.abs(X(q.t) - x) < 7), p = m ? at(m.t) : all[nearest(all, q => X(q.t), x)];
+    const m = ms.filter(q => Math.abs(X(q.t) - x) < 9).sort((a, b) => Math.abs(X(a.t) - x) - Math.abs(X(b.t) - x))[0], g = !m && reach && Math.abs(X(reach.t) - x) < 7, p = m ? at(m.t) : g ? reach : all[nearest(all, q => X(q.t), x)];
     put(X(m ? m.t : p.t), Y(p.v), true);
-    setFig("home", p.d ? fdate(p.d) : mlabel(p.t), eur(p.v), m ? m.txt : p.d ? (p.inv ? `Pour ${eur(p.inv)} versés` : "Valeur relevée") : p.hi != p.lo ? `Projection, entre ${kfmt(p.lo)} et ${kfmt(p.hi)}` : "Projection", m && m.ech ? "warn" : "mut");
-  }, () => { if (dot.isConnected) { put(X(now), Y(O.total), false); homeFig() } });
+    setFig("home", m ? fdate(m.date) : p.d ? fdate(p.d) : mlabel(p.t), eur(p.v), m ? m.name + (m.more ? ` et ${pl(m.more, "autre")}` : "") : g ? "Objectif atteint selon la projection" : p.d ? (p.inv ? `Pour ${eur(p.inv)} versés` : "Valeur relevée") : p.hi != p.lo ? `Projection, entre ${kfmt(p.lo)} et ${kfmt(p.hi)}` : "Projection", m && m.ech ? "warn" : "mut");
+  }, () => { if ($("#plot") && box.contains($("#plot"))) { put(xn, Y(O.total), false); homeFig() } });
+}
+/* Repère vertical et point d'un graphique : place(x, y, visible, teinte). */
+function cursor(box) {
+  const q = s => box.querySelector(s), cur = q(".cur"), dots = [q(".halo"), q(".dot")].filter(Boolean);
+  return (x, y, on, tint = "") => { cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("visibility", on ? "visible" : "hidden"); dots.forEach(d => { d.setAttribute("cx", x); d.setAttribute("cy", y); d.style.fill = tint }) };
 }
 
 /* ---------------------------------------------------------------- valeur et versements */
 const evGain = p => p.value + p.paid - p.invested;
 function evoPoints() {
-  const all = (O.evolution && O.evolution.points) || [], from = D(O.today); from.setFullYear(from.getFullYear() - 1); from.setDate(from.getDate() - 7);
-  const long = all.length > 1 && D(all[0].date) < from, sel = pref("evo", "1");
-  return {long, sel, P: long && sel == "1" ? all.filter(p => D(p.date) >= from) : all};
+  const all = (O.evolution && O.evolution.points) || [], since = (m, d) => { const f = D(O.today); f.setMonth(f.getMonth() - m); f.setDate(f.getDate() - d); return all.filter(p => D(p.date) >= f) };
+  const q = since(3, 3), y = since(12, 7), opts = [...(q.length > 3 && q.length < all.length ? [["3m", "3 mois"]] : []), ...(y.length > 1 && y.length < all.length ? [["1", "1 an"]] : []), ["0", "Tout"]];
+  let sel = pref("evo", "1"); if (!opts.some(o => o[0] == sel)) sel = "0";
+  return {opts, sel, P: sel == "3m" ? q : sel == "1" ? y : all};
 }
 const evoSoft = P => { const est = P.filter(p => p.est); return (O.evolution.soft || []).filter(k => est.some(p => p.kinds[k])) };
+/* Enveloppes de la moins sûre (en bas) à la plus petite ; la teinte suit l'enveloppe, quel que soit l'intervalle affiché. */
+function evoKinds(P) {
+  const all = O.evolution.points, L = all[all.length - 1].kinds, soft = evoSoft(P), names = [...new Set(all.flatMap(p => Object.keys(p.kinds)))].sort((a, b) => (L[b] || 0) - (L[a] || 0));
+  return names.map((k, i) => ({k, c: `var(--s${Math.min(i, 5)})`, soft: soft.includes(k)})).filter(x => P.some(p => p.kinds[x.k] > .5)).sort((a, b) => b.soft - a.soft);
+}
 function versements() {
-  const {P, long, sel} = evoPoints();
+  const {P, opts, sel} = evoPoints();
   if (P.length < 2) return fig("Valeur et versements", "—", "Pas encore assez de relevés");
-  const est = P.filter(p => p.est), miss = (O.evolution.info && O.evolution.info.missing) || [], soft = evoSoft(P), kinds = entries(P[P.length - 1].kinds);
-  return fig("", "", "", "", "evoF") + `${long ? `<div class="opts">${seg("evo", [["1", "1 an"], ["0", "Tout"]], sel)}</div>` : ""}
-    <div id="evo" class="plot"><div id="evV"></div><div class="key"><span><i${est.length ? ` class="p"` : ""}></i>${est.length ? "Valeur estimée" : "Valeur"}</span>${est.length && est.length < P.length ? `<span><i></i>Valeur relevée</span>` : ""}<span><i class="v"></i>Versé</span></div>
-    <h2>Écart avec les versements</h2><div id="evG"></div><h2>Par enveloppe</h2><div id="evK"></div></div>
-    <div class="legend">${kinds.map(([k, v], i) => `<div><span><i style="background:${TONE[i % 6]}"></i>${E(k)}</span><b>${eur(v)}</b></div>`).join("")}</div>
-    ${note("Placements, hors livrets et espèces. L'écart compte les revenus versés hors des comptes.")}
+  const est = P.filter(p => p.est), miss = (O.evolution.info && O.evolution.info.missing) || [], K = evoKinds(P), soft = K.filter(x => x.soft), G = P.map(evGain);
+  const cell = (k, v, id = "") => `<div><small>${k}</small><span class="v"${id ? ` id="${id}"` : ""}>${v}</span></div>`;
+  return fig("", "", "", "", "evoF") + `<div id="evV" class="plot wide"></div>
+    ${est.length ? `<div class="key"><span><i class="p"></i>Estimé</span>${est.length < P.length ? `<span><i></i>Relevé</span>` : ""}</div>` : ""}
+    ${opts.length > 1 ? `<div class="opts">${seg("evo", opts, sel)}</div>` : ""}
+    <div class="cells">${cell("Valeur", "", "evVal")}${cell("Versé", "", "evInv")}${cell("Gain au plus haut", seur(Math.max(...G)))}${cell("Gain au plus bas", seur(Math.min(...G)))}</div>
+    <h2 id="evT">Par enveloppe</h2><div id="evK" class="plot wide"></div>
+    <div class="strata">${[...K].sort((a, b) => a.c < b.c ? -1 : 1).map(x => `<button type="button" data-k="${E(x.k)}" aria-pressed="false"><i style="background:${x.c}"></i><span class="n">${E(x.k)}</span><small></small><b></b></button>`).join("")}</div>
+    ${note("Placements, hors livrets et espèces. Le gain compte les revenus versés hors des comptes. Touche une enveloppe pour l'isoler.")}
     ${est.length ? note(`Estimé jusqu'au ${fdate(est[est.length - 1].date)}, d'après les versements, les cours passés et la composition actuelle ; les arbitrages passés n'y sont pas.${miss.length ? ` Sans cours passés, tracés en ligne droite : ${E(miss.join(", "))}.` : ""}`) : ""}
-    ${soft.length ? note(`Hachuré : ${E(soft.join(", "))}, dont l'estimation repose surtout sur des valeurs saisies.`) : ""}`;
+    ${soft.length ? note(`Hachuré : ${E(soft.map(x => x.k).join(", "))}, dont l'estimation repose surtout sur des valeurs saisies.`) : ""}`;
 }
 function evoCharts() {
-  const {P} = evoPoints(); if (P.length < 2) return;
-  const box = $("#evo"), W = box.clientWidth, L = P[P.length - 1], z = P.length, n = P.filter(p => p.est).length, t = P.map(p => +D(p.date)), X = i => 4 + (W - 12) * (t[i] - t[0]) / ((t[z - 1] - t[0]) || 1);
-  const frame = (id, vals, H, k, label, body, foot) => {
-    let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1) hi = lo + 1;
-    const Y = v => 12 + (H - 20) * (1 - (v - lo) / (hi - lo)), area = (a, b, m, at) => gon([...P.slice(0, m).map((p, i) => [X(i), Y(a(p, i))]), ...P.slice(0, m).map((p, i) => [X(i), Y(b(p, i))]).reverse()], at), ln = (f, a, b, at) => poly(P.slice(a, b).map((p, i) => [X(a + i), Y(f(p))]), at);
-    $("#" + id).innerHTML = `<svg width="${W}" height="${H + (foot ? 20 : 0)}" role="img" aria-label="${E(label)}">${body(area, ln)}${ticks(lo, hi, k).map(v => `<line class="grid" x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="0" y="${Y(v) - 4}">${kfmt(v)}</text>`).join("")}<line class="cur" y1="6" y2="${H - 4}" visibility="hidden"/>${foot ? `<text x="0" y="${H + 14}">${fdate(P[0].date)}</text><text x="${W}" y="${H + 14}" text-anchor="end">${fdate(L.date)}</text>` : ""}</svg>`;
-    return Y;
-  };
-  const Y = frame("evV", P.flatMap(p => [p.value, p.invested]), 220, 3, `Valeur ${eur(L.value)}, versé ${eur(L.invested)}`, (area, ln) =>
-    area(p => Math.max(p.value, p.invested), p => p.invested, z, `fill="var(--acc)" opacity=".2"`) + area(p => p.invested, p => Math.min(p.value, p.invested), z, `fill="var(--neg)" opacity=".25"`) +
-    ln(p => p.invested, 0, z, `stroke="var(--mut)" stroke-width="1.8"`) + ln(p => p.value, 0, n ? Math.min(n + 1, z) : 0, `stroke="var(--acc)" stroke-width="3" stroke-dasharray="1 6"`) + ln(p => p.value, n, z, `stroke="var(--acc)" stroke-width="3"`), true);
-  frame("evG", [0, ...P.map(evGain)], 110, 2, `Écart avec les versements : ${seur(evGain(L))}`, area =>
-    area(p => Math.max(evGain(p), 0), () => 0, z, `fill="var(--acc)" opacity=".5"`) + area(() => 0, p => Math.min(evGain(p), 0), z, `fill="var(--neg)" opacity=".5"`));
-  /* empilé, les enveloppes les moins sûres en bas ; mêmes couleurs que la légende */
-  const soft = evoSoft(P), cols = entries(L.kinds).map(([k]) => k), ks = [...new Set(P.flatMap(p => Object.keys(p.kinds)))].sort((a, b) => soft.includes(b) - soft.includes(a) || (L.kinds[b] || 0) - (L.kinds[a] || 0));
-  frame("evK", [0, ...P.map(p => p.value)], 180, 3, "Évolution de la valeur par enveloppe", area => {
-    let base = P.map(() => 0), s = `<defs><pattern id="evh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" x2="0" y1="0" y2="7" stroke="var(--surf)" stroke-width="3"/></pattern></defs>`;
-    ks.forEach(k => {
-      const lo = base, top = base.map((v, i) => v + (P[i].kinds[k] || 0)), c = cols.indexOf(k);
-      s += area((p, i) => top[i], (p, i) => lo[i], z, `fill="${TONE[(c < 0 ? 5 : c) % 6]}" stroke="var(--surf)"`);
-      if (soft.includes(k) && n) s += area((p, i) => top[i], (p, i) => lo[i], Math.min(n + 1, z), `fill="url(#evh)" opacity=".5"`);
-      base = top;
-    });
-    return s;
-  });
-  $("#evV svg").insertAdjacentHTML("beforeend", `<circle class="dot" r="8"/>`);
+  const all = evoPoints().P; if (all.length < 2) return;
+  const g0 = all.map(evGain), nEst = all.filter(p => p.est).length, keep = [g0.indexOf(Math.max(...g0)), g0.indexOf(Math.min(...g0)), nEst - 1, nEst];
+  const P = thin(all, 26, keep), z = P.length, n = P.filter(p => p.est).length, L = P[z - 1], G = P.map(evGain), W = $("#evV").clientWidth, t = P.map(p => +D(p.date)), X = i => (W - 26) * (t[i] - t[0]) / ((t[z - 1] - t[0]) || 1);
+  const foot = y => `<text x="20" y="${y}">${fdate(P[0].date)}</text><text x="${W - 20}" y="${y}" text-anchor="end">${fdate(L.date)}</text>`, over = (h, dot) => `<svg class="over" width="${W}" height="${h}" aria-hidden="true"><line class="cur" y1="4" y2="${h - 26}" visibility="hidden"/>${dot ? `<circle class="halo" r="15"/><circle class="dot" r="7.5"/>` : ""}</svg>`;
+  /* gain : la ligne pointillée est ce qui a été versé ; au-dessus on gagne, en dessous on perd */
+  let lo = Math.min(0, ...G), hi = Math.max(0, ...G); if (hi - lo < 1) hi = lo + 1;
+  const Y = v => 20 + 196 * (hi - v) / (hi - lo), y0 = Y(0), pts = G.map((v, i) => [X(i), Y(v)]), area = smooth(pts) + `L${X(z - 1).toFixed(1)} ${y0.toFixed(1)}L0 ${y0.toFixed(1)}Z`, under = L => evGain(L) >= 0;
+  const cl = (c, id, tint) => `<g clip-path="url(#${id})">${path(area, `style="fill:url(#${c})"`)}${path(n ? smooth(pts.slice(0, Math.min(n + 1, z))) : "", `stroke="${tint}" stroke-width="3" stroke-dasharray="1 6"`)}${path(smooth(pts.slice(n)), `stroke="${tint}" stroke-width="3"`)}</g>`;
+  $("#evV").innerHTML = `<svg width="${W}" height="264" role="img" aria-label="${E(`Gain sur les versements : ${seur(G[z - 1])}, entre ${seur(Math.min(...G))} et ${seur(Math.max(...G))}`)}">
+    <defs><linearGradient id="gUp" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="20" y2="${Math.max(y0, 21)}"><stop offset="0" stop-color="var(--acc)" stop-opacity=".4"/><stop offset="1" stop-color="var(--acc)" stop-opacity=".05"/></linearGradient><linearGradient id="gDn" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y0}" y2="${Math.max(y0 + 1, 216)}"><stop offset="0" stop-color="var(--neg)" stop-opacity=".06"/><stop offset="1" stop-color="var(--neg)" stop-opacity=".34"/></linearGradient>
+    <clipPath id="cUp"><rect x="0" y="0" width="${W}" height="${y0}"/></clipPath><clipPath id="cDn"><rect x="0" y="${y0}" width="${W}" height="264"/></clipPath></defs>
+    ${cl("gUp", "cUp", "var(--acc)")}${cl("gDn", "cDn", "var(--neg)")}<line class="ref" x1="0" x2="${W}" y1="${y0}" y2="${y0}"/><text x="${W - 20}" y="${under(L) ? y0 + 17 : y0 - 8}" text-anchor="end">Ce que tu as versé</text>${foot(256)}</svg>${over(264, true)}`;
+  /* strates : enveloppes empilées, les moins sûres en bas */
+  const K = evoKinds(all), top = P.map(p => K.reduce((a, x) => [...a, a[a.length - 1] + (p.kinds[x.k] || 0)], [0])), mx = Math.max(1, ...top.map(a => a[K.length])), y2 = v => 206 - 190 * v / mx, edge = j => top.map((a, i) => [X(i) * W / (W - 26), y2(a[j])]);
+  const layer = (j, m, at) => path(smooth(edge(j + 1).slice(0, m)) + smooth(edge(j).slice(0, m), true) + "Z", at);
+  $("#evK").innerHTML = `<svg width="${W}" height="236" role="img" aria-label="Valeur par enveloppe au fil du temps"><defs><pattern id="evh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" x2="0" y1="0" y2="7" stroke="var(--surf)" stroke-width="3"/></pattern>
+    ${K.slice(0, 1).map(x => `<linearGradient id="gBase" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${x.c}"/><stop offset="1" stop-color="${x.c}" stop-opacity=".25"/></linearGradient>`).join("")}</defs>
+    ${K.map((x, j) => `<g data-k="${E(x.k)}">${layer(j, z, `style="fill:${j ? x.c : "url(#gBase)"}" stroke="var(--surf)" stroke-width="2"`)}${x.soft && n ? layer(j, Math.min(n + 1, z), `style="fill:url(#evh)" opacity=".5"`) : ""}</g>`).join("")}
+    ${ticks(0, mx, 2).slice(1).map(v => `<text x="20" y="${y2(v) + 4}">${kfmt(v)}</text>`).join("")}${foot(228)}</svg>${over(236)}`;
+  const pv = cursor($("#evV")), pk = cursor($("#evK")), B = [...document.querySelectorAll(".strata button")];
   const show = (i, on) => {
-    const p = P[i], g = evGain(p), dot = box.querySelector(".dot"); dot.setAttribute("cx", X(i)); dot.setAttribute("cy", Y(p.value));
-    box.querySelectorAll(".cur").forEach(c => { c.setAttribute("x1", X(i)); c.setAttribute("x2", X(i)); c.setAttribute("visibility", on ? "visible" : "hidden") });
-    setFig("evoF", on ? fdate(p.date) + (p.est ? ", estimé" : "") : "Valeur des placements", eur(p.value), `${seur(g)} pour ${eur(p.invested)} versés`, sign(g));
+    const p = P[i], g = G[i], tot = Object.values(p.kinds).reduce((a, b) => a + b, 0) || 1;
+    pv(X(i), Y(g), on, g < 0 ? "var(--neg)" : "var(--acc)"); pk(X(i) * W / (W - 26), 0, on);
+    setFig("evoF", on ? fdate(p.date) + (p.est ? ", estimé" : "") : "Gain sur tes versements", seur(g), p.invested > 0 ? `${pct(g / p.invested)} sur ${eur(p.invested)} versés` : "Aucun versement à cette date", sign(g));
+    $("#evVal").textContent = eur(p.value); $("#evInv").textContent = eur(p.invested); $("#evT").textContent = "Par enveloppe" + (on ? `, ${fdate(p.date)}` : "");
+    B.forEach(b => { const v = p.kinds[b.dataset.k] || 0; b.querySelector("small").textContent = pc0(Math.round(v / tot * 100) / 100); b.querySelector("b").textContent = eur(v) });
   };
   show(z - 1, false);
-  scrub(box, x => show(P.reduce((k, p, i) => Math.abs(X(i) - x) < Math.abs(X(k) - x) ? i : k, 0), true), () => { if (box.isConnected) show(z - 1, false) });
-  $("#sheetB").querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { setPref("evo", b.dataset.v); route() });
+  const near = f => x => show(P.reduce((k, p, i) => Math.abs(X(i) * f - x) < Math.abs(X(k) * f - x) ? i : k, 0), true), end = () => { if ($("#evV") && z) show(z - 1, false) };
+  scrub($("#evV"), near(1), end); scrub($("#evK"), near(W / (W - 26)), end);
+  B.forEach(b => b.onclick = () => { const on = b.getAttribute("aria-pressed") != "true"; B.forEach(x => x.setAttribute("aria-pressed", on && x == b)); $(".strata").classList.toggle("sel", on); document.querySelectorAll("#evK g[data-k]").forEach(q => q.style.opacity = on && q.dataset.k != b.dataset.k ? .22 : 1) });
+  $("#sheetB").querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { setPref("evo", b.dataset.v); const y = $("#sheetB").scrollTop; route(); $("#sheetB").scrollTop = y });
 }
 
 /* ---------------------------------------------------------------- performance, frais, revenus */
@@ -733,13 +763,27 @@ function tax() {
 }
 
 /* ---------------------------------------------------------------- calendrier */
+/* Début de l'attente d'un jalon : première mensualité d'un crédit, lancement d'un produit structuré, dernier anniversaire
+   d'un compte à terme, sinon ouverture du compte. null si l'export ne le dit pas : le jalon s'affiche alors sans jauge. */
+function startOf(m) {
+  const loan = ((O.wealth && O.wealth.loans) || []).find(l => l.id === m.account_id), a = O.accounts.find(x => x.id === m.account_id);
+  if (loan) return loan.first || null;
+  if (!a) return null;
+  if (m.kind == "retrait") { const d = D(m.date); return `${d.getFullYear() - 1}${m.date.slice(4)}`.replace("-02-29", "-02-28") }
+  const p = a.positions.find(q => m.title.endsWith(" : " + q.name));
+  return p ? (p.struct && p.struct.terms && p.struct.terms.start) || null : a.opened || null;
+}
 function calendar() {
-  const M = O.milestones || [], next = M.findIndex(m => !m.overdue && D(m.date) >= new Date(new Date().toDateString()));
+  const M = O.milestones || [], today = new Date(new Date().toDateString() + " 12:00"), next = M.findIndex(m => !m.overdue && D(m.date) >= today);
   const kind = m => m.kind == "echeance" ? "Échéance" : m.kind == "observation" ? (m.likely ? "Rappel probable" : "Observation") : m.kind == "retrait" ? "Sortie sans pénalité" : "Fiscalité";
   if (!M.length) return `<div class="head"><h1>Calendrier</h1><p class="mut">Aucune date à venir : saisis les dates d'ouverture et les échéances dans Cairn, sur l'ordinateur.</p></div>`;
-  return `<div class="head"><h1>Calendrier</h1><p class="mut">${next < 0 ? pl(M.length, "jalon") : "Prochain jalon " + delay(M[next].date)}</p></div><div class="trail">` + M.map((m, i) =>
-    `<details${i == Math.max(next, 0) ? " open" : ""}><summary><span class="st">${stone(m.account_id == null ? 5 : accStone(m.account_id), i == next ? 50 : 34)}</span><span class="n"><small class="${m.overdue ? "neg" : "mut"}">${fdate(m.date)}, ${m.overdue ? "dépassé" : delay(m.date)}</small>${E(m.title)}</span></summary>
-    <div class="in"><p>${txt(m.detail)}</p>${note(`${kind(m)}, ${E(m.account)}${m.value ? `, ${eur(m.value)}` : ""}`)}</div></details>`).join("") + `</div>`;
+  return `<div class="head"><h1>Calendrier</h1><p class="mut">${next < 0 ? pl(M.length, "jalon") : "Prochain jalon " + delay(M[next].date)}</p></div><div class="ripe">` + M.map((m, i) => {
+    const s = startOf(m), a = s && +D(s), b = +D(m.date), f = s && b > a ? Math.max(0, Math.min(1, (today - a) / (b - a))) : m.overdue ? 1 : null, w = 46;
+    return `<details${i == Math.max(next, 0) ? " open" : ""}><summary><span class="hd"><span class="t">${E(m.title)}</span>${f == null ? "" : `<b>${Math.floor(f * 100)} %</b>`}</span>
+      ${f == null ? "" : `<span class="bar2${m.overdue ? " late" : ""}" style="--f:${f.toFixed(4)}"><i></i>${stone(accStone(m.account_id), w, `left:clamp(0px, calc(${(f * 100).toFixed(2)}% - ${w / 2}px), calc(100% - ${w}px))`)}</span>`}
+      <span class="ft"><span>${fdate(m.date)}</span><span class="${m.overdue ? "neg" : ""}">${m.overdue ? "dépassé" : delay(m.date)}</span></span></summary>
+      <div class="in"><p>${txt(m.detail)}</p>${note(`${kind(m)}, ${E(m.account)}${m.value ? `, ${eur(m.value)}` : ""}${s ? `. Jauge depuis le ${fdate(s)}` : ""}`)}</div></details>`;
+  }).join("") + `</div>`;
 }
 
 /* ---------------------------------------------------------------- démarrage */

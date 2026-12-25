@@ -128,7 +128,7 @@ class T(unittest.TestCase):
         "accounts[].flows[].amount", "accounts[].flows[].label", "accounts[].institution", "accounts[].holder", "accounts[].joint_share",
         "accounts[].positions[].name", "accounts[].positions[].qty", "accounts[].positions[].price", "accounts[].positions[].price_date",
         "accounts[].positions[].value", "accounts[].positions[].gain", "accounts[].positions[].avg_cost", "accounts[].positions[].cls",
-        "accounts[].positions[].isin", "accounts[].positions[].stale", "accounts[].positions[].maturity", "accounts[].positions[].struct",
+        "accounts[].positions[].isin", "accounts[].positions[].stale", "accounts[].positions[].maturity", "accounts[].positions[].struct", "accounts[].positions[].struct.terms.start",
         "milestones[].date", "milestones[].account", "milestones[].account_id", "milestones[].kind", "milestones[].title", "milestones[].event",
         "milestones[].detail", "milestones[].overdue", "milestones[].days", "milestones[].value",
         "allocation.base", "allocation.amount", "allocation.out", "allocation.rows[].cls", "allocation.rows[].value",
@@ -167,7 +167,7 @@ class T(unittest.TestCase):
         "income.labels", "income.years[].year", "income.years[].total", "income.years[].kinds", "income.accounts[].name",
         "income.accounts[].rate", "wealth.points[].net", "wealth.points[].debt", "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
         "wealth.properties[].share", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
-        "wealth.properties[].debt", "wealth.loans[].name", "wealth.loans[].rate", "wealth.loans[].share", "wealth.loans[].end",
+        "wealth.properties[].debt", "wealth.loans[].id", "wealth.loans[].first", "wealth.loans[].name", "wealth.loans[].rate", "wealth.loans[].share", "wealth.loans[].end",
         "wealth.loans[].balance", "wealth.loans[].monthly",
     )
 
