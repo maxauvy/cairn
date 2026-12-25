@@ -1,6 +1,6 @@
 /* Hors connexion : garde les fichiers de la page (jamais les données, qui sont dans localStorage).
    Change VERSION à chaque modification de la page pour que les téléphones la mettent à jour. */
-const VERSION = "cairn-mobile-9";
+const VERSION = "cairn-mobile-10";
 const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png",
   "font/geologica.woff2", ...[0, 1, 2, 3, 4, 5].map(i => `galets/galet-${i}.webp`)];
 
