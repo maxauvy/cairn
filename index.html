@@ -215,21 +215,40 @@ td select{padding:5px 7px}
 .settings label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13.5px}.settings label.chk input{width:auto}
 .hint{padding:12px 16px;border-radius:var(--r-m);background:var(--warn-bg);color:var(--warn);font-size:13.5px}
 
-.viz{display:flex;flex-wrap:wrap;gap:28px;align-items:stretch}
-.viz .cm{flex:1 1 220px;display:flex;flex-direction:column;align-items:center;gap:10px}
-.viz .cm h3{font:600 14px var(--sans);margin:0}
-.viz .cm svg{width:100%;max-width:280px;height:auto;display:block;margin-top:auto}
-.viz .nx{flex:1.3 1 300px;display:flex;flex-direction:column;gap:12px;padding-left:28px;border-left:1px solid var(--line);justify-content:center}
+/* objectifs : deux cairns à la même échelle, puis une jauge par classe */
+.duo2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px 64px;align-items:start}
+#t_alloc,#t_proj{font-size:15.5px}
+#t_alloc h2,#t_proj h2{font-size:28px;letter-spacing:-.02em;margin:0}#t_alloc .acchead h2,#t_proj .acchead h2{font-size:38px;letter-spacing:-.03em}
+#t_alloc p.sub,#t_proj p.sub{margin:6px 0 16px;font-size:15px}
+#t_alloc .part,#t_proj .part{padding-top:56px}
+.piles{position:sticky;top:104px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px);align-items:end;padding:12px 0 10px}
+.piles figure{margin:0;text-align:center}.piles figcaption{margin-top:26px;font-weight:500}
+.pile{position:relative;width:100%}
+.pile img{position:absolute;max-width:none;filter:drop-shadow(0 4px 4px rgba(14,30,26,.3))}
+.pile::before{content:"";position:absolute;left:-3%;right:-3%;bottom:-13px;height:28px;border-radius:50%;background:radial-gradient(closest-side,rgba(14,30,26,.42),rgba(14,30,26,0))}
+.aims{list-style:none;margin:0;padding:0}.aims li{padding:12px 0}.aims li:first-child{padding-top:0}
+.aims .ln{display:flex;align-items:center;justify-content:space-between;gap:6px 14px}
+.aims .nm{display:flex;align-items:center;gap:12px;min-width:0;font-weight:500}.aims .nm i{flex:0 0 36px;display:flex;justify-content:center}
+.aims .to{display:flex;align-items:center;gap:7px;white-space:nowrap;color:var(--mut)}.aims .to b{font-weight:500;color:var(--ink)}
+.aims .ft{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 14px;font-size:14px;color:var(--mut)}
+.jauge{position:relative;height:22px;margin:7px 0 6px;border-radius:11px;background:var(--sunk);box-shadow:var(--dent)}
+.jauge i{position:absolute;left:0;top:0;bottom:0;border-radius:11px}
+.jauge b{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;border-radius:2px;background:var(--ink)}
+[data-tg]{width:58px;text-align:right}
+.aimsum{display:flex;justify-content:space-between;padding-top:12px;border-top:1px solid var(--line);font-weight:500}
+#aOffW h3{font-size:17px;font-weight:500;margin:28px 0 0}#aOffW.first h3{margin:0 0 12px}#aOffW.first .note{display:none}#aOffW .note{margin:4px 0 14px}
+#t_alloc .note,#t_proj .note{font-size:14px}
+#aOff{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:0 32px}
+.rows{list-style:none;margin:0;padding:0}
+.rows li,#aOff li{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}
+.rows li>b,#aOff b{font-weight:500}.rows small,#aOff small{display:block;font-size:13.5px;color:var(--mut)}.rows li>b{text-align:right;white-space:nowrap}
+#aOff .to{display:flex;align-items:center;gap:7px;color:var(--mut)}
+.much{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;margin-bottom:16px}
+.much label{font-weight:500}.much .fld{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:500}
+.much .fld input{width:120px;text-align:right;font-size:20px;font-weight:500}
+input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;padding:0;border:0;background:none;accent-color:var(--acc);cursor:pointer}
 #aNote.bad{padding:10px 14px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn);font-weight:500}
 [data-tg][aria-invalid=true]{border-color:var(--neg,var(--warn))}
-.cms{flex:2 1 440px;display:flex;flex-wrap:wrap;gap:20px 28px;align-content:center}
-.cm>div{width:100%;max-width:280px;margin-top:auto}
-#aLeg{flex-basis:100%;list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;font-size:13px}
-#aPlan{display:flex;flex-direction:column;gap:12px}
-.viz .nx .amt{font:500 40px/1 var(--serif)}
-.viz .nx ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
-.viz .nx li{display:flex;justify-content:space-between;gap:12px}
-.viz .nx label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}
 .key i.sw{width:12px;height:8px;border:0;border-radius:2px;background:var(--acc);vertical-align:0}.key i.sw.t{background:var(--neg)}
 .split{display:flex;gap:2px;height:8px;min-width:120px;border-radius:4px;overflow:hidden}.split i{background:var(--acc)}.split i.t{background:var(--neg)}
 #tTax td small,#tProj td small,#t_immo td small,#t_perf td small{display:block;font-size:12px;color:var(--mut)}
@@ -275,14 +294,17 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .figs .s{font-size:12.5px}
 .accnote{border-left:3px solid var(--line);padding:4px 0 4px 14px;color:var(--mut);margin:0 0 24px;max-width:72ch}
 .note{color:var(--mut);font-size:12.5px;margin:12px 0 0;max-width:80ch}
-.gauge{position:relative;height:8px;background:var(--sunk);border-radius:4px;min-width:140px}
-.gauge i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}
-.gauge b{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--ink);border-radius:1px}
 td input.s{width:64px}
 .row label.chk{flex-direction:row;align-items:center;gap:7px;color:var(--ink);font-size:13.5px;padding-bottom:8px}
 .panel .row label{max-width:100%}.panel select{max-width:100%;text-overflow:ellipsis}
 .panel h3{font:600 15px/1.3 var(--serif);margin:22px 0 10px}
-#cP{display:block;width:100%;height:300px}
+#cP{display:block;width:100%;height:380px}
+.pjh{align-items:center}.pjh .total .v{font-size:clamp(46px,6.4vw,84px)}
+#t_proj .stats{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+#t_proj .key{margin-top:12px;font-size:14px}#t_proj .fiche{padding-bottom:28px}#t_proj .fiche h3{margin-top:0}
+.hyp{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 20px;align-items:end;font-size:13.5px}
+.hyp label{display:flex;flex-direction:column;gap:5px;color:var(--mut)}.hyp input:not([type=checkbox]),.hyp select{width:100%!important;text-overflow:ellipsis}
+.hyp .w{grid-column:1/-1}.hyp label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);min-height:40px}
 .key i.g{border-color:var(--warn)}.key i.b{border-top-width:8px;opacity:.3;vertical-align:1px}
 .figs .v.big{font-size:30px}
 .when{display:block;font-size:12px;color:var(--warn);font-weight:500}
@@ -298,21 +320,20 @@ td input.s{width:64px}
 
 /* ---------- repères usuels (onglet Allocation) ---------- */
 .reps details{border-top:1px solid var(--line)}.reps details:last-child{border-bottom:1px solid var(--line)}
-.reps summary{display:grid;grid-template-columns:10px minmax(150px,220px) minmax(0,1fr) auto 12px;gap:14px;align-items:center;padding:13px 4px;cursor:pointer;list-style:none;font-size:14px}
+.reps summary{display:grid;grid-template-columns:10px minmax(150px,250px) minmax(0,1fr) auto 12px;gap:16px;align-items:center;min-height:62px;padding:10px 4px;cursor:pointer;list-style:none;font-size:16px}.reps summary b{font-weight:500}
 .reps summary::-webkit-details-marker{display:none}.reps summary:hover{background:var(--sunk)}
 .reps summary::after{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-4px}
 .reps details[open] summary::after{transform:rotate(-135deg);margin-top:4px}
 .reps .st{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--mut)}.reps .st.ok{background:var(--pos);border-color:var(--pos)}.reps .st.w{background:var(--warn);border-color:var(--warn)}
-.reps .vd{color:var(--mut);font-size:13.5px}.reps .vd.w{color:var(--warn);font-weight:500}
-.reps .kv{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.reps .vd{color:var(--mut);font-size:14.5px}.reps .vd.w{color:var(--warn);font-weight:500}
+.reps .kv{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .reps .rb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;padding:4px 4px 22px 28px}
-.reps .rb p{margin:0 0 8px;font-size:13px;max-width:62ch}
+.reps .rb p{margin:0 0 8px;font-size:14px;max-width:62ch}
 @media(max-width:860px){.reps .rb{grid-template-columns:minmax(0,1fr);padding-left:4px}
   .reps summary{grid-template-columns:10px minmax(0,1fr) auto 12px;gap:4px 12px}.reps .vd{grid-column:2/4;grid-row:2}}
 .reps label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut);margin-top:12px}
 .reps .row{display:flex;gap:12px;flex-wrap:wrap}.reps .row label{flex:1;min-width:100px}
-.reps .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.reps .presets .btn{min-height:34px;padding:6px 14px}
-.reps ul.lst{list-style:none;margin:8px 0 0;padding:0;font-size:13px}.reps ul.lst li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line)}
+.reps ul.lst{list-style:none;margin:8px 0 0;padding:0;font-size:14px}.reps ul.lst li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line)}
 .reps ul.lst li small{display:block;color:var(--mut);font-size:12px}.reps ul.lst li b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .meter{position:relative;height:10px;border-radius:5px;background:var(--sunk);margin:10px 0 28px}
 .meter>i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--acc)}
@@ -364,7 +385,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   .hero{grid-template-columns:minmax(0,1fr);padding-top:16px}
   .card{padding:20px}
   .stats{gap:20px}.way .head .sub{font-size:15px}#cH{height:340px}
-  .two{grid-template-columns:minmax(0,1fr)}.viz .nx{padding-left:0;border-left:0;border-top:1px solid var(--line);padding-top:20px}
+  .two,.duo2{grid-template-columns:minmax(0,1fr)}.piles{position:relative;top:0}#cP{height:320px}#t_alloc .part,#t_proj .part{padding-top:44px}
   .split{grid-template-columns:1fr;gap:28px}
   main,#status,.undo{padding-left:16px;padding-right:16px}
 }
@@ -541,43 +562,44 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <p class="note">Le capital restant dû est calculé d'après le taux, la mensualité et la date de fin, en supposant un taux fixe : compare-le à ton tableau d'amortissement. Après un remboursement anticipé, corrige la date de fin ou les mensualités.</p></div>
 </section>
 
-<section id="t_alloc" class="hide"><div class="acchead"><div><h2>Allocation cible</h2>
-  <p class="sub">Fixe tes propres pourcentages. Une classe sans cible (un livret gardé en épargne de précaution, par exemple) est laissée de côté : les pourcentages se calculent sur les seules classes ciblées.</p></div></div>
-  <div class="figs" id="aKpis"></div>
-  <div class="card block viz" id="aViz">
-    <div class="cms"><div class="cm"><h3>Aujourd'hui</h3><div id="aNow"></div></div>
-      <div class="cm"><h3>Ta cible</h3><div id="aTgt"></div></div>
-      <ul id="aLeg" aria-label="Légende : part actuelle et cible par classe"></ul></div>
-    <div class="nx"><h2 style="margin:0">Répartir un versement ponctuel</h2>
-      <label>Montant à répartir (€)<input id="aAmt" inputmode="decimal" placeholder="ex. 1000" style="width:140px"></label><div id="aPlan"></div></div>
+<section id="t_alloc" class="hide"><div class="acchead"><div><h2>Allocation cible</h2><p class="sub" id="aSub"></p></div>
+    <div class="seg2" id="aPre" role="group" aria-label="Remplir les cibles avec un profil type"></div></div>
+  <div class="duo2">
+    <div class="piles" id="aPiles"></div>
+    <div><ul class="aims" id="aAims"></ul><div class="aimsum" id="aTot"><span>Total des cibles</span><span id="aSum"></span></div><p class="note" id="aNote" role="status"></p>
+      <div id="aOffW"><h3 id="aOffH"></h3><p class="note">Laissées de côté : les pourcentages se calculent sur les seules classes ciblées. Un livret de précaution, par exemple, peut rester sans cible.</p><ul id="aOff"></ul></div></div>
   </div>
-  <div class="card block" id="aSched"></div>
-  <div class="card block" id="aRep"><h2>Repères usuels</h2><p class="sub">Clique sur une ligne pour le détail et les réglages.</p><div class="reps">
+  <div class="duo2 part">
+    <div id="aOne"><h2>Répartir un versement</h2><p class="sub">Il va d'abord aux classes en retard, sans rien vendre.</p>
+      <div class="much"><label for="aAmt">Montant à répartir</label><span class="fld"><input id="aAmt" inputmode="decimal" placeholder="0">€</span><input type="range" id="aRng" min="0" step="100" aria-label="Montant à répartir"></div><div id="aPlan"></div></div>
+    <div id="aSched"></div>
+  </div>
+  <div class="part" id="aRep"><h2>Repères</h2><p class="sub">Des règles de bon sens couramment citées, pas des conseils adaptés à ta situation. Ouvre une ligne pour le détail et les réglages.</p><div class="reps">
     <details><summary><span class="st"></span><b>Épargne de précaution</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aCush"></div></details>
     <details><summary><span class="st"></span><b>Part d'actions</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aHz"></div></details>
     <details><summary><span class="st"></span><b>Rééquilibrage</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aBand"></div></details>
     <details><summary><span class="st"></span><b>Concentration</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aConc"></div></details>
     <details><summary><span class="st"></span><b>Plafonds des comptes</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aCeil"></div></details>
     <details><summary><span class="st"></span><b>Garanties en cas de faillite</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aGar"></div></details></div>
-    <p class="note">Règles de bon sens couramment citées, pas des conseils adaptés à ta situation : à toi de les ajuster.</p></div>
-  <div class="card scroll"><h2>Cibles par classe d'actifs</h2>
-    <table id="tAlloc"></table><p class="note" id="aNote" role="status"></p></div>
+  </div>
 </section>
 
-<section id="t_proj" class="hide"><div class="acchead"><div><h2>Projection du patrimoine</h2>
+<section id="t_proj" class="hide"><div class="acchead"><div><h2>Projection</h2>
   <p class="sub">Simulation mois par mois, à rendement constant par classe. Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div></div>
-  <div class="figs" id="pKpis"></div>
-  <div class="card block"><div class="head"><h2 style="margin:0">Trajectoire</h2><span class="key" id="lP"></span></div><div class="chart"><canvas id="cP" role="img"></canvas><div id="tipP" class="tip"></div></div></div>
-  <div class="two block"><div class="card panel"><h2>Hypothèses</h2><div class="row" id="pForm"></div>
-      <h3>Rendement annuel supposé par classe (%)</h3><div class="row" id="pRet"></div>
-      <p class="note">Simulation à rendement constant, avant impôts et frais non inclus dans les cours. La fourchette applique ± l'écart choisi aux classes non garanties (pas aux livrets, espèces ni fonds euros). Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div>
-  <div class="card scroll"><h2>Étapes</h2><table id="tProj"></table></div></div>
-  <div class="card block" id="pNet"><div class="head"><div><h2>Patrimoine net, avec l'immobilier et les crédits</h2>
-      <div class="sub">Placements projetés ci-dessus, plus les biens, moins le capital restant dû. Une mensualité qui prend fin n'est pas supposée placée.</div></div><span class="key" id="nKey"></span></div>
+  <div class="duo2 pjh"><div class="total" id="pTot"></div>
+    <div><div class="much" id="pMore"><label for="pE">Et si tu versais en plus, chaque mois</label><span class="fld"><input id="pE" inputmode="decimal">€</span><input type="range" id="pRng" min="0" step="25" aria-label="Versement mensuel en plus"></div>
+      <div class="scroll"><table id="tProj"></table></div></div></div>
+  <div class="part"><div class="bleed chart"><canvas id="cP" role="img"></canvas><div id="tipP" class="tip"></div></div><div class="key" id="lP"></div></div>
+  <div class="part"><h2>Hypothèses</h2><p class="sub">Chaque changement recalcule la projection.</p>
+    <div class="fiche duo2"><div><h3>Réglages</h3><div class="hyp" id="pForm"></div></div>
+      <div><h3>Rendement annuel supposé (%)</h3><div class="hyp" id="pRet"></div></div></div>
+    <p class="note" id="pNote"></p></div>
+  <div class="part" id="pNet"><div class="head"><div><h2>Avec l'immobilier et les crédits</h2>
+      <div class="sub" style="font-size:15px">Placements projetés ci-dessus, plus les biens, moins le capital restant dû. Une mensualité qui prend fin n'est pas supposée placée.</div></div><span class="key" id="nKey"></span></div>
     <div id="nChart"></div><div class="row" style="margin-top:14px"><label>Évolution des biens (% par an)<input id="nG" style="width:64px" inputmode="decimal"></label></div>
     <div class="scroll"><table id="tNet"></table></div></div>
-  <div class="card scroll" id="pMatCard"><h2>Échéances prises en compte</h2>
-    <p class="sub">Supports et comptes à durée limitée (produits structurés, tontine…). À leur échéance, la projection réinvestit leur capital selon le réglage « À l'échéance » ci-dessus. Saisis les dates dans « Actifs et cours » (par support) ou dans la fiche du compte. Un produit structuré dont les conditions sont saisies suit son sous-jacent : un indice au rendement de la classe Actions, moins son décrément ; un taux à son niveau du jour (± 1 point dans les scénarios bas et haut). Il sort au premier rappel, à l'objectif de coupons ou à l'échéance, et garde sa valeur d'aujourd'hui jusque-là.</p>
+  <div class="part scroll" id="pMatCard"><h2>Échéances prises en compte</h2>
+    <p class="sub">Supports et comptes à durée limitée (produits structurés, tontine…). À leur échéance, la projection réinvestit leur capital selon le réglage « À l'échéance » ci-dessus. Saisis les dates dans « Actifs et cours » (par support) ou dans la fiche du compte. Un produit structuré dont les conditions sont saisies suit son sous-jacent : un indice au rendement de la classe Actions, moins son décrément ; un taux à son niveau du jour (± 1 point dans les scénarios bas et haut). Il sort au premier rappel, à l'objectif de coupons ou à l'échéance, et garde sa valeur d'aujourd'hui jusque-là.</p>
     <table id="tMat"></table></div>
 </section>
 
@@ -1221,87 +1243,86 @@ function saveSetting(key,patch,msg){const v=Object.assign({},O.settings[key],pat
 
 /* Couleur d'une classe, d'après son rang par valeur. */
 const clsCol=c=>{const e=entries(O.by_class)[0],i=e.findIndex(x=>x[0]==c);return COL[(i>=0?i:e.length+CLASSES.indexOf(c))%COL.length]};
-/* Petit cairn : une pierre par classe, largeur selon la part ; même échelle pour comparer deux cairns. */
-function stones(list,scale,label){
-  const L=list.filter(x=>x.p>0.001).sort((a,b)=>a.p-b.p),H=34,g=5,sway=[5,-4,6,-3,4,-2,3,0];let y=6,s="";
-  L.forEach((x,i)=>{const w=34+226*Math.sqrt(x.p/scale),cx=140+(i==L.length-1?0:sway[i%sway.length]);
-    s+=`<rect x="${cx-w/2}" y="${y}" width="${w}" height="${H}" rx="${H/2}" fill="${clsCol(x.c)}"><title>${E(x.c)} : ${pc0(x.p)}</title></rect>`;
-    if(w>=50)s+=`<text x="${cx}" y="${y+22}" text-anchor="middle" font-size="13" font-weight="600" fill="#fff">${Math.round(x.p*100)} %</text>`;
-    y+=H+g});
-  s+=`<line x1="10" y1="${y+3}" x2="270" y2="${y+3}" stroke="${css("--line")}"/>`;
-  return `<svg viewBox="0 0 280 ${y+8}" role="img" aria-label="${E(label)}">${s}</svg>`;
+/* Une classe garde la pierre qu'elle a dans le cairn de l'Ensemble. STC : teinte de chaque galet, pour les jauges. */
+const STC=["#5E8577","#A08860","#6E7F92","#97705F","#7C7783","#8A8A7F"];
+const clsStone=c=>{const e=entries(O.by_class)[0],i=e.findIndex(x=>x[0]==c);return(i>=0?i:e.length+CLASSES.filter(k=>!e.some(x=>x[0]==k)).indexOf(c))%6};
+/* Petit cairn : une pierre par classe, de surface proportionnelle à sa part. Les cotes sont en % de la largeur ;
+   « k » est l'échelle, commune aux deux cairns pour qu'ils se comparent. */
+const pileK=lists=>94/Math.max(...lists.flat().map(x=>Math.sqrt(x.p*ASP[clsStone(x.c)])),.1);
+function pile(list,k,cap){
+  const L=list.filter(x=>x.p>.001).sort((a,b)=>b.p-a.p);let y=0;
+  const st=L.map((x,i)=>{const g=clsStone(x.c),w=Math.max(16,k*Math.sqrt(x.p*ASP[g])),h=w/ASP[g],b=y;y+=h*.86;return{g,w,h,b,x:50-w/2+(i?SHIFT[g]*60:0)}});
+  const T=Math.max(y+2,10);
+  return `<figure><div class="pile" role="img" aria-label="${E(cap+" : "+(L.map(x=>`${x.c} ${pc0(x.p)}`).join(", ")||"rien"))}" style="aspect-ratio:100/${T.toFixed(1)}">${st.map((s,i)=>
+    `<img src="galets/galet-${s.g}.webp" alt="" draggable="false" title="${E(L[i].c)} : ${pc0(L[i].p)}" style="z-index:${i+1};left:${s.x.toFixed(1)}%;bottom:${(s.b/T*100).toFixed(1)}%;width:${s.w.toFixed(1)}%;height:${(s.h/T*100).toFixed(1)}%;transform:rotate(${i?TILT[s.g]:0}deg)">`).join("")}</div><figcaption>${cap}</figcaption></figure>`;
 }
 function allocViz(al){
-  const v=$("#aViz");v.querySelector(".cms").classList.toggle("hide",!al);
-  if(!al){$("#aPlan").innerHTML=`<p class="sub" style="margin:0">Fixe tes cibles dans le tableau ci-dessous : Cairn comparera ton cairn à ta cible et indiquera comment répartir un versement ponctuel sans rien vendre.</p>`;return}
-  const rows=al.rows.filter(r=>r.target!=null),scale=Math.max(...rows.flatMap(r=>[r.pct,r.target]),0.01);
-  const desc=k=>rows.filter(r=>r[k]>0.001).sort((a,b)=>b[k]-a[k]).map(r=>`${r.cls} ${pc0(r[k])}`).join(", ");
-  $("#aNow").innerHTML=stones(rows.map(r=>({c:r.cls,p:r.pct})),scale,"Aujourd'hui : "+desc("pct"));
-  $("#aTgt").innerHTML=stones(rows.map(r=>({c:r.cls,p:r.target})),scale,"Cible : "+desc("target"));
-  $("#aLeg").innerHTML=rows.slice().sort((a,b)=>b.target-a.target).map(r=>`<li><span class="dot" style="background:${clsCol(r.cls)}"></span>${E(r.cls)} <span class="mut">${pc0(r.pct)} → ${pc0(r.target)}</span></li>`).join("");
-  const plan=rows.filter(r=>r.plan>0.5).sort((a,b)=>b.plan-a.plan),late=rows.slice().sort((a,b)=>(b.target-b.pct)-(a.target-a.pct))[0];
-  const need=al.needed>0.5?` Pour rejoindre exactement la cible sans rien vendre, il faudrait verser ${eur(al.needed,0)}.`:"";
-  let h="";
-  if(plan.length){
-    h+=`<div class="seg" style="margin:0">${plan.map(r=>`<i style="flex:${r.plan};background:${clsCol(r.cls)}" title="${E(r.cls)}"></i>`).join("")}</div>
-    <ul>${plan.map(r=>`<li><span><span class="dot" style="background:${clsCol(r.cls)}"></span>${E(r.cls)}</span><b>${eur(r.plan,0)}</b></li>`).join("")}</ul>`;
-    if(late&&late.target>late.pct)h+=`<p class="sub" style="margin:0">${E(late.cls)} est la classe la plus en retard (${pc0(late.pct)} pour ${pc0(late.target)} visés) : elle est remplie en premier.${al.amount<al.needed?need:""}</p>`;
-  }else h+=`<p class="sub" style="margin:0">Une prime, une épargne à placer ? Indique le montant : Cairn le répartit entre tes classes, les plus en retard d'abord.${need}</p>`;
-  $("#aPlan").innerHTML=h;
+  const amt=al?al.amount:0,rows=al?al.rows.filter(r=>r.target!=null):[];
+  if(!al){const[e,tot]=entries(O.by_class),L=e.map(([c,v])=>({c,p:v/tot}));$("#aPiles").innerHTML=L.length?pile(L,pileK([L]),"Aujourd'hui"):"";$("#aOne").classList.add("hide");return}
+  $("#aOne").classList.remove("hide");
+  const now=rows.map(r=>({c:r.cls,p:r.pct})),aim=rows.map(r=>({c:r.cls,p:r.target})),k=pileK([now,aim]);
+  $("#aPiles").innerHTML=pile(now,k,"Aujourd'hui")+pile(aim,k,"Ta cible");
+  const plan=rows.slice().sort((a,b)=>(b.plan||0)-(a.plan||0)||b.gap-a.gap);
+  $("#aPlan").innerHTML=(amt>0?`<ul class="rows">${plan.map(r=>`<li class="${r.plan>.5?"":"mut"}"><span>${E(r.cls)}${r.after_pct!=null&&r.plan>.5?`<small>${pc0(r.pct)}, puis ${pc0(r.after_pct)} après le versement</small>`:""}</span><b>${eur(r.plan||0,0)}</b></li>`).join("")}</ul>`:"")+
+    (al.needed>.5&&amt<al.needed?`<p class="note">Pour rejoindre exactement la cible sans rien vendre, il faudrait verser ${eur(al.needed,0)}.</p>`:"");
 }
 /* Versements récurrents : déjà fléchés, donc montrés tels quels et comparés à la cible, jamais répartis. */
 function schedViz(){
   const P=O.scheduled,has=P.rows.some(r=>r.target!=null),on=P.rows.filter(r=>r.amount>0.005),off=P.total-P.targeted;
   const lk=`<a href="#rec" style="color:inherit" onclick="tab('rec');return false">Versements récurrents</a>`;
-  let h=`<h2>Déjà programmé chaque mois</h2>`;
-  if(!on.length){$("#aSched").innerHTML=h+`<p class="sub" style="margin:0">Aucun versement récurrent actif. ${lk}</p>`;return}
-  h+=`<p class="sub">${eur(P.total,0)} par mois, répartis selon les supports de chaque versement. ${lk}</p>
-    <div class="seg" role="img" aria-label="${E(on.map(r=>`${r.cls} ${pc0(r.pct)}`).join(", "))}">${on.map(r=>`<i style="flex:${r.amount};background:${clsCol(r.cls)}" title="${E(r.cls)} : ${pc0(r.pct)}"></i>`).join("")}</div>
-    <div class="scroll"><table><tr><th>Classe</th><th>Par mois</th><th>Part du programmé</th>${has?"<th>Part des classes ciblées</th><th>Cible</th>":""}</tr>${P.rows.map(r=>
-      `<tr><td><span class="dot" style="background:${clsCol(r.cls)}"></span>${E(r.cls)}</td><td>${r.amount>0.005?eur(r.amount,0):'<span class="mut">0 €</span>'}</td><td>${pc0(r.pct)}</td>${has?
-      `<td>${r.target==null?'<span class="mut">hors cible</span>':pc0(r.target_pct)}</td><td>${r.target==null?"":pc0(r.target)}</td>`:""}</tr>`).join("")}</table></div>`;
+  let h=`<h2>Déjà programmé</h2>`;
+  if(!on.length){$("#aSched").innerHTML=h+`<p class="sub">Aucun versement récurrent actif. ${lk}</p>`;return}
+  h+=`<p class="sub">${eur(P.total,0)} par mois, selon les supports de chaque versement. ${lk}</p>
+    <ul class="rows">${P.rows.filter(r=>r.amount>.005||r.target!=null).sort((a,b)=>b.amount-a.amount).map(r=>`<li class="${r.amount>.005?"":"mut"}"><span>${E(r.cls)}<small>${!has?`${pc0(r.pct)} du programmé`:r.target==null?`${pc0(r.pct)} du programmé, sans cible`:`${pc0(r.target_pct)} des classes ciblées, pour ${pc0(r.target)} visés`}</small></span><b>${eur(r.amount,0)}</b></li>`).join("")}</ul>`;
   if(has&&off>0.5)h+=`<p class="note">${eur(off,0)} par mois vont vers des classes sans cible : ils ne comptent pas dans la comparaison.</p>`;
   $("#aSched").innerHTML=h;
+}
+/* curseur et champ d'un même montant : le curseur suit le champ, et n'enregistre qu'une fois relâché */
+function slider(r,f,max,save){
+  const v=num0(f.value)||0;r.max=Math.max(max,Math.ceil(v/max)*max);r.value=v;
+  r.oninput=()=>{f.value=+r.value?r.value:""};r.onchange=save;
 }
 /* Cibles : au-delà de 100 %, rien n'est enregistré ; la saisie est gardée dans tgDraft jusqu'à correction. */
 let tgDraft=null;
 const tgRead=()=>{const t={};document.querySelectorAll("[data-tg]").forEach(j=>{const v=j.value.trim();if(v)t[j.dataset.tg]=v});return t};
 const tgSum=t=>Object.values(t).reduce((s,v)=>s+Math.max(0,num0(v)||0),0);
 const tgOver=t=>tgSum(t)>100.05;
-function tgCheck(t,one){
+function tgCheck(t){
   const s=tgSum(t),over=tgOver(t),low=s>0&&s<99.95,f=x=>fr(Math.round(x*100)/100),n=$("#aNote");
   $("#aSum").innerHTML=`<b class="${over?"neg":""}">${f(s)} %</b>`;
   document.querySelectorAll("[data-tg]").forEach(i=>i.setAttribute("aria-invalid",over&&num0(i.value)>0));
   n.classList.toggle("bad",over||low);
   n.textContent=over?`Le total des cibles atteint ${f(s)} % : retire ${f(s-100)} point${s-100>=2?"s":""}. Les cibles ne sont pas enregistrées tant que le total dépasse 100 %.`:
     low?`Le total des cibles est de ${f(s)} % : il manque ${f(100-s)} point${100-s>=2?"s":""}. En attendant, les cibles sont ramenées à 100 % en gardant leurs proportions.`:
-    "Écart positif : il manque de l'argent dans cette classe."+(one?" « À verser » répartit ton versement ponctuel : d'abord les classes les plus en retard, puis selon les cibles.":"");
+    "";
 }
 function allocTab(){
-  const S=O.settings.targets,al=O.allocation,tg=tgDraft||S.targets||{};
-  $("#aKpis").innerHTML=al?fig("Montant ciblé",eur(al.base,0),"classes avec une cible")+
-    fig("Écart à la cible",eur(al.drift,0),`${pc0(al.base?al.drift/al.base:0)} à déplacer pour être pile sur la cible`)+
-    fig("Déjà programmé",eur(O.scheduled.total,0),"par mois, détail ci-dessous")
-    :fig("Aucune cible","—","saisis tes pourcentages dans le tableau")+fig("Déjà programmé",eur(O.scheduled.total,0),"par mois, détail ci-dessous");
-  const one=!!al&&al.amount>0;  /* colonnes du versement ponctuel : seulement si un montant est saisi */
-  const rows=al?al.rows:[];const byc=Object.fromEntries(rows.map(r=>[r.cls,r]));
-  const cls=[...new Set([...rows.map(r=>r.cls),...CLASSES.filter(c=>(O.by_class[c]||0)>0.5),...CLASSES])];
-  let h="<tr><th>Classe</th><th>Valeur</th><th>Actuel</th><th style=\"text-align:left\">Actuel / cible</th><th>Cible</th><th>Écart</th>"+(one?"<th>À verser</th><th>Après versement</th>":"")+"</tr>";
-  cls.forEach(c=>{const r=byc[c],v=O.by_class[c]||0,t=tg[c]??"";const dim=!r&&!v;
-    h+=`<tr class="${dim?"mut":""}"><td><span class="dot" style="background:${dim?"var(--line)":clsCol(c)}"></span>${E(c)}</td><td>${v?eur(v,0):"—"}</td><td>${r&&r.target!=null?pc0(r.pct)+(r.out?'<span class="tag w" title="écart supérieur à la tolérance de ±'+pc0(r.band)+'">hors tolérance</span>':""):'<span class="mut">hors cible</span>'}</td>
-    <td>${r&&r.target!=null?`<div class="gauge" title="actuel ${pc0(r.pct)}, cible ${pc0(r.target)}"><i style="width:${Math.min(100,r.pct*100)}%"></i><b style="left:${Math.min(100,r.target*100)}%"></b></div>`:""}</td>
-    <td><input class="s" data-tg="${E(c)}" value="${fr(t)}" inputmode="decimal" placeholder="—" aria-label="Cible ${E(c)} (%)"> %</td>
-    <td class="${r&&r.gap!=null?(r.gap>=0?"pos":"neg"):""}">${r&&r.gap!=null?(r.gap>=0?"+":"")+eur(r.gap,0):""}</td>
-    ${one?`<td>${r&&r.plan!=null?(r.plan>0.5?`<b>${eur(r.plan,0)}</b>`:'<span class="mut">0 €</span>'):""}</td><td>${r&&r.after_pct!=null?pc0(r.after_pct):""}</td>`:""}</tr>`});
-  h+=`<tr><td><b>Total des cibles</b></td><td></td><td></td><td></td><td id="aSum"></td><td></td>${one?"<td></td><td></td>":""}</tr>`;
-  $("#tAlloc").innerHTML=h;
-  tgCheck(tg,one);
-  $("#aAmt").value=S.contrib==null||S.contrib===""?"":fr(S.contrib);$("#aAmt").parentElement.classList.toggle("hide",!al);
-  $("#aAmt").onchange=e=>saveSetting("targets",{contrib:e.target.value.trim()||null});
+  const S=O.settings.targets,al=O.allocation,tg=tgDraft||S.targets||{},was=document.activeElement&&document.activeElement.dataset.tg;
+  $("#aSub").textContent=al?`Sur ${eur(al.base,0)} dans les classes ciblées, ${eur(al.drift,0)} (${pc0(al.base?al.drift/al.base:0)}) à déplacer pour être pile sur la cible.`:
+    "Donne un pourcentage à chaque classe, ou pars d'un profil type : Cairn comparera ton cairn à ta cible et dira comment répartir un versement.";
+  const num=t=>Object.fromEntries(Object.entries(t).map(([c,v])=>[c,num0(v)]).filter(x=>x[1]>0)),same=(a,b)=>{a=num(a);b=num(b);return Object.keys({...a,...b}).every(c=>a[c]===b[c])};
+  $("#aPre").innerHTML=Object.keys(PRESETS).map(k=>{const d=Object.entries(PRESETS[k]).map(([c,v])=>c+" "+v+" %").join(", "),on=same(tg,PRESETS[k]);
+    return `<button data-preset="${k}" class="${on?"on":""}" aria-pressed="${on}" title="${d}" aria-label="Profil ${k} : ${d}">${k[0].toUpperCase()+k.slice(1)}</button>`}).join("");
+  const rows=al?al.rows.filter(r=>r.target!=null).sort((a,b)=>b.target-a.target):[],inp=c=>`<input data-tg="${E(c)}" value="${fr(tg[c]??"")}" inputmode="decimal" placeholder="0" aria-label="Cible ${E(c)} (%)">`;
+  $("#aAims").innerHTML=rows.map(r=>{const g=clsStone(r.cls),w=x=>Math.min(100,x*100).toFixed(1);
+    return `<li><div class="ln"><span class="nm"><i>${galet(g,34)}</i><span>${E(r.cls)}</span></span><span class="to"><b>${pc0(r.pct)}</b> pour ${inp(r.cls)} % visés</span></div>
+      <div class="jauge" role="img" aria-label="actuel ${pc0(r.pct)}, cible ${pc0(r.target)}"><i style="width:${w(r.pct)}%;background:${STC[g]}"></i><b style="left:${w(r.target)}%"></b></div>
+      <div class="ft"><span>${eur(O.by_class[r.cls]||0,0)}${r.out?`<span class="tag w" title="écart supérieur à la tolérance de ±${pc0(r.band)}">hors tolérance</span>`:""}</span><span>${Math.abs(r.gap)<.5?"pile sur la cible":r.gap>0?`il manque ${eur(r.gap,0)}`:`${eur(-r.gap,0)} de trop`}</span></div></li>`}).join("");
+  const inn=new Set(rows.map(r=>r.cls)),val=c=>O.by_class[c]||0,off=[...new Set([...CLASSES,...Object.keys(O.by_class)])].filter(c=>!inn.has(c)).sort((a,b)=>val(b)-val(a));
+  $("#aOffW").classList.toggle("hide",!off.length);$("#aOffW").classList.toggle("first",!al);$("#aOffH").textContent=al?"Classes sans cible":"Tes classes";
+  $("#aOff").innerHTML=off.map(c=>`<li><span><b class="${val(c)>.5?"":"mut"}">${E(c)}</b>${val(c)>.5?`<small>${eur(val(c),0)}</small>`:""}</span><span class="to">${inp(c)} %</span></li>`).join("");
+  tgCheck(tg);$("#aTot").classList.toggle("hide",!al&&!tgSum(tg));
+  const save=()=>saveSetting("targets",{contrib:$("#aAmt").value.trim()||null});
+  $("#aAmt").value=S.contrib==null||S.contrib===""?"":fr(S.contrib);$("#aAmt").onchange=save;slider($("#aRng"),$("#aAmt"),10000,save);
   allocViz(al);schedViz();repTab();
-  document.querySelectorAll("[data-tg]").forEach(i=>{i.oninput=()=>tgCheck(tgRead(),one);
+  document.querySelectorAll("[data-tg]").forEach(i=>{i.oninput=()=>tgCheck(tgRead());if(i.dataset.tg==was)i.focus({preventScroll:true});
     i.onchange=()=>{const t=tgRead();if(tgOver(t)){tgDraft=t;toast("Cibles non enregistrées : le total dépasse 100 %");return}
       tgDraft=null;saveSetting("targets",{targets:t},"Cibles enregistrées")}});
+  document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{
+    if(b.classList.contains("on"))return;
+    const has=Object.values(S.targets||{}).some(v=>num0(v)>0);
+    if(has&&!confirm(`Remplacer tes cibles actuelles par le profil ${b.dataset.preset} ?`))return;
+    tgDraft=null;saveSetting("targets",{targets:Object.fromEntries(Object.entries(PRESETS[b.dataset.preset]).map(([c,v])=>[c,String(v)]))},`Cibles du profil ${b.dataset.preset} appliquées`)});
 }
 
 /* Repères usuels : épargne de précaution, part d'actions selon l'horizon, seuil de rééquilibrage « 5/25 ». */
@@ -1337,8 +1358,7 @@ function repTab(){
     H?`${Math.round(H.low*100)} à ${Math.round(H.high*100)} %`:"—",
     `<ul class="lst"><li><span>Actions et non coté aujourd'hui</span><b>${rk==null?"—":pc0(rk)}</b></li><li><span>Dans ta cible</span><b>${rt==null?"—":pc0(rt)}</b></li></ul>
     <label>Année du besoin<input id="aHzY" value="${S.horizon||""}" placeholder="${H&&H.source=="PER"?H.year:"ex. "+(new Date().getFullYear()+15)}" inputmode="numeric" style="width:110px"></label>`,
-    `<p class="mut">${H?`Besoin de l'argent en ${H.year}${H.source=="PER"?" (échéance du PER)":""}, dans ${pl(H.years,"an")}. `:""}Repère courant : moins de 3 ans en placements garantis, 3 à 8 ans en mixte, plus de 8 ans surtout en actions.</p>
-    <p class="mut">Remplir les cibles avec un profil type :</p><div class="presets">${Object.keys(PRESETS).map(k=>`${(()=>{const d=Object.entries(PRESETS[k]).map(([c,v])=>c+" "+v+" %").join(", ");return `<button class="btn" data-preset="${k}" title="${d}" aria-label="Profil ${k} : ${d}">Profil ${k}</button>`})()}`).join("")}</div>`);
+    `<p class="mut">${H?`Besoin de l'argent en ${H.year}${H.source=="PER"?" (échéance du PER)":""}, dans ${pl(H.years,"an")}. `:""}Repère courant : moins de 3 ans en placements garantis, 3 à 8 ans en mixte, plus de 8 ans surtout en actions.</p>`);
   const ba=S.band_abs??5,br=S.band_rel??25,nout=al?al.out.length:0;
   rep("aBand",!al?"":nout?"w":"ok",!al?"Fixe d'abord tes cibles":nout?"Hors tolérance : "+al.out.join(", "):"Toutes les classes sont dans la tolérance",al?`${nout} sur ${al.rows.filter(r=>r.target!=null).length}`:"—",
     `<div class="row"><label>Écart en points<input id="aBA" value="${fr(ba)}" inputmode="decimal"></label><label>Écart relatif (%)<input id="aBR" value="${fr(br)}" inputmode="decimal"></label></div>`,
@@ -1373,10 +1393,6 @@ function repTab(){
   $("#aHzY").onchange=e=>saveSetting("targets",{horizon:keep(e.target.value)},"Horizon enregistré");
   $("#aBA").onchange=e=>saveSetting("targets",{band_abs:keep(e.target.value)??0},"Seuil enregistré");
   $("#aBR").onchange=e=>saveSetting("targets",{band_rel:keep(e.target.value)??0},"Seuil enregistré");
-  document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{
-    const has=Object.values(S.targets||{}).some(v=>num0(v)>0);
-    if(has&&!confirm(`Remplacer tes cibles actuelles par le profil ${b.dataset.preset} ?`))return;
-    tgDraft=null;saveSetting("targets",{targets:Object.fromEntries(Object.entries(PRESETS[b.dataset.preset]).map(([c,v])=>[c,String(v)]))},`Cibles du profil ${b.dataset.preset} appliquées`)});
 }
 
 /* Hypothèses de projection : enregistrées pendant la frappe, après une courte pause (si la valeur est un nombre
@@ -1395,26 +1411,30 @@ function projField(i,k,get){
 }
 function projTab(){
   const P=O.projection,S=O.settings.projection,last=P.points[P.points.length-1];
-  $("#pKpis").innerHTML=fig(`Dans ${P.years} ans (${last.year})`,eur(P.final,0),`fourchette ${eur(last.low,0)} à ${eur(last.high,0)}`)+
-    fig("En euros d'aujourd'hui",eur(P.final_real,0),`inflation ${fr(S.inflation)} % par an`)+
-    fig("Total apporté",eur(P.contributed,0),`patrimoine actuel + ${eur(P.monthly_contrib,0)}/mois`)+
-    fig("Objectif",P.goal?(P.goal_reached?fdate(P.goal_reached):"non atteint"):"—",
+  const st=(l,v,s,c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}<span>${s}</span></dd></div>`;
+  $("#pTot").innerHTML=`<div class="l">Dans ${P.years} ans, en ${last.year}</div><div class="v">${eur(P.final,0)}</div><div class="parts">entre ${eur(last.low,0)} et ${eur(last.high,0)} selon les rendements</div><dl class="stats">`+
+    st("En euros d'aujourd'hui",eur(P.final_real,0),`inflation de ${fr(S.inflation)} % par an`)+
+    st("Total apporté",eur(P.contributed,0),`patrimoine actuel et ${eur(P.monthly_contrib,0)} par mois`)+
+    st("Objectif",P.goal?(P.goal_reached?fdate(P.goal_reached):"non atteint"):"—",
       P.goal?`${eur(P.goal,0)} ${P.goal_real?"en euros d'aujourd'hui":"courants"}${P.goal_mode=="swr"?` (${fr(Math.round(100/num0(S.swr)*10)/10)} × tes dépenses annuelles)`:""}${P.goal_reached?"":` en ${P.years} ans`}`:
-      P.goal_mode=="swr"?"saisis tes dépenses mensuelles dans l'onglet Allocation":"saisis un montant dans les hypothèses",P.goal&&P.goal_reached?"pos":"");
+      P.goal_mode=="swr"?"saisis tes dépenses mensuelles dans Allocation, Repères":"saisis un montant dans les hypothèses",P.goal&&P.goal_reached?"pos":"")+`</dl>`;
   /* pendant une saisie dans les hypothèses, les champs restent en place : leur reconstruction ferait perdre le focus */
   const typing=$("#pForm").contains(document.activeElement)||$("#pRet").contains(document.activeElement);
+  if(document.activeElement!=$("#pE"))$("#pE").value=num0(S.extra)?fr(S.extra):"";
+  slider($("#pRng"),$("#pE"),1000,()=>projSave("extra",$("#pE"),i=>i.value.trim()||"0"));
   if(!typing){
   $("#pForm").innerHTML=`<label>Horizon (ans)<input id="pY" value="${S.years}" style="width:64px" inputmode="numeric"></label><label>Inflation (%)<input id="pI" value="${fr(S.inflation)}" style="width:64px" inputmode="decimal"></label>
-  <label>Fourchette (± points)<input id="pS" value="${fr(S.spread)}" style="width:64px" inputmode="decimal"></label><label>Versement mensuel en plus (€)<input id="pE" value="${fr(S.extra)}" style="width:100px" inputmode="decimal"></label>
-  <label>Objectif<select id="pGM"><option value="amount" ${S.goal_mode!="swr"?"selected":""}>montant saisi</option><option value="swr" ${S.goal_mode=="swr"?"selected":""}>vivre de ses placements (règle des 4 %)</option></select></label>
+  <label>Fourchette (± points)<input id="pS" value="${fr(S.spread)}" style="width:64px" inputmode="decimal"></label>
+  <label class="w">Objectif<select id="pGM"><option value="amount" ${S.goal_mode!="swr"?"selected":""}>montant saisi</option><option value="swr" ${S.goal_mode=="swr"?"selected":""}>vivre de ses placements (règle des 4 %)</option></select></label>
   ${S.goal_mode=="swr"?`<label>Retrait annuel (%)<input id="pSW" value="${fr(S.swr)}" style="width:64px" inputmode="decimal"></label>`:
   `<label>Montant (€)<input id="pG" value="${S.goal?fr(S.goal):""}" placeholder="aucun" style="width:110px" inputmode="decimal"></label><label class="chk"><input type="checkbox" id="pGR" ${S.goal_real?"checked":""}> en euros d'aujourd'hui</label>`}
-  <label>À l'échéance d'un support<select id="pRI"><option value="target" ${S.reinvest!="cash"?"selected":""}>réinvesti selon la cible (ou la répartition actuelle)</option><option value="cash" ${S.reinvest=="cash"?"selected":""}>laissé en liquidités (0 %)</option></select></label>`;
+  <label class="w">À l'échéance d'un support<select id="pRI"><option value="target" ${S.reinvest!="cash"?"selected":""}>réinvesti selon la cible (ou la répartition actuelle)</option><option value="cash" ${S.reinvest=="cash"?"selected":""}>laissé en liquidités (0 %)</option></select></label>`;
   const used=CLASSES.filter(c=>(O.by_class[c]||0)>0.5||(P.final_by_class[c]||0)>0.5);
-  $("#pRet").innerHTML=used.map(c=>`<label>${E(c)}<input data-ret="${E(c)}" value="${fr(S.returns[c])}" style="width:64px" inputmode="decimal"></label>`).join("")+
-    `<span style="flex-basis:100%;height:0"></span><p class="note" style="margin:0">Le versement en plus suit ton allocation cible si tu en as une, sinon la répartition actuelle. Les versements récurrents suivent leur propre répartition et s'arrêtent à leur date de fin.${S.goal_mode=="swr"?" Règle des 4 % : un capital de 25 fois ses dépenses annuelles permet en général d'en retirer 4 % par an, revalorisés de l'inflation, pendant 30 ans (étude dite « Trinity », sur les marchés américains) ; 3 à 3,5 % est plus prudent pour une retraite plus longue.":""}</p>`;
+  $("#pRet").innerHTML=used.map(c=>`<label>${E(c)}<input data-ret="${E(c)}" value="${fr(S.returns[c])}" style="width:64px" inputmode="decimal"></label>`).join("");
+  $("#pNote").textContent=`La fourchette applique ± l'écart choisi aux classes non garanties (pas aux livrets, espèces ni fonds euros). Rendements avant impôts, et avant les frais non inclus dans les cours. Le versement en plus suit ton allocation cible si tu en as une, sinon la répartition actuelle. Les versements récurrents suivent leur propre répartition et s'arrêtent à leur date de fin.${S.goal_mode=="swr"?" Règle des 4 % : un capital de 25 fois ses dépenses annuelles permet en général d'en retirer 4 % par an, revalorisés de l'inflation, pendant 30 ans (étude dite « Trinity », sur les marchés américains) ; 3 à 3,5 % est plus prudent pour une retraite plus longue.":""}`;
   }
-  [["#pY","years"],["#pI","inflation"],["#pS","spread"],["#pE","extra"],["#pG","goal"],["#pSW","swr"]].forEach(([s,k])=>$(s)&&projField($(s),k,i=>i.value));
+  [["#pY","years"],["#pI","inflation"],["#pS","spread"],["#pG","goal"],["#pSW","swr"]].forEach(([s,k])=>$(s)&&projField($(s),k,i=>i.value));
+  projField($("#pE"),"extra",i=>i.value.trim()||"0");
   if($("#pGR"))projField($("#pGR"),"goal_real",i=>i.checked);$("#pGM").onchange=e=>{e.target.blur();projSave("goal_mode",e.target,i=>i.value)};projField($("#pRI"),"reinvest",i=>i.value);
   document.querySelectorAll("[data-ret]").forEach(i=>projField(i,"returns",i=>Object.assign({},O.settings.projection.returns,{[i.dataset.ret]:i.value})));
   let h="<thead><tr><th>Année</th><th>Apporté</th><th>Projection</th><th>Euros d'auj.</th></tr></thead>";
@@ -1429,8 +1449,8 @@ function projTab(){
     :`<div class="sub" style="margin-top:4px">Taux constant à ${pc2(m.level)} : ${issue(m.struct.mid)}<br>
     Taux à ${pc2(m.level+m.growth.low)} : ${issue(m.struct.low)}<br>Taux à ${pc2(m.level+m.growth.high)} : ${issue(m.struct.high)}</div>`;
   $("#tMat").innerHTML="<tr><th>Support</th><th style=\"text-align:left\">Compte</th><th>Sortie</th><th>Valeur aujourd'hui</th><th>Valeur estimée à la sortie</th><th style=\"text-align:left\">Ensuite</th></tr>"+
-    M.map(m=>`<tr><td style="text-align:left;white-space:normal;min-width:260px"><b>${E(m.name)}</b>${scen(m)}</td><td style="text-align:left" class="mut">${E(m.account)}</td><td>${fdate(m.end)}${m.struct?`<small class="mut" style="display:block">${{rappel:"rappel",objectif:"remboursement anticipé",perte:"échéance, perte"}[m.struct.mid.kind]||"échéance"}</small>`:""}</td><td>${eur(m.value_now,0)}</td><td>${m.value==null?'<span class="mut">au-delà de l\'horizon</span>':eur(m.value,0)}</td>
-    <td style="text-align:left" class="sub">${m.value==null?"":P.reinvest=="cash"?"à réinvestir : laissé en liquidités dans la projection":"à réinvestir : réparti selon la cible dans la projection"}</td></tr>`).join("");
+    M.map(m=>`<tr><td style="text-align:left;white-space:normal;min-width:260px"><b>${E(m.name)}</b>${scen(m)}</td><td style="text-align:left;white-space:normal;min-width:130px" class="mut">${E(m.account)}</td><td>${fdate(m.end)}${m.struct?`<small class="mut" style="display:block">${{rappel:"rappel",objectif:"remboursement anticipé",perte:"échéance, perte"}[m.struct.mid.kind]||"échéance"}</small>`:""}</td><td>${eur(m.value_now,0)}</td><td>${m.value==null?'<span class="mut">au-delà de l\'horizon</span>':eur(m.value,0)}</td>
+    <td style="text-align:left;white-space:normal;min-width:150px" class="sub">${m.value==null?"":P.reinvest=="cash"?"à réinvestir : laissé en liquidités dans la projection":"à réinvestir : réparti selon la cible dans la projection"}</td></tr>`).join("");
   $("#lP").innerHTML=`<span><i></i>projection</span><span><i class="b"></i>fourchette</span><span><i style="border-top-style:dashed"></i>euros d'aujourd'hui</span><span><i class="d" style="border-top-style:dotted"></i>total apporté</span>`+(P.goal?'<span><i class="g" style="border-top-style:dashed"></i>objectif</span>':"")+((P.maturities||[]).some(m=>m.month)?'<span style="color:var(--warn)">▲ échéance à réinvestir</span>':"");
   $("#cP").setAttribute("aria-label",`Projection sur ${P.years} ans : ${eur(P.final,0)} en ${last.year}, fourchette de ${eur(last.low,0)} à ${eur(last.high,0)}`+(P.goal?`, objectif ${eur(P.goal,0)} ${P.goal_reached?"atteint en "+fdate(P.goal_reached):"non atteint"}`:""));
   projChart();
@@ -1439,25 +1459,28 @@ function projChart(){
   const P=O.projection,pts=P.points,c=$("#cP"),tip=$("#tipP");if(!c.clientWidth)return;
   const dpr=window.devicePixelRatio||1,W=c.clientWidth,Hh=c.clientHeight;c.width=W*dpr;c.height=Hh*dpr;
   const x=c.getContext("2d");x.setTransform(dpr,0,0,dpr,0,0);
-  const pl=64,pr=8,pb=26,pt=12,acc=css("--acc"),line=css("--line"),mut=css("--mut"),warn=css("--warn");
+  const pl=0,pr=0,pb=32,pt=22,mg=Math.max(16,(W-1240)/2+32),acc=css("--acc"),line=css("--line"),mut=css("--mut"),warn=css("--warn"),bg=css("--bg");
   const raw=Math.max(...pts.map(p=>p.high),P.goal||0)/4||1,mag=10**Math.floor(Math.log10(raw)),mx=4*[1,2,2.5,5,10].map(k=>k*mag).find(v=>v>=raw);
   const X=i=>pl+(W-pl-pr)*i/(pts.length-1),Y=v=>pt+(Hh-pb-pt)*(1-v/mx);
   const draw=hov=>{
     x.clearRect(0,0,W,Hh);x.font="12px "+css("--sans");x.lineWidth=1;
-    for(let i=0;i<=4;i++){const v=mx*i/4,y=Math.round(Y(v))+.5;x.strokeStyle=line;x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();x.fillStyle=mut;x.textAlign="right";x.fillText(kfmt(v),pl-10,y+4)}
+    for(let i=0;i<=4;i++){const v=mx*i/4,y=Math.round(Y(v))+.5;x.strokeStyle=line;x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke()}
     const step=Math.ceil(pts.length/(W<600?5:10));x.textAlign="center";x.fillStyle=mut;
     /* la dernière année est toujours affichée ; une année régulière trop proche d'elle est omise */
-    const lx=i=>Math.min(Math.max(X(i),pl+14),W-pr-16),n=pts.length-1,gap=x.measureText("0000").width+12;
-    pts.forEach((p,i)=>{if(i==n||(i%step==0&&lx(n)-lx(i)>=gap))x.fillText(p.year,lx(i),Hh-6)});
+    const lx=i=>Math.min(Math.max(X(i),mg+16),W-mg-16),n=pts.length-1,gap=x.measureText("0000").width+12;let px0=-1e3;
+    pts.forEach((p,i)=>{if(i==n||(i%step==0&&lx(n)-lx(i)>=gap&&lx(i)-px0>=gap)){px0=lx(i);x.fillText(p.year,px0,Hh-8)}});
+    const g=x.createLinearGradient(0,pt,0,Hh-pb);g.addColorStop(0,acc+"24");g.addColorStop(1,acc+"08");x.fillStyle=g;x.beginPath();x.moveTo(0,Hh-pb);pts.forEach((p,i)=>x.lineTo(X(i),Y(p.nominal)));x.lineTo(W,Hh-pb);x.closePath();x.fill();
     x.fillStyle=acc+"2E";x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(i),Y(p.high)):x.moveTo(X(i),Y(p.high)));
     for(let i=pts.length-1;i>=0;i--)x.lineTo(X(i),Y(pts[i].low));x.closePath();x.fill();
     const path=(k,col,w,dash)=>{x.strokeStyle=col;x.lineWidth=w;x.lineJoin="round";x.setLineDash(dash||[]);x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(i),Y(p[k])):x.moveTo(X(i),Y(p[k])));x.stroke();x.setLineDash([])};
     path("contributed",mut,1.5,[2,3]);path("real",acc,1.5,[6,4]);path("nominal",acc,2.5);
+    /* montants, sous leur ligne, détourés du fond */
+    x.textAlign="left";x.lineJoin="round";for(let i=1;i<=4;i++){const v=mx*i/4,y=Y(v)+15;x.strokeStyle=bg;x.lineWidth=4;x.globalAlpha=.8;x.strokeText(kfmt(v),mg,y);x.globalAlpha=1;x.fillStyle=mut;x.fillText(kfmt(v),mg,y)}
     (P.maturities||[]).filter(m=>m.month).forEach(m=>{const[yy,mm]=m.month.split("-").map(Number),i=(yy*12+mm-(pts[0].year*12+(+pts[0].month.slice(5))))/12,px=X(i);
       x.fillStyle=warn;x.beginPath();x.moveTo(px,Hh-pb);x.lineTo(px-5,Hh-pb+7);x.lineTo(px+5,Hh-pb+7);x.closePath();x.fill();
       x.strokeStyle=warn;x.globalAlpha=.35;x.setLineDash([2,3]);x.beginPath();x.moveTo(px,pt);x.lineTo(px,Hh-pb);x.stroke();x.setLineDash([]);x.globalAlpha=1});
     if(P.goal){const y=Y(P.goal);x.strokeStyle=warn;x.lineWidth=1.5;x.setLineDash([4,4]);x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();x.setLineDash([]);
-      const gl=`objectif ${kfmt(P.goal)}`+(P.goal_reached?` · ${mlabel(mi(P.goal_reached))}`:"");x.font="500 12px "+css("--sans");x.textAlign="left";x.lineJoin="round";x.strokeStyle=css("--surf");x.lineWidth=4;x.strokeText(gl,pl+8,y-7);x.fillStyle=warn;x.fillText(gl,pl+8,y-7);x.font="12px "+css("--sans")}
+      const gl=`objectif ${kfmt(P.goal)}`+(P.goal_reached?`, ${mlabel(mi(P.goal_reached))}`:"");x.font="500 12px "+css("--sans");x.textAlign="right";x.lineJoin="round";x.strokeStyle=bg;x.lineWidth=4;x.strokeText(gl,W-mg,y-7);x.fillStyle=warn;x.fillText(gl,W-mg,y-7);x.font="12px "+css("--sans")}
     if(hov!=null){const p=pts[hov],px=X(hov),py=Y(p.nominal);x.strokeStyle=mut;x.lineWidth=1;x.beginPath();x.moveTo(px,pt);x.lineTo(px,Hh-pb);x.stroke();
       x.beginPath();x.arc(px,py,4.5,0,7);x.fillStyle=acc;x.fill();x.lineWidth=2;x.strokeStyle=css("--bg");x.stroke();
       tip.style.display="block";tip.style.left=Math.min(Math.max(px,90),W-90)+"px";tip.style.top=py+"px";
