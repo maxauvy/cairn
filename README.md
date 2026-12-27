@@ -6,7 +6,7 @@ Cairn suit tes placements (PEA, PER, assurance-vie, SCPI, livrets, comptes à te
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/apercu-dark.png">
-  <img alt="Vue d'ensemble de Cairn : patrimoine total, versé, plus-value et montant net d'impôts ; répartition par classe d'actifs dessinée en cairn de pierres ; courbe du patrimoine passé et projeté sur trois ans, avec les dates fiscales." src="docs/apercu-light.png">
+  <img alt="Page Ensemble de Cairn : patrimoine, versé, montant net d'impôts, performance et écart avec l'indice ; répartition par classe d'actifs en cairn de galets ; courbe du patrimoine passé et projeté sur trois ans, avec les dates fiscales." src="docs/apercu-light.png">
 </picture>
 
 <sub>Capture faite sur la base d'exemple (`examples/exemple.json`) avec un an de cours simulés : aucune donnée réelle.</sub>
@@ -14,7 +14,7 @@ Cairn suit tes placements (PEA, PER, assurance-vie, SCPI, livrets, comptes à te
 <!--
 Pour refaire la capture : base d'exemple dans un fichier à part (CAIRN_DB=…), puis
 `CAIRN_MOCK=1 CAIRN_TODAY=<date> python3 cairn.py update` une fois par semaine sur un an pour l'historique,
-`serve` sur cette base, et Chrome headless à 1280×1090, échelle 2, réduit à 1920 px de large
+`serve` sur cette base, et Chrome headless à 1280×1230, échelle 2, réduit à 1920 px de large
 (--blink-settings=preferredColorScheme=1 pour le clair, 0 pour le sombre).
 -->
 
@@ -69,11 +69,13 @@ Le fichier `.claude/launch.json` fixe la commande lancée par l'aperçu de l'éd
 
 ## Utilisation courante
 
+Quatre sections : **Ensemble** (patrimoine, cairn, chemin parcouru et projeté, comptes), **Comptes** (Comptes, Performance, Actifs et cours, Versements récurrents, Immobilier), **Objectifs** (Allocation, Projection) et **Calendrier** (dates à venir et fiscalité). Dans l'Ensemble, une pierre du cairn est une classe, une enveloppe ou une disponibilité, de surface proportionnelle au montant ; un clic dessus donne les comptes qui la composent.
+
 - **Opérations** : bouton « + Opération » (versement, retrait, revenu perçu, cours manuel, nouvel actif, nouveau compte).
 - **Annuler** : la dernière opération est rappelée sous l'en-tête, avec un lien « Annuler » ; on peut remonter ainsi les 50 dernières, une par une (réglages compris). Seules les valeurs changées par l'opération sont rétablies : les cours reçus depuis sont gardés. Si ces valeurs ont changé entre-temps (parts achetées par un versement récurrent, par exemple), l'annulation est refusée et rien n'est modifié. La photo du jour est refaite, pas celles des jours précédents. L'annulation ne s'annule pas, mais une copie de la base est faite avant.
 - **Relevé** : onglet Comptes → « Mettre à jour d'après un relevé » (parts, cours, PRU).
 - **Renommer un compte ou changer son type** : onglet Comptes → choisir le compte → « Réglages du compte ». Les positions et l'historique sont conservés ; changer le type remet le plafond en automatique et, pour un livret, des espèces ou un compte à terme, coupe le suivi de performance.
-- **Versements récurrents** : onglet dédié ; ajoutés seuls à chaque `serve`/`update`, au dernier cours connu, selon une répartition : `prorata`, `cash`, `asset:<id>` ou cible en %. Les SCPI (`whole_units`) accumulent un « latent » converti en parts entières.
+- **Versements récurrents** : Comptes → « Versements récurrents » ; ajoutés seuls à chaque `serve`/`update`, au dernier cours connu, selon une répartition : `prorata`, `cash`, `asset:<id>` ou cible en %. Les SCPI (`whole_units`) accumulent un « latent » converti en parts entières.
 - **Cours** : actifs `auto` avec ISIN → Financial Times (markets.ft.com), puis Boursorama, Euodia et Yahoo Finance en secours. Actifs `manual` (produits structurés, fonds euro, SCPI, livrets) : cours saisi à chaque relevé.
   - L'ISIN est d'abord contrôlé (clé de contrôle), puis cherché sur FT ; la page retenue est mémorisée dans le champ `ticker` (`ft:…`) pour les actualisations suivantes.
   - Un ETF ou un fonds n'est retenu que si sa page FT cite l'ISIN : la recherche FT renvoie un titre approchant quand elle ne trouve pas. FT n'affiche pas l'ISIN des actions : une action n'est retenue que si sa place de cotation correspond au pays de l'ISIN, et son nom est affiché dans « Actifs et cours » pour vérification.
@@ -82,7 +84,7 @@ Le fichier `.claude/launch.json` fixe la commande lancée par l'aperçu de l'éd
   - Euodia sert pour les supports d'assurance vie non cotés (SCI, SC comme Iroko Next), absents de FT et de Boursorama : la fiche `euodia.fr/assurance-vie/support-<ISIN>/` donne la dernière valeur liquidative datée, retenue seulement si la fiche affiche l'ISIN de l'actif et si la valeur a moins de 45 jours. Quand Euodia a fourni le dernier cours (`ticker` en `euodia:…`), il est essayé en premier. Quantalys n'est pas utilisé : ses pages bloquent les requêtes automatiques.
   - Garde-fous : une page Boursorama dont le dernier cours a plus de 45 jours (place de cotation abandonnée) est écartée, tout comme une cotation en devise dont la conversion ne correspond pas à la « valeur indicative » en euros affichée par Boursorama. Quelle que soit la source, un cours plus de 2 fois plus haut ou plus bas que le précédent n'est pas enregistré (erreur d'unité ou de place) ; après une division d'actions, saisir le nouveau cours à la main.
   - Yahoo refuse souvent les requêtes automatiques (HTTP 429) : après un premier refus, il n'est plus interrogé jusqu'à la fin de l'actualisation. De même pour Boursorama s'il répond 403 ou 429.
-- **À surveiller** : un seul encadré en haut de toutes les pages regroupe les points d'attention, triés par urgence : d'abord ce qui est à faire (échéance dépassée, compte à compléter, compte plein qui reçoit encore un versement, montant au-delà d'une garantie), puis ce qui arrive bientôt (échéance ou plafond dans les six mois, cours anciens), enfin les repères dépassés (concentration, allocation). Les trois premiers points sont affichés, les autres repliés ; l'encadré reste déplié si tu l'as ouvert.
+- **À surveiller** : un seul encadré, sous les chiffres de l'Ensemble et en haut des autres pages, regroupe les points d'attention, triés par urgence : d'abord ce qui est à faire (échéance dépassée, compte à compléter, compte plein qui reçoit encore un versement, montant au-delà d'une garantie), puis ce qui arrive bientôt (échéance ou plafond dans les six mois, cours anciens), enfin les repères dépassés (concentration, allocation). Replié, il donne le nombre de points, ceux à faire et leurs sujets ; il reste déplié si tu l'as ouvert.
 - **Actualisation** : « Actualiser les cours » lance la tâche en arrière-plan et ouvre un panneau qui suit chaque étape (versements récurrents, cours actif par actif, photo du jour) avec son journal. La base reste utilisable pendant ce temps : chaque cours est enregistré dès sa réception. À la fin, un récapitulatif « À vérifier » liste les actifs sans cours (avec la raison donnée par chaque site), ceux dont le cours n'a été obtenu qu'après le rejet d'une page ou d'un cours, et les sites qui ont refusé les requêtes. `update` affiche le même journal et le même récapitulatif dans le terminal.
 
 Quand un cours est écarté parce qu'il a plus que doublé ou été divisé par plus de deux depuis la veille, le récapitulatif propose de trancher :
@@ -132,7 +134,7 @@ Onglet **Performance**.
   - les devises sont converties au taux du jour, et les dividendes passés ne sont pas ajoutés ;
   - les livrets et espèces en sont absents, faute de mouvements datés.
 
-  La même évolution, empilée par enveloppe, se trouve dans la vue d'ensemble : « Comptes » → « Par enveloppe ». Les enveloppes estimées surtout sans vrais cours y sont hachurées.
+  La même évolution, empilée par enveloppe, se trouve plus bas sur la même page, sous « Répartition par enveloppe ». Les enveloppes estimées surtout sans vrais cours y sont hachurées.
 - **Frais des supports** : frais courants (ou de gestion, pour un ETF lu sur Boursorama) relevés pendant l'actualisation sur la page FT ou Boursorama, au plus une recherche par mois si rien n'est trouvé. Une saisie est prioritaire ; vider le champ revient à la valeur trouvée. Ils sont déjà déduits des cours. Fonds euros, actions en direct et produits structurés sont comptés sans frais de support.
 - **Frais des contrats** : à saisir, en % par an ; appliqués à tous les supports sauf le fonds euros (rendement annoncé net) et les liquidités.
 - **Coût sur l'horizon** : écart entre la projection des supports détenus et des versements actuels avec et sans ces frais, en prenant les rendements supposés comme des rendements avant frais. L'onglet Projection, lui, n'en déduit aucun. Un frais inconnu compte pour 0 et est signalé.
@@ -153,7 +155,7 @@ Les revenus se saisissent à la main et leur impôt annuel n'est pas calculé. L
 
 ## Immobilier et crédits
 
-Onglet **Immobilier**. Dès qu'un bien ou un crédit est saisi, la vue d'ensemble affiche le patrimoine net : placements + biens − capital restant dû. Les montants se saisissent pour le bien ou le crédit entier, avec ta quote-part en %.
+Onglet **Immobilier**. Dès qu'un bien ou un crédit est saisi, l'Ensemble affiche le patrimoine net : placements + biens − capital restant dû. Les montants se saisissent pour le bien ou le crédit entier, avec ta quote-part en %.
 
 - **Bien** : usage, valeur estimée à la main et date de l'estimation (rappel dans « À surveiller » au bout d'un an), prix et date d'achat facultatifs pour la plus-value. Impôt estimé en cas de vente : aucun pour la résidence principale, sinon plus-value immobilière avec abattements pour durée de détention, sans compter frais d'achat, travaux ni surtaxe.
 - **Crédit amortissable** : le capital restant dû est la valeur actuelle des mensualités restantes, d'après le taux, les mensualités hors assurance et la dernière échéance. Taux fixe supposé : un prêt à taux variable n'est pas suivi exactement.
@@ -198,8 +200,8 @@ Les conditions sont incluses dans les exports ; dans un seed, champ `terms` d'un
 ## Échéances et calendrier fiscal
 
 - **Échéances** : date facultative sur un support (« Actifs et cours », par exemple l'échéance maximale d'un produit structuré) ou sur un compte (fiche du compte : échéance d'un compte à terme, dénouement d'une tontine, départ à la retraite pour un PER). Pour un PER, la date marque seulement le déblocage possible : la projection garde l'argent investi.
-- **Calendrier** (onglet Fiscalité) : dates où la fiscalité devient plus douce, calculées depuis l'ouverture du compte (PEA à 5 ans, assurance-vie à 8 ans, SCPI en direct à 6, 22 et 30 ans), et échéances à venir. Une échéance dépassée d'un support encore détenu reste affichée, pour penser à mettre le compte à jour. Les dates à moins de six mois apparaissent dans l'encadré « À surveiller ».
-- **Guide** (onglet Fiscalité) : règles principales par placement (PEA, assurance-vie, PER, SCPI, livrets, compte à terme, compte-titres, produits structurés, tontine), vérifiées en décembre 2026, avec leurs sources. La fiscalité de la tontine n'est pas décrite faute de source fiable.
+- **Calendrier** (section Calendrier) : dates où la fiscalité devient plus douce, calculées depuis l'ouverture du compte (PEA à 5 ans, assurance-vie à 8 ans, SCPI en direct à 6, 22 et 30 ans), et échéances à venir. Une échéance dépassée d'un support encore détenu reste affichée, pour penser à mettre le compte à jour. Les dates à moins de six mois apparaissent dans l'encadré « À surveiller ».
+- **Guide** (section Calendrier) : règles principales par placement (PEA, assurance-vie, PER, SCPI, livrets, compte à terme, compte-titres, produits structurés, tontine), vérifiées en décembre 2026, avec leurs sources. La fiscalité de la tontine n'est pas décrite faute de source fiable.
 
 Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` ajoutées aux tables `accounts` et `assets`, colonne `terms` à `assets`, colonnes `ceiling`, `institution`, `guarantee`, `holder`, `joint_share` et `rate` à `accounts`). Dans un seed, `maturity` est facultatif sur un compte ou un actif.
 
@@ -239,7 +241,7 @@ PBKDF2-SHA256 (600 000 itérations, sel aléatoire) puis AES-256-GCM, qui détec
 
 [maxauvy.github.io/cairn](https://maxauvy.github.io/cairn/) affiche un export sur le téléphone : patrimoine, biens et crédits, points « À surveiller », courbe et projection avec les jalons, valeur face aux versements, répartition et son évolution par enveloppe, comptes et supports (établissement, titulaire, plafond, garantie), allocation et tolérance, repères (épargne de précaution, horizon, concentration, plafonds, garanties), fiscalité, calendrier. Le cairn de l'accueil se touche ou se parcourt du doigt : chaque pierre est une classe, une enveloppe ou une disponibilité, de surface proportionnelle au montant ; avec un bien immobilier, les placements sont posés sur un rocher dont la part enterrée est ce qui reste dû à la banque. La courbe porte un galet à chaque date à venir ; « Versé » ouvre le gain ou la perte par rapport aux versements et la valeur par enveloppe ; le calendrier montre le chemin déjà fait vers chaque date. L'œil, en haut, masque les montants. Rien ne s'y modifie : les réglages (cibles, dépenses, année du besoin…) se font sur l'ordinateur.
 
-1. Sur l'ordinateur : « Exporter » sous l'en-tête du tableau de bord, puis « Exporter chiffré » avec une phrase de passe (12 caractères au moins, ou « Proposer une phrase de passe »).
+1. Sur l'ordinateur : « Exporter » en bas du tableau de bord, puis « Exporter chiffré » avec une phrase de passe (12 caractères au moins, ou « Proposer une phrase de passe »).
 2. Envoyer le fichier sur le téléphone (AirDrop, iCloud Drive, câble…) et l'ouvrir dans la page avec « Ouvrir un export Cairn », puis saisir la phrase de passe.
 3. Pour mettre à jour : refaire un export et l'ouvrir à la place (menu « … »).
 

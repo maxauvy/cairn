@@ -3051,6 +3051,11 @@ def local_request(host, origin):
     return origin is None or origin.lower() == "http://" + host.lower()  # pas d'Origin : navigation directe, curl
 
 
+# Les seuls autres fichiers servis : la police et les galets, partagés avec la version mobile.
+STATIC = {"/galets/galet-%d.webp" % i: "image/webp" for i in range(6)}
+STATIC["/font/geologica.woff2"] = "font/woff2"
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -3075,6 +3080,8 @@ class H(BaseHTTPRequestHandler):
             return
         if self.path in ("/", "/index.html"):
             return self._send(200, open(os.path.join(HERE, "index.html"), "rb").read(), "text/html; charset=utf-8")
+        if self.path in STATIC:
+            return self._send(200, open(os.path.join(HERE, "mobile", *self.path[1:].split("/")), "rb").read(), STATIC[self.path])
         if self.path == "/api/overview":
             conn = connect()
             try:

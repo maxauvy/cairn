@@ -1030,6 +1030,25 @@ class Serveur(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/op", add)[0], 200)  # sans navigateur (curl)
         self.assertEqual(len(self.req("GET", "/api/overview")[1]["accounts"]), 4)
 
+    def test_static_files(self):
+        """Seuls la police et les six galets sont servis, et seulement au tableau de bord local."""
+        def get(path, **headers):
+            h = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            try:
+                h.request("GET", path, headers=headers)
+                r = h.getresponse()
+                return r.status, r.getheader("Content-Type"), r.read()
+            finally:
+                h.close()
+        page = get("/")[2].decode("utf-8")
+        for path, ctype in dict({"/galets/galet-%d.webp" % i: "image/webp" for i in range(6)}, **{"/font/geologica.woff2": "font/woff2"}).items():
+            with open(os.path.join(ROOT, "mobile", *path[1:].split("/")), "rb") as f:
+                self.assertEqual(get(path), (200, ctype, f.read()), path)
+        self.assertIn("font/geologica.woff2", page)
+        self.assertEqual(get("/galets/galet-0.webp", Host="evil.example")[0], 403)
+        for path in ("/galets/galet-6.webp", "/galets/", "/font/OFL.txt", "/galets/../../cairn.py", "/galets/%2e%2e/app.js", "/data/cairn.db", "/mobile/app.js"):
+            self.assertEqual(get(path)[0], 404, path)
+
 
 class Annulation(unittest.TestCase):
     """Annuler une opération rétablit exactement la base, sans perdre ce qui est arrivé depuis."""
