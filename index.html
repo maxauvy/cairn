@@ -71,13 +71,10 @@ main{max-width:1240px;margin:0 auto;padding:8px 32px 56px}
 .btn:disabled{opacity:.55;cursor:progress}
 .btn.x{border-color:transparent;background:none;box-shadow:none;color:var(--mut);padding:4px 9px;font-size:16px;line-height:1;min-height:0;border-radius:var(--r-s)}
 .btn.x:hover{color:var(--neg);background:var(--sunk)}
-.card{background:var(--glass);border:1px solid var(--card-bd);border-radius:var(--r-l);padding:24px 28px;box-shadow:var(--shadow)}
 .seg2{display:flex;gap:2px;padding:4px;border-radius:999px;background:var(--seg);box-shadow:var(--dent);flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
 .seg2 button{border:0;background:none;color:var(--ink);font:500 14px var(--sans);padding:0 16px;min-height:38px;border-radius:999px;cursor:pointer;white-space:nowrap}
 .seg2 button:hover{color:var(--acc)}
 .seg2 button.on{background:var(--on);color:var(--ink);box-shadow:var(--psh)}
-.chip{display:inline-block;padding:5px 11px;border-radius:999px;background:var(--sunk);color:var(--mut);font-size:13px}
-.chip.pos{background:var(--pos-bg);color:var(--pos);font-weight:600}.chip.neg{background:color-mix(in srgb,var(--neg) 14%,transparent);color:var(--neg);font-weight:600}
 .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin-bottom:16px}
 .head h2{margin:0}.head .sub{margin-top:3px}
 h2{font:500 20px/1.25 var(--serif);letter-spacing:-.01em;margin:0 0 14px}
@@ -129,8 +126,6 @@ section{animation:none}
 .sr{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)}
 
 
-.block{margin-bottom:36px}
-.block>h2{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px}
 
 /* ---------- tableaux ---------- */
 table{width:100%;border-collapse:collapse}
@@ -208,10 +203,10 @@ td select{padding:5px 7px}
 
 /* objectifs : deux cairns à la même échelle, puis une jauge par classe */
 .duo2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px 64px;align-items:start}
-#t_alloc,#t_proj,#t_tax,#t_perf{font-size:15.5px}
-#t_alloc h2,#t_proj h2,#t_tax h2,#t_perf h2{font-size:28px;letter-spacing:-.02em;margin:0}#t_alloc .acchead h2,#t_proj .acchead h2,#t_tax .acchead h2,#t_perf .acchead h2{font-size:38px;letter-spacing:-.03em}
-#t_alloc p.sub,#t_proj p.sub,#t_tax p.sub,#t_perf p.sub{margin:6px 0 16px;font-size:15px}
-#t_alloc .part,#t_proj .part,#t_tax .part,#t_perf .part{padding-top:56px}
+.pg{font-size:15.5px}
+.pg h2{font-size:28px;letter-spacing:-.02em;margin:0}.pg .acchead h2{font-size:38px;letter-spacing:-.03em}
+.pg p.sub{margin:6px 0 16px;font-size:15px}
+.pg .part{padding-top:56px}
 .piles{position:sticky;top:104px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px);align-items:end;padding:12px 0 10px}
 .piles figure{margin:0;text-align:center}.piles figcaption{margin-top:26px;font-weight:500}
 .pile{position:relative;width:100%}
@@ -228,7 +223,7 @@ td select{padding:5px 7px}
 [data-tg]{width:58px;text-align:right}
 .aimsum{display:flex;justify-content:space-between;padding-top:12px;border-top:1px solid var(--line);font-weight:500}
 #aOffW h3{font-size:17px;font-weight:500;margin:28px 0 0}#aOffW.first h3{margin:0 0 12px}#aOffW.first .note{display:none}#aOffW .note{margin:4px 0 14px}
-#t_alloc .note,#t_proj .note,#t_tax .note,#t_perf .note{font-size:14px}
+.pg .note{font-size:14px}
 #aOff{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:0 32px}
 .rows{list-style:none;margin:0;padding:0}
 .rows li,#aOff li{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}
@@ -241,7 +236,7 @@ input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;padding:0;bor
 #aNote.bad{padding:10px 14px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn);font-weight:500}
 [data-tg][aria-invalid=true]{border-color:var(--neg,var(--warn))}
 .key i.sw{width:12px;height:8px;border:0;border-radius:2px;background:var(--acc);vertical-align:0}.key i.sw.t{background:var(--neg)}
-#tTax td small,#tProj td small,#t_immo td small,#t_perf td small{display:block;font-size:12px;color:var(--mut)}
+#tTax td small,#tProj td small,#t_perf td small{display:block;font-size:12px;color:var(--mut)}
 tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 /* calendrier : une jauge par date, du départ à l'échéance, le galet du compte posé dessus */
 #tCal{list-style:none;margin:0;padding:8px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 64px}
@@ -269,6 +264,30 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .kinds{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:0 40px}
 .kinds li{display:flex;align-items:center;gap:14px;min-height:58px;border-top:1px solid var(--line)}.kinds i{flex:0 0 58px;display:flex;justify-content:center}.kinds b{flex:1;font-weight:500}.kinds span{text-align:right}.kinds small{display:block;font-size:13.5px;color:var(--mut)}
 .kinds img{filter:drop-shadow(0 3px 3px rgba(14,30,26,.3))}
+/* actifs et versements : une ligne par élément, ses réglages dessous */
+.its{list-style:none;margin:20px 0 0;padding:0}
+.its>li{display:flex;align-items:flex-start;gap:16px;border-top:1px solid var(--line)}.its>li:last-child{border-bottom:1px solid var(--line)}.its>li.mut{padding:18px 0}
+.its details{flex:1;min-width:0}
+.its summary{display:flex;align-items:center;gap:18px;min-height:78px;padding:10px 0;cursor:pointer;list-style:none}.its summary::-webkit-details-marker{display:none}
+.its summary:hover .n b{color:var(--acc)}
+.its summary>i{flex:0 0 64px;display:flex;justify-content:center}.its img,.mois img{filter:drop-shadow(0 3px 3px rgba(14,30,26,.3))}
+.its summary svg{flex:none;color:var(--mut);transition:transform .2s}.its [open]>summary svg{transform:rotate(90deg)}
+.its .n{flex:1;min-width:0;overflow-wrap:break-word}.its .m{text-align:right;white-space:nowrap}
+.its summary b{display:block;font-size:17px;font-weight:500}.its small{display:block;font-size:14px;color:var(--mut)}
+.its .tag{font-size:13px;margin:4px 6px 0 0}.its .tag.ok{color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,transparent)}.its .tag.ko{color:var(--neg);background:color-mix(in srgb,var(--neg) 12%,transparent)}
+.its .bd{padding:4px 0 26px 82px;font-size:14.5px}.its .bd .hyp{max-width:760px}.its .bd p{margin:16px 0 0;max-width:80ch}.its .why{color:var(--mut);overflow-wrap:anywhere}
+.its>li>.btn{margin-top:19px}.its>li>.sw{flex:none;margin-top:26px}.its .off summary i,.its .off .n,.its .off .m{opacity:.55}.its .nar{display:none}
+/* un mois type : les galets des comptes posés sur le mois, du 1er au 31 */
+.mois{position:relative;margin-top:24px;overflow-x:clip}
+.mois .tr{position:absolute;left:0;right:0;height:13px;border-radius:7px;background:var(--sunk);box-shadow:var(--dent)}
+.mois .pb{position:absolute;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}.mois .pb img{margin-top:-5px}
+.mois .lb{position:absolute;text-align:center;font-size:14px;line-height:1.35}.mois .lb b{display:block;font-size:17px;font-weight:500}
+.mois .lb span{color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* immobilier : la part déjà à soi et celle qui reste à rembourser */
+#t_immo .stats{margin:0}.biens{margin-top:24px}.biens dl{display:flex;flex-wrap:wrap;gap:12px 32px;margin:14px 0 12px}.biens dt{font-size:14px;color:var(--mut)}.biens dd{margin:0;font-weight:500}
+.biens dd span{display:block;font-size:13.5px;font-weight:400;color:var(--mut)}.biens .ln b{font-size:20px}.biens .pt{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:12px 0 8px;background:var(--ref)}.biens .pt i{background:var(--acc)}
+.biens .lk{display:flex;gap:18px}
+#t_immo .key{font-size:14px;margin-top:20px}.key i.sw.r{background:var(--ref)}
 .net{text-align:right}.net b{display:block;font-size:clamp(32px,4vw,44px);line-height:1.1;font-weight:500;letter-spacing:-.035em}.net span{font-size:14px;color:var(--mut)}
 #xPar{margin-top:20px;border-bottom:1px solid var(--line)}
 .tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
@@ -277,29 +296,11 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .fchips button span{opacity:.6;margin-left:6px}.fchips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .search{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;border-radius:999px;background:var(--surf);box-shadow:var(--shadow);border:1px solid var(--card-bd);color:var(--mut);min-width:240px}
 .search input{border:0;background:none;padding:0;flex:1;min-width:0;color:var(--ink);font:14px var(--sans)}.search input:focus{outline:none}.search:focus-within{outline:2px solid var(--acc);outline-offset:2px}
-.cfoot{padding-top:16px;margin-top:4px}
-#tAssets td.n .dot{float:left;margin:6px 9px 0 0}
-#tRec td small{display:block;font-size:12px;color:var(--mut)}#tRec tr.off td{color:var(--mut)}
 input.sw{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;cursor:pointer;padding:0;border:0;vertical-align:middle;transition:background .15s}
 input.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
 input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
-.month{position:relative;height:130px;margin:22px 30px 0;border-top:0}
-.month::before{content:"";position:absolute;left:0;right:0;top:40px;border-top:2px solid var(--line)}
-.month .b0,.month .b1{position:absolute;top:50px;font-size:12px;color:var(--mut)}.month .b0{left:0}.month .b1{right:0}
-.month .pb{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;max-width:140px}
-.month .dy,.month .nm{font-size:12.5px;color:var(--mut)}.month .st{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:26px;justify-content:center}
-.month .st i{display:block;height:22px;border-radius:11px}.month b{font-size:14px}.month .dy,.month b{white-space:nowrap}
-#tRec td.rp{white-space:normal;text-align:left;min-width:170px}
-.nf{align-items:flex-end}
-@media (max-width:860px){.month{height:auto;margin:16px 0 0;display:flex;flex-direction:column;gap:12px}.month::before,.month .b0,.month .b1{display:none}
-  .month .pb{position:static;transform:none;flex-direction:row;max-width:none;gap:12px;text-align:left}.month .st{flex-direction:row}}
 @media (prefers-reduced-motion:reduce){input.sw,input.sw::after{transition:none}}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:9px;vertical-align:1px}
-.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:20px}
-.figs>div{background:var(--surf);border:1px solid var(--card-bd);border-radius:20px;padding:18px 22px;box-shadow:var(--shadow)}
-.figs .l{color:var(--mut);font-size:12.5px}
-.figs .v{font:500 26px/1.15 var(--serif);margin-top:4px}
-.figs .s{font-size:12.5px}
 .accnote{border-left:3px solid var(--line);padding:4px 0 4px 14px;color:var(--mut);margin:0 0 24px;max-width:72ch}
 .note{color:var(--mut);font-size:12.5px;margin:12px 0 0;max-width:80ch}
 td input.s{width:64px}
@@ -312,7 +313,6 @@ td input.s{width:64px}
 .hyp label{display:flex;flex-direction:column;gap:5px;color:var(--mut)}.hyp input:not([type=checkbox]),.hyp select{width:100%!important;text-overflow:ellipsis}
 .hyp .w{grid-column:1/-1}.hyp label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);min-height:40px}
 .key i.g{border-color:var(--warn)}.key i.b{border-top-width:8px;opacity:.3;vertical-align:1px}
-.figs .v.big{font-size:30px}
 .when{display:block;font-size:12px;color:var(--warn);font-weight:500}
 .guide details{border-top:1px solid var(--line)}.guide details:last-of-type{border-bottom:1px solid var(--line)}
 .guide summary{display:flex;align-items:center;gap:14px;min-height:62px;padding:8px 4px;cursor:pointer;list-style:none;font-size:16px;font-weight:500}
@@ -388,9 +388,8 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 
 @media(max-width:860px){
   .hero{grid-template-columns:minmax(0,1fr);padding-top:16px}
-  .card{padding:20px}
   .stats{gap:20px}.way .head .sub{font-size:15px}#cH{height:340px}
-  .duo2,#tCal,.vs{grid-template-columns:minmax(0,1fr)}.piles{position:relative;top:0}#cP{height:320px}#t_alloc .part,#t_proj .part,#t_tax .part,#t_perf .part{padding-top:44px}
+  .duo2,#tCal,.vs{grid-template-columns:minmax(0,1fr)}.piles{position:relative;top:0}#cP{height:320px}.pg .part{padding-top:44px}
   main,#status,.undo{padding-left:16px;padding-right:16px}
 }
 /* en-tête sur deux lignes : la navigation passe dessous */
@@ -400,6 +399,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 }
 @media(max-width:860px){.bar{padding:12px 16px}}
 @media(max-width:560px){#tAcc td.l,#tAcc th.l{display:none}#tAcc .nm{gap:12px}#tAcc .nm>i{flex-basis:44px}#tAcc .nm img{max-width:44px;height:auto!important}#nav svg{display:none}#nav button{font-size:14px;padding:0 4px}.actions .btn{padding:0 15px;font-size:14px;min-height:44px}.brand h1{font-size:20px}}
+@media(max-width:560px){.its summary{gap:12px}.its summary>i{flex-basis:44px}.its summary img{max-width:44px;height:auto!important}.its summary b{font-size:16px}.its .bd{padding-left:0}.its>li>.btn{display:none}.its .nar{display:block}}
 @media(max-width:480px),(min-width:1081px) and (max-width:1220px){.actions .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 #evStart:not(:empty){text-align:center;padding:26px 16px 20px}
 #evStart p{margin:0 auto 14px;max-width:46ch}#evStart small{display:block;margin:12px auto 0;max-width:52ch;color:var(--mut)}#evStart .spin{margin-right:8px}
@@ -460,39 +460,6 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 .link{border:0;background:none;padding:0;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font:inherit}
 .link:hover{color:var(--ink)}
 
-/* ---------- actifs et cours ---------- */
-#tAssets td,#tAssets th{padding-left:8px;padding-right:8px;vertical-align:top;text-align:left}
-#tAssets .px{text-align:right}
-#tAssets td{padding-top:11px;padding-bottom:11px}
-#tAssets tr:has(+tr.struct) td{border-bottom:0;padding-bottom:2px}
-#tAssets tr.struct td{padding-top:0;white-space:normal}
-#tAssets tr.struct td>div{width:0;min-width:100%}
-#tAssets td:first-child,#tAssets th:first-child{padding-left:0}
-#tAssets td:last-child,#tAssets th:last-child{padding-right:0}
-#tAssets td.n{white-space:normal;min-width:180px;max-width:300px;text-align:left}
-#tAssets td.n b{font-weight:600;display:block;line-height:1.35}
-#tAssets .isin{font-size:12px;color:var(--mut);letter-spacing:.02em}
-#tAssets td.px{line-height:1.35}
-#tAssets td.px small{display:block;font-size:12px;color:var(--mut)}
-#tAssets td.st{white-space:normal;text-align:left;min-width:190px;max-width:280px;line-height:1.4}
-#tAssets td.st .tag{margin:0 6px 2px 0}
-#tAssets td.st .tag.ok{color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,transparent)}
-#tAssets td.st .tag.ko{color:var(--neg);background:color-mix(in srgb,var(--neg) 12%,transparent)}
-#tAssets .why{font-size:12px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;margin-top:2px;overflow-wrap:anywhere}
-#tAssets .why.open{-webkit-line-clamp:unset;display:block}
-#tAssets select{max-width:150px}
-#tAssets input[type=date]{width:138px}
-@media(max-width:1000px){
-  #tAssets,#tAssets tbody{display:block}
-  #tAssets tr:first-child{display:none}
-  #tAssets tr{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;padding:16px 0;border-bottom:1px solid var(--line)}
-  #tAssets tr:last-child{border-bottom:0}
-  #tAssets td,#tAssets .px{border:0;padding:0!important;text-align:left;max-width:none!important;min-width:0!important}
-  #tAssets td.n,#tAssets td.st{grid-column:1/-1}
-  #tAssets td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
-  #tAssets select{max-width:100%}
-}
-
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -542,7 +509,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   <div class="duo"><div id="accPick" role="group" aria-label="Choisir un compte"></div><div id="accDetail" class="fiche"></div></div>
 </section>
 
-<section id="t_perf" class="hide"><div class="acchead"><div><h2>Performance</h2>
+<section id="t_perf" class="pg hide"><div class="acchead"><div><h2>Performance</h2>
   <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, combien t'ont-ils versé, et combien te coûtent-ils chaque année ?</p></div></div>
   <div class="duo2 pjh"><div class="total" id="cTot"></div><dl class="stats" id="cStats"></dl></div>
   <div class="part"><div class="head"><div><h2>Face à l'indice</h2><div class="sub" id="cSub"></div></div></div>
@@ -558,16 +525,17 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <p class="note" id="fNote"></p></div>
 </section>
 
-<section id="t_immo" class="hide"><div class="acchead"><div><h2>Immobilier et crédits</h2>
-  <p class="sub">Tes biens et ce qu'il te reste à rembourser, pour connaître ton patrimoine net. Ils restent hors des placements : l'allocation, les repères et l'objectif ne portent que sur tes comptes.</p></div>
-  <div class="acts"><button class="btn" id="bLoan">+ Crédit</button><button class="btn p" id="bProp">+ Bien</button></div></div>
-  <div class="figs" id="iKpis"></div>
-  <div class="card block scroll"><h2>Biens</h2><table id="tProp"></table></div>
-  <div class="card scroll"><h2>Crédits</h2><table id="tLoan"></table>
-    <p class="note">Le capital restant dû est calculé d'après le taux, la mensualité et la date de fin, en supposant un taux fixe : compare-le à ton tableau d'amortissement. Après un remboursement anticipé, corrige la date de fin ou les mensualités.</p></div>
+<section id="t_immo" class="pg hide"><div class="acchead"><div><h2>Immobilier et crédits</h2>
+  <p class="sub">Tes biens et ce qu'il te reste à rembourser, pour connaître ton patrimoine net. Ils restent hors des placements : l'allocation, les repères et l'objectif ne portent que sur tes comptes.</p></div></div>
+  <div class="duo2 pjh"><div class="total" id="iTot"></div><dl class="stats" id="iStats"></dl></div>
+  <div class="part"><div class="head"><h2>Biens</h2><button class="btn" id="bProp">+ Bien</button></div>
+    <div class="key" id="iKey"><span><i class="sw"></i>déjà à toi</span><span><i class="sw r"></i>reste à rembourser</span></div><ul class="vs biens" id="iProp"></ul>
+    <p class="note" id="iTaxN">Impôt estimé sur la plus-value, abattements pour durée de détention compris ; frais d'achat, travaux et surtaxe non pris en compte.</p></div>
+  <div class="part"><div class="head"><h2>Crédits</h2><button class="btn" id="bLoan">+ Crédit</button></div><ul class="vs biens" id="iLoan"></ul>
+    <p class="note" id="iLoanN">Le capital restant dû est calculé d'après le taux, la mensualité et la date de fin, en supposant un taux fixe : compare-le à ton tableau d'amortissement. Après un remboursement anticipé, corrige la date de fin ou les mensualités.</p></div>
 </section>
 
-<section id="t_alloc" class="hide"><div class="acchead"><div><h2>Allocation cible</h2><p class="sub" id="aSub"></p></div>
+<section id="t_alloc" class="pg hide"><div class="acchead"><div><h2>Allocation cible</h2><p class="sub" id="aSub"></p></div>
     <div class="seg2" id="aPre" role="group" aria-label="Remplir les cibles avec un profil type"></div></div>
   <div class="duo2">
     <div class="piles" id="aPiles"></div>
@@ -589,7 +557,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   </div>
 </section>
 
-<section id="t_proj" class="hide"><div class="acchead"><div><h2>Projection</h2>
+<section id="t_proj" class="pg hide"><div class="acchead"><div><h2>Projection</h2>
   <p class="sub">Simulation mois par mois, à rendement constant par classe. Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div></div>
   <div class="duo2 pjh"><div class="total" id="pTot"></div>
     <div><div class="much" id="pMore"><label for="pE">Et si tu versais en plus, chaque mois</label><span class="fld"><input id="pE" inputmode="decimal">€</span><input type="range" id="pRng" min="0" step="25" aria-label="Versement mensuel en plus"></div>
@@ -608,7 +576,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <table id="tMat"></table></div>
 </section>
 
-<section id="t_tax" class="hide"><div class="acchead"><div><h2>Calendrier</h2><p class="sub" id="calSub"></p></div></div>
+<section id="t_tax" class="pg hide"><div class="acchead"><div><h2>Calendrier</h2><p class="sub" id="calSub"></p></div></div>
   <ol id="tCal"></ol><p class="note" id="calNote"></p>
   <div class="part"><div class="head" style="align-items:end"><div><h2>Si tu retirais tout aujourd'hui</h2>
       <p class="sub" style="margin-bottom:0">Ce que rapporterait la clôture de chaque compte, impôts déduits.</p></div><div class="net" id="xNet"></div></div>
@@ -667,18 +635,19 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   </div>
 </section>
 
-<section id="t_assets" class="hide"><div class="acchead"><div><h2>Actifs et cours</h2>
-  <p class="sub">Source « auto » : le cours est cherché par ISIN à chaque actualisation. Source « manuel » : tu saisis le cours quand tu reçois un relevé (structurés, fonds euros, SCPI, livrets).</p></div></div>
+<section id="t_assets" class="pg hide"><div class="acchead"><div><h2>Actifs et cours</h2>
+  <p class="sub">Source « auto » : le cours est cherché par ISIN à chaque actualisation. Source « manuel » : tu saisis le cours quand tu reçois un relevé (structurés, fonds euros, SCPI, livrets).</p></div><div class="acts"><button class="btn" id="bNewAsset">+ Nouvel actif</button></div></div>
   <div class="tools"><div class="fchips" id="aFilt" role="group" aria-label="Filtrer les actifs"></div>
     <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="aQ" type="search" placeholder="Nom ou ISIN" aria-label="Rechercher un actif"></label></div>
-  <div class="card scroll"><table id="tAssets"></table><div class="cfoot"><button class="btn" id="bNewAsset">+ Nouvel actif</button></div></div></section>
+  <ul class="its" id="aList"></ul></section>
 
-<section id="t_rec" class="hide"><div class="acchead"><div><h2>Versements récurrents</h2>
+<section id="t_rec" class="pg hide"><div class="acchead"><div><h2>Versements récurrents</h2>
   <p class="sub">Ajoutés automatiquement à chaque ouverture de l'outil et à chaque actualisation, jusqu'à la date du jour. Ils sont répartis selon la règle choisie, au dernier cours connu : l'écart avec la réalité se corrige à chaque relevé.</p></div></div>
-  <div class="figs" id="rKpis"></div>
-  <div class="card block" id="rMonth"><h2>Un mois type</h2><div class="month" id="rLine" role="img"></div></div>
-  <div class="card scroll block"><h2>Versements programmés</h2><table id="tRec"></table></div>
-  <div class="card"><h2>Nouveau versement récurrent</h2><div class="row nf" id="recForm"></div></div></section>
+  <div class="duo2 pjh"><div class="total" id="rTot"></div><dl class="stats" style="margin:0" id="rStats"></dl></div>
+  <div class="part" id="rMonth"><h2>Un mois type</h2><p class="sub">Du 1<sup>er</sup>, à gauche, au 31, à droite.</p><div class="mois" id="rLine" role="img"></div></div>
+  <div class="part"><h2>Versements programmés</h2><ul class="its" id="rList"></ul></div>
+  <div class="part"><div class="fiche" style="padding-bottom:28px"><h2 style="margin-bottom:18px">Nouveau versement récurrent</h2><div class="hyp" id="recForm"></div></div></div>
+</section>
 </main>
 <footer id="status"></footer>
 
@@ -948,7 +917,7 @@ function prof(){
     if(near>=0)return draw(null,near);let bi=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.abs(X(p.t)-mp);if(d<bd){bd=d;bi=i}});draw(bi)};
   c.onmouseleave=()=>draw();
 }
-addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length){prof();cairn()}if(O&&O.projection)projChart();if(O){evoCards();cmpChart(O.compare.curve)}},120)});
+addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length){prof();cairn()}if(O&&O.projection)projChart();if(O){evoCards();cmpChart(O.compare.curve);recLine()}},120)});
 function selectAcc(){
   const s=$("#accPick"),L=byValue(),none=!L.length;$("#accDetail").classList.toggle("hide",none);
   $("#accSum").textContent=none?"Aucun compte pour l'instant.":`${L.length} compte${L.length>1?"s":""}, ${eur(O.total,0)}`;
@@ -1082,13 +1051,15 @@ function assetState(a){
     const src=m[2],site=SITES[src.split(":")[0]]||src.split(/[: ]/)[0],rest=src.includes(":")?src.slice(src.indexOf(":")+1):"";
     const check=/vérifie le nom/.test(src);
     return `<span class="tag ok">${E(site)}</span>${check?'<span class="tag w" title="FT ne cite pas l\'ISIN des actions : vérifie que le nom correspond">nom à vérifier</span>':""}
-      <span class="sub">${fdate(m[1])}</span>${rest?`<div class="why" title="${E(src)}">${E(rest.replace(/ \(action : vérifie le nom\)/,""))}</div>`:""}`}
+      ${fdate(m[1])}${rest?`<span class="why" title="${E(src)}">, ${E(rest.replace(/ \(action : vérifie le nom\)/,""))}</span>`:""}`}
   if((m=st.match(/^échec (\d{4}-\d{2}-\d{2}) : (.*)$/s)))
-    return `<span class="tag ko">échec</span><span class="sub">${fdate(m[1])}</span><div class="why" title="${E(m[2])}">${E(m[2].split(" | ").join(" · "))}</div>`;
+    return `<span class="tag ko">échec</span>${fdate(m[1])}<br><span class="why">${E(m[2].split(" | ").join(" ; "))}</span>`;
   return `<span class="mut">${st?E(st):"pas encore actualisé"}</span>`;
 }
 /* Filtre de l'onglet Actifs : tous, auto, manuel ou à vérifier, plus une recherche par nom ou ISIN. */
 let AF="all",AQ="";
+const OPEN=new Set(); /* lignes dépliées (actifs, versements), gardées après un enregistrement */
+const keepOpen=()=>document.querySelectorAll("[data-o]").forEach(d=>d.ontoggle=()=>{if(d.isConnected)OPEN[d.open?"add":"delete"](d.dataset.o)});
 const ageD=d=>d?Math.round((new Date(O.today)-new Date(d))/864e5):null;
 const toCheck=a=>a.source=="auto"&&(/^échec/.test(a.last_status||"")||/vérifie le nom/.test(a.last_status||"")||a.price==null||ageD(a.price_date)>7);
 function assets(){
@@ -1100,20 +1071,19 @@ function assets(){
   const nq=AQ.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu,"");
   const list=all.filter(a=>(AF=="all"||(AF=="auto"?a.source=="auto":AF=="manual"?a.source!="auto":toCheck(a)))&&
     (!nq||`${a.name} ${a.isin||""}`.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").includes(nq)));
-  let h="<tr><th>Actif</th><th>Classe</th><th>Source</th><th>Échéance</th><th class='px'>Cours</th><th>Dernière actualisation</th><th></th></tr>";
-  list.forEach(a=>{const old=a.source=="auto"&&ageD(a.price_date)>7;
-  h+=`<tr><td class="n"><span class="dot" style="background:${clsCol(a.cls)}"></span><b>${E(a.name)}</b><span class="isin">${E(a.isin||((a.ticker||"").startsWith("sgx:")?"indice SGX "+a.ticker.slice(4):(a.ticker||"").startsWith("ecb:")?"série BCE "+a.ticker.slice(4):"sans ISIN"))}</span></td>
-  <td data-l="Classe"><select data-ea="${E(a.id)}" data-k="cls" aria-label="Classe de ${E(a.name)}">${cl.map(c=>`<option ${c==a.cls?"selected":""}>${c}</option>`).join("")}</select></td>
-  <td data-l="Source"><select data-ea="${E(a.id)}" data-k="source" aria-label="Source du cours de ${E(a.name)}"><option ${a.source=="auto"?"selected":""}>auto</option><option value="manual" ${a.source!="auto"?"selected":""}>manuel</option></select></td>
-  <td data-l="Échéance"><input type="date" data-ea="${E(a.id)}" data-k="maturity" value="${a.maturity||""}" aria-label="Échéance de ${E(a.name)}" title="date d'échéance maximale (produit structuré…)"></td>
-  <td class="px" data-l="Cours"><b>${a.price==null?'<span class="mut">—</span>':a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price,4)+" €"}</b><small>${a.price_date?fdate(a.price_date):""}${old?' <span class="tag w">ancien</span>':""}</small></td>
-  <td class="st" data-l="Dernière actualisation">${assetState(a)}</td>
-  <td><button class="btn x" data-sp="${E(a.id)}" title="Saisir un cours" aria-label="Saisir un cours pour ${E(a.name)}">Saisir</button></td></tr>`+
-  (a.cls=="Produits structurés"?`<tr class="struct"><td colspan="7">${structLine(a)}</td></tr>`:"")});
-  if(!all.length)h+=`<tr><td colspan="7" class="mut">Aucun actif. Ajoute le premier avec le bouton ci-dessous.</td></tr>`;
-  else if(!list.length)h+=`<tr><td colspan="7" class="mut">Aucun actif ne correspond à ce filtre.</td></tr>`;
-  $("#tAssets").innerHTML=h;
-  document.querySelectorAll("#tAssets .why").forEach(w=>w.onclick=()=>w.classList.toggle("open"));
+  const code=a=>a.isin||((a.ticker||"").startsWith("sgx:")?"indice SGX "+a.ticker.slice(4):(a.ticker||"").startsWith("ecb:")?"série BCE "+a.ticker.slice(4):"sans ISIN");
+  $("#aList").innerHTML=list.map(a=>{const st=a.last_status||"",auto=a.source=="auto",s=a.struct,
+    tags=(auto&&/^échec/.test(st)?'<span class="tag ko">échec de l\'actualisation</span>':"")+(auto&&/vérifie le nom/.test(st)?'<span class="tag w">nom à vérifier</span>':"")+(auto&&a.price_date&&ageD(a.price_date)>7?'<span class="tag w">cours ancien</span>':"")+
+      (s&&s.next_likely?'<span class="tag w">rappel probable</span>':"")+(a.cls=="Produits structurés"&&(!s||s.missing.length)?'<span class="tag w">conditions à saisir</span>':"");
+    return `<li><details data-o="a${E(a.id)}" ${OPEN.has("a"+a.id)?"open":""}><summary><i>${galet(clsStone(a.cls),54)}</i><span class="n"><b>${E(a.name)}</b><small>${E(a.cls)}, ${E(code(a))}</small>${s&&!s.missing.length&&s.next_obs?`<small>prochaine observation le ${fdate(s.next_obs)}</small>`:""}${tags}</span>
+      <span class="m"><b>${a.price==null?"—":a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price,4)+" €"}</b><small>${a.price_date?fdate(a.price_date):"aucun cours"}</small></span>${CHEV}</summary>
+      <div class="bd"><div class="hyp"><label>Classe<select data-ea="${E(a.id)}" data-k="cls" aria-label="Classe de ${E(a.name)}">${cl.map(c=>`<option ${c==a.cls?"selected":""}>${c}</option>`).join("")}</select></label>
+        <label>Source du cours<select data-ea="${E(a.id)}" data-k="source" aria-label="Source du cours de ${E(a.name)}"><option ${auto?"selected":""}>auto</option><option value="manual" ${auto?"":"selected"}>manuel</option></select></label>
+        <label>Échéance (facultatif)<input type="date" data-ea="${E(a.id)}" data-k="maturity" value="${a.maturity||""}" aria-label="Échéance de ${E(a.name)}" title="date d'échéance maximale (produit structuré…)"></label></div>
+        <p>${auto?"Dernière actualisation : ":""}${assetState(a)}</p>${a.cls=="Produits structurés"?`<p>${structLine(a)}</p>`:""}<p class="nar"><button class="btn" data-sp="${E(a.id)}">Saisir un cours</button></p></div></details>
+      <button class="btn" data-sp="${E(a.id)}" title="Saisir un cours" aria-label="Saisir un cours pour ${E(a.name)}">Saisir</button></li>`}).join("")||
+    `<li class="mut">${all.length?"Aucun actif ne correspond à ce filtre.":"Aucun actif. Ajoute le premier avec « + Nouvel actif »."}</li>`;
+  keepOpen();
   document.querySelectorAll("[data-ea]").forEach(s=>onEdit(s,()=>op({type:"editasset",asset:s.dataset.ea,[s.dataset.k]:s.value})));
   document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>opDialog("setprice",b.dataset.sp));
   document.querySelectorAll("[data-terms]").forEach(b=>b.onclick=()=>termsDialog(A.assets.find(a=>a.id==b.dataset.terms)));
@@ -1123,19 +1093,19 @@ function assets(){
 const pct1=x=>x==null?"—":x.toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1})+" %";
 function structLine(a){
   const s=a.struct,btn=`<button class="link" data-terms="${E(a.id)}">${s?"Conditions":"Saisir les conditions"}</button>`,typ=s&&s.type=="phoenix"?"Phoenix":"Athena";
-  if(!s)return `<div class="sub">Conditions non saisies : la projection le fait croître au rendement de sa classe jusqu'à l'échéance. ${btn}</div>`;
-  if(s.missing.length)return `<div class="sub warn">${typ} : il manque ${E(s.missing.join(", "))}. ${btn}</div>`;
+  if(!s)return `<span>Conditions non saisies : la projection le fait croître au rendement de sa classe jusqu'à l'échéance. ${btn}</span>`;
+  if(s.missing.length)return `<span class="warn">${typ} : il manque ${E(s.missing.join(", "))}. ${btn}</span>`;
   const t=s.terms,lv=s.relative?pct1(s.ratio):pc2(s.level),bar=x=>s.relative?pct1(x):pc2(x);
-  let h=s.relative?`${typ} · sous-jacent à <b>${lv}</b> du niveau initial (${nb(s.level,2)}${s.underlying_cls=="Indice"?" pts":" €"} le ${fdate(s.level_date)})`
-    :`${typ} · ${E(s.underlying_name||"sous-jacent")} à <b>${lv}</b> le ${fdate(s.level_date)}`;
-  if(s.next_fixed)h+=` · prochain coupon garanti le ${fdate(s.next_fixed)} (${pc2(s.fixed_pct)})`;
-  if(s.next_obs){h+=` · prochaine observation le ${fdate(s.next_obs)}`;
+  let h=s.relative?`${typ}. sous-jacent à <b>${lv}</b> du niveau initial (${nb(s.level,2)}${s.underlying_cls=="Indice"?" pts":" €"} le ${fdate(s.level_date)})`
+    :`${typ}. ${E(s.underlying_name||"sous-jacent")} à <b>${lv}</b> le ${fdate(s.level_date)}`;
+  if(s.next_fixed)h+=`. prochain coupon garanti le ${fdate(s.next_fixed)} (${pc2(s.fixed_pct)})`;
+  if(s.next_obs){h+=`. prochaine observation le ${fdate(s.next_obs)}`;
     if(s.type=="phoenix"&&t.coupon_barrier!=null)h+=`, coupon si ${t.coupon_condition=="below"?"≤":"≥"} ${bar(t.coupon_barrier)}${s.next_coupon?' : <span class="pos">coupon si rien ne change</span>':""}`;
     if(s.next_barrier!=null)h+=`, barrière de rappel ${pct1(s.next_barrier)}${s.next_likely?` : <span class="warn">rappel probable à ${pct1(s.next_pct)}</span>`:""}`}
-  if(t.target!=null)h+=` · coupons reçus ${pc2(s.coupons_paid)} sur ${pc2(t.target)} (remboursement anticipé à l'objectif)`;
-  h+=s.type=="athena"?` · à l'échéance : ${pct1(s.maturity_pct)} au-dessus de ${pct1(s.final_barrier)}${s.protection!=null?`, perte sous ${pct1(s.protection)}`:""}`
-    :s.protection!=null?` · à l'échéance : perte sous ${pct1(s.protection)}`:" · capital rendu à l'échéance";
-  return `<div class="sub">${h}. ${btn}</div>`;
+  if(t.target!=null)h+=`. coupons reçus ${pc2(s.coupons_paid)} sur ${pc2(t.target)} (remboursement anticipé à l'objectif)`;
+  h+=s.type=="athena"?`. à l'échéance : ${pct1(s.maturity_pct)} au-dessus de ${pct1(s.final_barrier)}${s.protection!=null?`, perte sous ${pct1(s.protection)}`:""}`
+    :s.protection!=null?`. à l'échéance : perte sous ${pct1(s.protection)}`:". capital rendu à l'échéance";
+  return `<span>${h}. ${btn}</span>`;
 }
 const pc2=x=>x==null?"—":x.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" %";
 function termsDialog(a){
@@ -1204,44 +1174,51 @@ function exportDialog(){
       $("#dlg").close();toast("Export chiffré téléchargé : ouvre-le dans la version mobile avec ta phrase de passe")}
     catch(e){toast("Erreur : "+e.message)}finally{b.disabled=false;b.textContent="Exporter chiffré"}};
 }
-const accCol=id=>COL[Math.max(0,O.accounts.findIndex(a=>a.id==id))%COL.length];
+/* Un mois type : les versements actifs, regroupés par jour ; une étiquette qui en toucherait une autre descend d'un rang. */
+function recLine(){
+  const on=A.recurring.filter(r=>r.active),by={};on.forEach(r=>(by[r.day]=by[r.day]||[]).push(r));
+  const days=Object.keys(by).map(Number).sort((a,b)=>a-b),box=$("#rLine");$("#rMonth").classList.toggle("hide",!days.length);if(!days.length){box.innerHTML="";return}
+  const cw=document.documentElement.clientWidth,W=Math.min(1240,cw)-(cw>860?64:32),lw=cw>860?150:108,mx=Math.max(...on.map(r=>r.amount)),w=r=>Math.max(26,(cw>860?84:56)*Math.sqrt(r.amount/mx));
+  const hi=Math.max(...days.map(d=>by[d].reduce((s,r)=>s+w(r)/ASP[accStone(r.account)%6]-5,5)))+4,ends=[];let h="",top=0;
+  days.forEach(d=>{const g=by[d].slice().sort((a,b)=>a.amount-b.amount),x=Math.min(W-30,Math.max(30,W*(d-1)/30)),l=Math.min(W-lw,Math.max(0,x-lw/2));
+    let k=ends.findIndex(e=>e<=l);if(k<0)k=ends.length;ends[k]=l+lw+8;top=Math.max(top,k);
+    h+=`<div class="pb" style="left:${x.toFixed(1)}px;bottom:calc(100% - ${hi.toFixed(1)}px)">${g.map(r=>galet(accStone(r.account),w(r))).join("")}</div>
+      <div class="lb" style="left:${l.toFixed(1)}px;width:${lw}px;top:${(hi+20+k*84).toFixed(1)}px"><b>${eur(g.reduce((t,r)=>t+r.amount,0),0)}</b><span>le ${d==1?"1er":d}, ${g.map(r=>E(r.account_name)).join(", ")}</span></div>`});
+  box.style.height=(hi+20+(top+1)*84)+"px";
+  box.innerHTML=`<div class="tr" style="top:${(hi-4).toFixed(1)}px"></div>`+h;
+  box.setAttribute("aria-label","Un mois type : "+days.map(d=>`le ${d}, ${by[d].map(r=>`${r.account_name} ${eur(r.amount,0)}`).join(" et ")}`).join(" ; "));
+}
 function rec(){
   const R=A.recurring,on=R.filter(r=>r.active),tot=on.reduce((t,r)=>t+r.amount,0),nAcc=new Set(on.map(r=>r.account)).size;
   const next=on.slice().sort((a,b)=>a.next_due<b.next_due?-1:1)[0];
-  $("#rKpis").innerHTML=fig("Chaque mois",eur(tot,0),on.length?`sur ${nAcc} compte${nAcc>1?"s":""}`:"aucun versement actif")+
-    fig("Prochain versement",next?fdate(next.next_due):"—",next?on.filter(r=>r.next_due==next.next_due).map(r=>`${E(r.account_name)} · ${eur(r.amount,0)}`).join(", "):"")+
-    fig("Sur un an",eur(tot*12,0),"au rythme actuel");
-  /* un mois type : les versements actifs placés sur une ligne du 1er au 31, regroupés par jour */
-  const byDay={};on.forEach(r=>(byDay[r.day]=byDay[r.day]||[]).push(r));
-  const days=Object.keys(byDay).map(Number).sort((a,b)=>a-b);
-  $("#rMonth").classList.toggle("hide",!days.length);
-  $("#rLine").innerHTML=`<span class="b0">1<sup>er</sup></span><span class="b1">31</span>`+days.map(d=>{const g=byDay[d],l=(d-1)/30*100;
-    return `<div class="pb" style="left:${l}%"><span class="dy">le ${d}</span><span class="st">${g.map(r=>`<i style="background:${accCol(r.account)};width:${Math.round(28+30*Math.sqrt(r.amount/Math.max(...on.map(x=>x.amount))))}px" title="${E(r.account_name)} : ${eur(r.amount,0)}"></i>`).join("")}</span>
-      <b>${eur(g.reduce((t,r)=>t+r.amount,0),0)}</b><span class="nm">${g.map(r=>E(r.account_name)).join(", ")}</span></div>`}).join("");
-  $("#rLine").setAttribute("aria-label","Un mois type : "+days.map(d=>`le ${d}, ${byDay[d].map(r=>`${r.account_name} ${eur(r.amount,0)}`).join(" et ")}`).join(" ; "));
-  let h="<tr><th>Compte</th><th>Montant</th><th>Jour</th><th>Prochain</th><th>Fin</th><th style=\"text-align:left\">Répartition</th><th>Actif</th><th></th></tr>";
-  R.forEach(r=>{let al=r.alloc=="prorata"?"Au prorata<small>des supports actuels</small>":r.alloc=="cash"?"En liquidités<small>sur le compte</small>":r.alloc.startsWith("asset:")?"Un seul actif<small>"+E((A.assets.find(x=>x.id==r.alloc.slice(6))||{}).name||"")+"</small>":"Cible personnalisée";
-    h+=`<tr class="${r.active?"":"off"}"><td><span class="dot" style="background:${r.active?accCol(r.account):"var(--line)"}"></span>${E(r.account_name)}</td><td><input data-r="${r.id}" data-k="amount" value="${r.amount}" inputmode="decimal" aria-label="Montant"></td><td><input data-r="${r.id}" data-k="day" value="${r.day}" style="width:54px" inputmode="numeric" aria-label="Jour du mois"></td>
-    <td><input type="date" data-r="${r.id}" data-k="next_due" value="${r.next_due}" style="width:148px" aria-label="Prochain versement"></td><td><input type="date" data-r="${r.id}" data-k="end" value="${r.end||""}" style="width:148px" aria-label="Date de fin"></td>
-    <td class="rp">${al}${r.note?`<small>${E(r.note)}</small>`:""}</td><td><input type="checkbox" role="switch" class="sw" data-r="${r.id}" data-k="active" ${r.active?"checked":""} aria-label="Versement actif"></td>
-    <td><button class="btn x" data-dr="${r.id}" title="Supprimer" aria-label="Supprimer ce versement récurrent">×</button></td></tr>`});
-  if(!R.length)h+=`<tr><td colspan="8" class="mut">Aucun versement récurrent. Ajoute le premier ci-dessous.</td></tr>`;
-  $("#tRec").innerHTML=h;
+  const st=(l,v,s)=>`<div><dt>${l}</dt><dd>${v}<span>${s}</span></dd></div>`;
+  $("#rTot").innerHTML=`<div class="l">Chaque mois</div><div class="v">${eur(tot,0)}</div><div class="parts">${on.length?`${on.length} versement${on.length>1?"s":""} sur ${nAcc} compte${nAcc>1?"s":""}`:"Aucun versement actif."}</div>`;
+  $("#rStats").innerHTML=st("Prochain versement",next?fdate(next.next_due):"—",next?on.filter(r=>r.next_due==next.next_due).map(r=>`${E(r.account_name)}, ${eur(r.amount,0)}`).join("<br>"):"")+st("Sur un an",eur(tot*12,0),"au rythme actuel");
+  recLine();
+  $("#rList").innerHTML=R.map(r=>{const one=r.alloc.startsWith("asset:")?(A.assets.find(x=>x.id==r.alloc.slice(6))||{}).name||"un seul actif":"",
+      al=r.alloc=="prorata"?"au prorata des supports actuels":r.alloc=="cash"?"en liquidités":one?"sur "+one:"selon une cible personnalisée";
+    return `<li><details class="${r.active?"":"off"}" data-o="r${r.id}" ${OPEN.has("r"+r.id)?"open":""}><summary><i>${galet(accStone(r.account),54)}</i><span class="n"><b>${E(r.account_name)}</b><small>le ${r.day==1?"1<sup>er</sup>":r.day}, ${E(al)}${r.end?`, jusqu'au ${fdate(r.end)}`:""}</small></span>
+      <span class="m"><b>${eur(r.amount,r.amount%1?2:0)}</b><small>${r.active?fdate(r.next_due):"en pause"}</small></span>${CHEV}</summary>
+      <div class="bd"><div class="hyp"><label>Montant (€)<input data-r="${r.id}" data-k="amount" value="${fr(r.amount)}" inputmode="decimal"></label><label>Jour du mois<input data-r="${r.id}" data-k="day" value="${r.day}" inputmode="numeric"></label>
+        <label>Prochain versement<input type="date" data-r="${r.id}" data-k="next_due" value="${r.next_due}"></label><label>Fin (facultatif)<input type="date" data-r="${r.id}" data-k="end" value="${r.end||""}"></label></div>
+        ${r.note?`<p>${E(r.note)}</p>`:""}<p><button class="link" data-dr="${r.id}">Supprimer ce versement</button></p></div></details>
+      <input type="checkbox" role="switch" class="sw" data-r="${r.id}" data-k="active" ${r.active?"checked":""} aria-label="Versement actif : ${E(r.account_name)}, ${eur(r.amount,0)}"></li>`}).join("")||
+    `<li class="mut">Aucun versement récurrent. Ajoute le premier ci-dessous.</li>`;
+  keepOpen();
   document.querySelectorAll("[data-r]").forEach(i=>onEdit(i,()=>{const v=i.type=="checkbox"?(i.checked?1:0):i.value;op({type:"editrecurring",id:+i.dataset.r,[i.dataset.k]:v})}));
   document.querySelectorAll("[data-dr]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce versement récurrent ?"))op({type:"deleterecurring",id:+b.dataset.dr})});
   const ac=O.accounts.map(a=>`<option value="${a.id}">${E(a.name)}</option>`).join("");
   $("#recForm").innerHTML=`<label>Compte<select id="rA">${ac}</select></label><label>Montant (€)<input id="rM" inputmode="decimal"></label><label>Jour du mois<input id="rD" value="1" inputmode="numeric"></label>
-  <label>Premier versement<input type="date" id="rN"></label><label>Fin (facultatif)<input type="date" id="rE"></label><label>Répartition<select id="rR"><option value="prorata">au prorata des supports actuels</option><option value="cash">en liquidités</option></select></label><button class="btn p" id="rGo">Ajouter le versement</button>`;
+  <label>Premier versement<input type="date" id="rN"></label><label>Fin (facultatif)<input type="date" id="rE"></label><label>Répartition<select id="rR"><option value="prorata">au prorata des supports actuels</option><option value="cash">en liquidités</option></select></label><button class="btn p" id="rGo">Ajouter</button>`;
   $("#rGo").onclick=()=>op({type:"addrecurring",account:$("#rA").value,amount:$("#rM").value,day:$("#rD").value,next_due:$("#rN").value,end:$("#rE").value,alloc:$("#rR").value},"Versement récurrent ajouté");
 }
 const CLASSES=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Compte à terme","Produits structurés","Tontine"];
 const pc0=x=>x==null?"—":(x*100).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %";
 const fr=x=>String(x??"").replace(".",",");
-const fig=(l,v,s,cls)=>`<div><div class="l">${l}</div><div class="v ${cls||""}">${v}</div>${s?`<div class="s mut">${s}</div>`:""}</div>`;
 function saveSetting(key,patch,msg){const v=Object.assign({},O.settings[key],patch);return op({type:"settings",key,value:v},msg||"Réglage enregistré")}
 
 /* Couleur d'une classe, d'après son rang par valeur. */
-const clsCol=c=>{const e=entries(O.by_class)[0],i=e.findIndex(x=>x[0]==c);return COL[(i>=0?i:e.length+CLASSES.indexOf(c))%COL.length]};
+
 /* Une classe garde la pierre qu'elle a dans le cairn de l'Ensemble. STC : teinte de chaque galet, pour les jauges. */
 const STC=["#5E8577","#A08860","#6E7F92","#97705F","#7C7783","#8A8A7F"];
 const clsStone=c=>{const e=entries(O.by_class)[0],i=e.findIndex(x=>x[0]==c);return(i>=0?i:e.length+CLASSES.filter(k=>!e.some(x=>x[0]==k)).indexOf(c))%6};
@@ -1655,22 +1632,24 @@ function cmpChart(C){
 
 /* ---------- immobilier et crédits ---------- */
 const USAGE={principale:"Résidence principale",secondaire:"Résidence secondaire",locatif:"Location",autre:"Autre bien"};
-const shareTag=x=>x.share<100?`<small>ta part : ${fr(x.share)} %</small>`:"";
+const shareTag=x=>x.share<100?`, ta part : ${fr(x.share)} %`:"";
 function immoTab(){
   const w=O.wealth,L=w.loans,on=L.filter(l=>l.balance>0),end=on.map(l=>l.end).sort().pop();
-  $("#iKpis").innerHTML=fig("Patrimoine net",eur(w.net,0),`placements ${eur(O.total,0)} compris`)+fig("Immobilier",eur(w.property,0),w.property?`${pc0(w.property/w.gross)} du patrimoine brut (${eur(w.gross,0)})`:"aucun bien saisi")+
-    fig("Capital restant dû",eur(w.debt,0),w.debt?`${pc0(w.debt/w.gross)} du patrimoine brut`:"aucun crédit en cours")+fig("Mensualités",eur(w.monthly,0),end?`assurance comprise, jusqu'en ${mois(end)}`:"");
-  $("#tProp").innerHTML=`<tr><th>Bien</th><th>Valeur</th><th>Crédits liés</th><th>Valeur nette</th><th>Plus-value</th><th>Impôt si vendu</th><th></th></tr>`+(w.properties.map(p=>`<tr><td><b>${E(p.name)}</b><small>${E(p.usage_label)}</small>${shareTag(p)}</td>
-    <td>${eur(p.mine,0)}<small class="${p.stale?"warn":"mut"}">estimé le ${fdate(p.value_date)}</small></td><td class="mut">${p.debt?eur(p.debt,0):"—"}</td><td><b>${eur(p.net,0)}</b></td>
-    <td class="${sg(p.gain)}">${eur(p.gain,0)}${p.bought?`<small class="mut">achat le ${fdate(p.bought)}</small>`:""}</td><td>${p.usage=="principale"?'<span class="mut">exonéré</span>':p.tax==null?`<span class="mut" title="saisis la date et le prix d'achat">—</span>`:eur(p.tax,0)}</td>
-    <td><button class="btn x" data-pe="${p.id}" aria-label="Modifier ${E(p.name)}" title="Modifier">✎</button><button class="btn x" data-pd="${p.id}" aria-label="Supprimer ${E(p.name)}" title="Supprimer">×</button></td></tr>`).join("")||
-    `<tr><td colspan="7" class="mut">Aucun bien. Ajoute ta résidence ou un logement loué avec « + Bien ».</td></tr>`)+
-    (w.properties.some(p=>p.tax)?`<tr><td colspan="7" class="sub" style="white-space:normal;text-align:left">Impôt estimé sur la plus-value, abattements pour durée de détention compris ; frais d'achat, travaux et surtaxe non pris en compte.</td></tr>`:"");
-  $("#tLoan").innerHTML=`<tr><th>Crédit</th><th>Restant dû</th><th>Taux</th><th>Mensualité</th><th>Fin</th><th>Intérêts restants</th><th></th></tr>`+(L.map(l=>{const b=w.properties.find(p=>p.id==l.property);
-    return `<tr><td><b>${E(l.name)}</b><small>${l.kind=="infine"?"in fine":l.steps.length?"à paliers":"amortissable"}${b?" · "+E(b.name):""}</small>${shareTag(l)}</td><td><b>${eur(l.balance,0)}</b>${l.deferred?`<small class="mut">différé jusqu'au ${fdate(l.first)}</small>`:""}</td><td>${fr(l.rate)} %</td>
-    <td>${eur(l.monthly,0)}${l.insurance&&l.monthly?`<small class="mut">dont assurance ${eur(l.insurance*l.share/100,0)}</small>`:""}${l.changes.length?`<small class="mut">${eur(l.changes[0].after,0)} dès le ${fdate(l.changes[0].date)}</small>`:""}</td><td>${fdate(l.end)}<small class="mut">${l.left?`${l.left} mensualité${l.left>1?"s":""}`:"terminé"}</small></td><td class="mut">${eur(l.interest_left,0)}</td>
-    <td><button class="btn x" data-le="${l.id}" aria-label="Modifier ${E(l.name)}" title="Modifier">✎</button><button class="btn x" data-ld="${l.id}" aria-label="Supprimer ${E(l.name)}" title="Supprimer">×</button></td></tr>`}).join("")||
-    `<tr><td colspan="7" class="mut">Aucun crédit. Ajoute-le avec « + Crédit » : taux, mensualité et date de fin suffisent.</td></tr>`);
+  const st=(l,v,s,c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}${s?`<span>${s}</span>`:""}</dd></div>`,P=w.properties,mx=Math.max(...P.map(p=>p.mine),1);
+  $("#iTot").innerHTML=`<div class="l">Patrimoine net</div><div class="v">${eur(w.net,0)}</div><div class="parts">Placements ${eur(O.total,0)}${w.property?` + immobilier ${eur(w.property,0)}`:""}${w.debt?` − crédits ${eur(w.debt,0)}`:""}</div>`;
+  $("#iStats").innerHTML=st("Immobilier",eur(w.property,0),w.property?`${pc0(w.property/w.gross)} du patrimoine brut (${eur(w.gross,0)})`:"aucun bien saisi")+st("Capital restant dû",eur(w.debt,0),w.debt?`${pc0(w.debt/w.gross)} du patrimoine brut`:"aucun crédit en cours")+
+    (on.length?st("Mensualités",eur(w.monthly,0),end?`assurance comprise, jusqu'en ${mois(end)}`:"")+st("Intérêts restants",eur(on.reduce((s,l)=>s+l.interest_left,0),0),"jusqu'à la fin des crédits"):"");
+  $("#iKey").classList.toggle("hide",!P.some(p=>p.debt));$("#iTaxN").classList.toggle("hide",!P.some(p=>p.tax));$("#iLoanN").classList.toggle("hide",!L.length);
+  $("#iProp").innerHTML=P.map(p=>`<li><div class="ln"><h3>${E(p.name)}</h3><b>${eur(p.net,0)}</b></div><small>${E(p.usage_label)}${shareTag(p)}</small>
+    <div class="pt" style="width:${Math.max(4,p.mine/mx*100).toFixed(1)}%"><i style="width:${Math.max(0,Math.min(100,p.net/(p.mine||1)*100)).toFixed(1)}%"></i></div>
+    <small>${eur(p.mine,0)}${p.debt?`, dont ${eur(p.debt,0)} à rembourser`:""}, <span class="${p.stale?"warn":""}">estimé le ${fdate(p.value_date)}</span></small>
+    <dl>${st("Plus-value",p.gain==null?"—":sEur(p.gain),p.bought?"":"date d'achat non saisie",sg(p.gain))}${p.bought?st("Achat",fdate(p.bought),""):""}${st("Impôt si vendu",p.usage=="principale"?"exonéré":p.tax==null?`<span title="saisis la date et le prix d'achat">—</span>`:eur(p.tax,0),"")}</dl>
+    <div class="lk"><button class="link" data-pe="${p.id}" aria-label="Modifier ${E(p.name)}">Modifier</button><button class="link" data-pd="${p.id}" aria-label="Supprimer ${E(p.name)}">Supprimer</button></div></li>`).join("")||`<li class="mut">Aucun bien. Ajoute ta résidence ou un logement loué avec « + Bien ».</li>`;
+  $("#iLoan").innerHTML=L.map(l=>{const b=P.find(p=>p.id==l.property);
+    return `<li><div class="ln"><h3>${E(l.name)}</h3><b>${eur(l.balance,0)}</b></div><small>${l.kind=="infine"?"In fine":l.steps.length?"À paliers":"Amortissable"}${b?", "+E(b.name):""}${shareTag(l)}</small>
+    <dl>${st("Mensualité",eur(l.monthly,0),[l.insurance&&l.monthly?`dont assurance ${eur(l.insurance*l.share/100,0)}`:"",l.changes.length?`${eur(l.changes[0].after,0)} dès le ${fdate(l.changes[0].date)}`:"",l.deferred?`différé jusqu'au ${fdate(l.first)}`:""].filter(Boolean).join("<br>"))}${st("Taux",fr(l.rate)+" %","")}${st("Fin",fdate(l.end),l.left?`${l.left} mensualité${l.left>1?"s":""}`:"terminé")}${st("Intérêts restants",eur(l.interest_left,0),"")}</dl>
+    <div class="lk"><button class="link" data-le="${l.id}" aria-label="Modifier ${E(l.name)}">Modifier</button><button class="link" data-ld="${l.id}" aria-label="Supprimer ${E(l.name)}">Supprimer</button></div></li>`}).join("")||
+    `<li class="mut">Aucun crédit. Ajoute-le avec « + Crédit » : taux, mensualité et date de fin suffisent.</li>`;
   const on2=(k,f)=>document.querySelectorAll(`[data-${k}]`).forEach(b=>b.onclick=()=>f(+b.dataset[k]));
   on2("pe",i=>propDialog(w.properties.find(p=>p.id==i)));on2("le",i=>loanDialog(L.find(l=>l.id==i)));
   on2("pd",i=>{const p=w.properties.find(p=>p.id==i);if(confirm(`Supprimer « ${p.name} » ?${p.debt?" Ses crédits sont conservés.":""}`))op({type:"deleteproperty",id:i},"Bien supprimé")});
