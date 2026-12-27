@@ -76,7 +76,7 @@ Quatre sections : **Ensemble** (patrimoine, cairn, chemin parcouru et projeté, 
 - **Comptes** : la liste, du plus gros au plus petit, et la fiche du compte choisi (plus-value, net d'impôts, contenu, prochaine date). L'historique des versements et les réglages s'ouvrent en bas de la fiche.
 - **Relevé** : Comptes → choisir le compte → « Mettre à jour d'après un relevé » (parts, cours, PRU).
 - **Renommer un compte ou changer son type** : Comptes → choisir le compte → « Réglages du compte ». Les positions et l'historique sont conservés ; changer le type remet le plafond en automatique et, pour un livret, des espèces ou un compte à terme, coupe le suivi de performance.
-- **Versements récurrents** : Comptes → « Versements récurrents » ; ajoutés seuls à chaque `serve`/`update`, au dernier cours connu, selon une répartition : `prorata`, `cash`, `asset:<id>` ou cible en %. Les SCPI (`whole_units`) accumulent un « latent » converti en parts entières.
+- **Versements récurrents** : Comptes → « Versements récurrents » (déplier un versement pour le modifier, l'interrupteur le met en pause) ; ajoutés seuls à chaque `serve`/`update`, au dernier cours connu, selon une répartition : `prorata`, `cash`, `asset:<id>` ou cible en %. Les SCPI (`whole_units`) accumulent un « latent » converti en parts entières.
 - **Cours** : actifs `auto` avec ISIN → Financial Times (markets.ft.com), puis Boursorama, Euodia et Yahoo Finance en secours. Actifs `manual` (produits structurés, fonds euro, SCPI, livrets) : cours saisi à chaque relevé.
   - L'ISIN est d'abord contrôlé (clé de contrôle), puis cherché sur FT ; la page retenue est mémorisée dans le champ `ticker` (`ft:…`) pour les actualisations suivantes.
   - Un ETF ou un fonds n'est retenu que si sa page FT cite l'ISIN : la recherche FT renvoie un titre approchant quand elle ne trouve pas. FT n'affiche pas l'ISIN des actions : une action n'est retenue que si sa place de cotation correspond au pays de l'ISIN, et son nom est affiché dans « Actifs et cours » pour vérification.
@@ -170,7 +170,7 @@ Les loyers, charges et taxes ne sont pas suivis. Dans un seed : listes `properti
 
 ## Produits structurés
 
-Bouton « Saisir les conditions » sous le produit dans « Actifs et cours », d'après le DIC ou la brochure. Deux exemples réels :
+Déplier le produit dans « Actifs et cours », puis « Saisir les conditions », d'après le DIC ou la brochure. Deux exemples réels :
 
 | Champ | Athena sur indice à décrément | Produit de taux à objectif de coupons |
 |---|---|---|
