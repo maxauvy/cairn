@@ -2407,6 +2407,26 @@ def num(x):
     return float(str(x).replace(",", ".").replace(" ", ""))
 
 
+def recurring_fields(d):
+    """Champs saisis d'un versement récurrent, vérifiés : un texte à la place d'un montant fausserait tous les totaux."""
+    out = {k: d[k] for k in ("alloc", "active") if k in d}
+    if "amount" in d:
+        out["amount"] = _pos(d, "amount", "montant", required=True)
+    if "day" in d:
+        day = _pos(d, "day", "jour du mois", required=True, top=31)
+        if day != int(day):
+            raise ValueError("jour du mois : valeur invalide")
+        out["day"] = int(day)
+    if "next_due" in d:
+        try:
+            out["next_due"] = dt.date.fromisoformat(d["next_due"] or "").isoformat()
+        except (TypeError, ValueError):
+            raise ValueError("prochain versement : date à renseigner")
+    if "end" in d:
+        out["end"] = d["end"] or None
+    return out
+
+
 def save_terms(conn, raw):
     """Conditions saisies -> JSON stocké. Un sous-jacent qui n'est pas un actif connu est un taux publié par la BCE
     (EURIBOR12M, EURIBOR6M, EURIBOR3M) ou un code d'indice SGX : l'actif correspondant est créé, à cours automatique."""
@@ -2669,12 +2689,12 @@ def apply_op(conn, d):
             if k in d:
                 conn.execute("UPDATE assets SET %s=? WHERE id=?" % k, ((d[k] or None) if k in ("ticker", "maturity") else d[k], d["asset"]))
     elif t == "addrecurring":
+        f = recurring_fields({k: d.get(k) for k in ("amount", "day", "next_due", "end")})
         conn.execute("INSERT INTO recurring(account,amount,day,next_due,end,alloc,active,note) VALUES(?,?,?,?,?,?,1,?)",
-                     (acct, num(d["amount"]), int(d["day"]), d["next_due"], d.get("end") or None, d.get("alloc") or "prorata", d.get("note", "")))
+                     (acct, f["amount"], f["day"], f["next_due"], f["end"], d.get("alloc") or "prorata", d.get("note", "")))
     elif t == "editrecurring":
-        for k in ("amount", "day", "next_due", "end", "alloc", "active"):
-            if k in d:
-                conn.execute("UPDATE recurring SET %s=? WHERE id=?" % k, (d[k] or None if k == "end" else d[k], d["id"]))
+        for k, v in recurring_fields(d).items():
+            conn.execute("UPDATE recurring SET %s=? WHERE id=?" % k, (v, d["id"]))
     elif t == "deleteincome":  # historique seulement, comme pour un versement : les liquidités ne changent pas
         conn.execute("DELETE FROM incomes WHERE id=?", (d["id"],))
     elif t == "deleteflow":

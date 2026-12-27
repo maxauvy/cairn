@@ -1102,6 +1102,19 @@ class Annulation(unittest.TestCase):
             self.assertEqual(self.c._db_state(self.conn), st, t)
         self.assertIsNone(self.c.last_undo(self.conn))
 
+    def test_recurring_input_checked(self):
+        rec = self.conn.execute("SELECT id FROM recurring").fetchone()["id"]
+        row = lambda: tuple(self.conn.execute("SELECT amount,day,next_due FROM recurring WHERE id=?", (rec,)).fetchone())
+        self.op("editrecurring", id=rec, amount="62,50", day="7", next_due="2030-01-07")
+        self.assertEqual(row(), (62.5, 7, "2030-01-07"))
+        for bad in (dict(amount="abc"), dict(amount=""), dict(amount="-5"), dict(day="32"), dict(day="0"), dict(day="1,5"), dict(next_due="")):
+            with self.assertRaises(ValueError, msg=bad):
+                self.op("editrecurring", id=rec, **bad)
+            self.assertEqual(row(), (62.5, 7, "2030-01-07"), bad)
+        with self.assertRaises(ValueError):
+            self.op("addrecurring", account=self.pea, amount="10", day="1", next_due="")
+        self.c.build(self.conn)
+
     def test_keeps_later_prices(self):
         total = self.c.build(self.conn)["total"]
         self.op("deposit", account=self.pea, amount=50000)
