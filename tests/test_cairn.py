@@ -607,6 +607,8 @@ class Echeances(unittest.TestCase):
         ev = {(m["account"], m["event"]) for m in ms}  # libellé court, lu après le nom du compte
         self.assertTrue({("PEA", "5 ans"), ("SCPI", "22 ans de détention"), ("Tontine", "dénouement"), ("PER", "départ à la retraite"),
                          ("AV", "Échéance : Autocall")} <= ev, ev)
+        start = {m["title"]: m["start"] for m in ms}  # départ de la jauge du calendrier
+        self.assertEqual((start["Le PEA a 5 ans"], start["Tontine : dénouement"], start["Échéance : Autocall"]), ("2024-03-01", "2020-01-01", None))
         self.assertEqual(self.c.add_years(self.c.D("2024-02-29"), 5).isoformat(), "2029-02-28")
 
     def _proj(self, reinvest, years=10):
@@ -624,6 +626,7 @@ class Echeances(unittest.TestCase):
         """Compte à terme renouvelé chaque année : seul le prochain anniversaire est annoncé, jamais au-delà de l'échéance."""
         cat = dict(self._acct("CAT", "2025-03-01", maturity="2030-03-01"), anniv_exit=True)
         got = [(m["date"], m["title"], m["kind"]) for m in self.c.milestones([cat])]
+        self.assertEqual([m["start"] for m in self.c.milestones([cat])], ["2026-03-01", "2025-03-01"])
         self.assertEqual(got, [("2027-03-01", "Compte à terme : 2 ans", "retrait"), ("2030-03-01", "Compte à terme : échéance", "echeance")])
         self.assertEqual([m["kind"] for m in self.c.milestones([dict(cat, anniv_exit=False)])], ["echeance"])
         last = dict(cat, opened="2021-03-01", maturity="2027-03-01")  # dernier anniversaire = échéance : pas de doublon
@@ -1580,6 +1583,7 @@ class ProduitsStructures(unittest.TestCase):
         st = o["accounts"][0]["positions"][0]["struct"]
         self.assertEqual((st["missing"], st["next_obs"], st["next_barrier"], st["next_likely"]), ([], "2027-07-05", 100, False))
         self.assertAlmostEqual(st["ratio"], 76.6476)
+        self.assertEqual({m["start"] for m in o["milestones"] if "European" in m["title"]}, {st["terms"]["start"]})
         kinds = [(m["kind"], m["date"]) for m in o["milestones"] if "European" in m["title"]]
         self.assertEqual(kinds, [("observation", "2027-07-05"), ("echeance", "2036-07-17")])
         m = o["projection"]["maturities"][0]  # rendement Actions par défaut : 5 % ± 2
