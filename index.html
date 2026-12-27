@@ -128,13 +128,6 @@ section{animation:none}
 #tAcc b{font-weight:500}#tAcc td.l,#tAcc th.l{text-align:left}
 .sr{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)}
 
-.seg{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px;margin-bottom:14px}
-.seg i{display:block;min-width:3px}
-.legend{display:flex;flex-direction:column;font-size:13px}
-.legend div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
-.legend div:last-child{border-bottom:0}
-.legend b{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:9px;vertical-align:1px}
-.legend em{font-style:normal;color:var(--mut);margin-left:10px;display:inline-block;min-width:4.2em;text-align:right}
 
 .block{margin-bottom:36px}
 .block>h2{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px}
@@ -200,14 +193,13 @@ td select{padding:5px 7px}
 @media(max-width:920px){.duo{grid-template-columns:minmax(0,1fr);gap:28px}#accPick{position:static;max-height:none}}
 @media(max-width:560px){#accPick{margin:0;padding:0}#accPick button{gap:12px;padding:8px 16px 8px 10px;min-height:72px}#accPick i{flex-basis:56px}#accPick img{max-width:56px;height:auto!important}#accPick b{font-size:16px}
   .fiche{padding:22px 20px 8px;border-radius:28px}}
-.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
 .flows{list-style:none;margin:0;padding:0}
 .flows li{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
 .flows li:last-child{border-bottom:0}
 .flows .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--pos-bg);color:var(--pos)}
 .flows .ic.out{background:color-mix(in srgb,var(--neg) 14%,transparent);color:var(--neg)}
 .flows .lb{flex:1;min-width:0}.flows .lb b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.flows .lb span{font-size:12.5px;color:var(--mut)}
-.flows .am{font-weight:600;white-space:nowrap}
+.flows .am{font-weight:600;white-space:nowrap}#incL .lb b{white-space:normal}
 .settings{display:flex;flex-direction:column;gap:14px}
 .settings label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}
 .settings select,.settings input{width:100%}
@@ -216,10 +208,10 @@ td select{padding:5px 7px}
 
 /* objectifs : deux cairns à la même échelle, puis une jauge par classe */
 .duo2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px 64px;align-items:start}
-#t_alloc,#t_proj,#t_tax{font-size:15.5px}
-#t_alloc h2,#t_proj h2,#t_tax h2{font-size:28px;letter-spacing:-.02em;margin:0}#t_alloc .acchead h2,#t_proj .acchead h2,#t_tax .acchead h2{font-size:38px;letter-spacing:-.03em}
-#t_alloc p.sub,#t_proj p.sub,#t_tax p.sub{margin:6px 0 16px;font-size:15px}
-#t_alloc .part,#t_proj .part,#t_tax .part{padding-top:56px}
+#t_alloc,#t_proj,#t_tax,#t_perf{font-size:15.5px}
+#t_alloc h2,#t_proj h2,#t_tax h2,#t_perf h2{font-size:28px;letter-spacing:-.02em;margin:0}#t_alloc .acchead h2,#t_proj .acchead h2,#t_tax .acchead h2,#t_perf .acchead h2{font-size:38px;letter-spacing:-.03em}
+#t_alloc p.sub,#t_proj p.sub,#t_tax p.sub,#t_perf p.sub{margin:6px 0 16px;font-size:15px}
+#t_alloc .part,#t_proj .part,#t_tax .part,#t_perf .part{padding-top:56px}
 .piles{position:sticky;top:104px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px);align-items:end;padding:12px 0 10px}
 .piles figure{margin:0;text-align:center}.piles figcaption{margin-top:26px;font-weight:500}
 .pile{position:relative;width:100%}
@@ -236,7 +228,7 @@ td select{padding:5px 7px}
 [data-tg]{width:58px;text-align:right}
 .aimsum{display:flex;justify-content:space-between;padding-top:12px;border-top:1px solid var(--line);font-weight:500}
 #aOffW h3{font-size:17px;font-weight:500;margin:28px 0 0}#aOffW.first h3{margin:0 0 12px}#aOffW.first .note{display:none}#aOffW .note{margin:4px 0 14px}
-#t_alloc .note,#t_proj .note,#t_tax .note{font-size:14px}
+#t_alloc .note,#t_proj .note,#t_tax .note,#t_perf .note{font-size:14px}
 #aOff{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:0 32px}
 .rows{list-style:none;margin:0;padding:0}
 .rows li,#aOff li{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}
@@ -264,6 +256,19 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 #t_tax .link{font-size:15px}
 #tTax td{padding-top:13px;padding-bottom:13px;font-size:15.5px}#tTax th{font-size:14px;font-weight:400}#tTax b{font-weight:500}
 #tTax tr>:first-child{padding-left:0}#tTax td.ru{white-space:normal;text-align:left;min-width:260px;padding-left:28px;font-size:14px}#tTax th.ru{text-align:left;padding-left:28px}
+/* performance : un compte, deux barres, la sienne et celle de l'indice */
+#t_perf .head{align-items:end}#t_perf .head .sub{font-size:15px;margin-top:6px}#t_perf .key{font-size:14px;margin-top:12px}
+#t_perf .stats{margin:0}
+.vs{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 64px}
+.vs .ln{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px}.vs .ln>:last-child{white-space:nowrap;text-align:right}
+.vs h3{font:500 17px/1.3 var(--sans);margin:0;min-width:0;overflow-wrap:break-word}.vs .ln b{font-weight:500}
+.vs .b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;margin:10px 0 6px;font-size:14px}
+.vs .b i{display:block;height:12px;border-radius:6px;background:var(--acc);min-width:6px}.vs .b i.x{background:var(--ref)}.vs .b span{text-align:right;white-space:nowrap}
+.vs small{font-size:14px;color:var(--mut)}
+.bleed svg{width:100%;height:auto;display:block}.bleed svg text.o{fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-opacity:.6;stroke-width:3px;stroke-linejoin:round}
+.kinds{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:0 40px}
+.kinds li{display:flex;align-items:center;gap:14px;min-height:58px;border-top:1px solid var(--line)}.kinds i{flex:0 0 58px;display:flex;justify-content:center}.kinds b{flex:1;font-weight:500}.kinds span{text-align:right}.kinds small{display:block;font-size:13.5px;color:var(--mut)}
+.kinds img{filter:drop-shadow(0 3px 3px rgba(14,30,26,.3))}
 .net{text-align:right}.net b{display:block;font-size:clamp(32px,4vw,44px);line-height:1.1;font-weight:500;letter-spacing:-.035em}.net span{font-size:14px;color:var(--mut)}
 #xPar{margin-top:20px;border-bottom:1px solid var(--line)}
 .tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
@@ -385,7 +390,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   .hero{grid-template-columns:minmax(0,1fr);padding-top:16px}
   .card{padding:20px}
   .stats{gap:20px}.way .head .sub{font-size:15px}#cH{height:340px}
-  .two,.duo2,#tCal{grid-template-columns:minmax(0,1fr)}.piles{position:relative;top:0}#cP{height:320px}#t_alloc .part,#t_proj .part,#t_tax .part{padding-top:44px}
+  .duo2,#tCal,.vs{grid-template-columns:minmax(0,1fr)}.piles{position:relative;top:0}#cP{height:320px}#t_alloc .part,#t_proj .part,#t_tax .part,#t_perf .part{padding-top:44px}
   main,#status,.undo{padding-left:16px;padding-right:16px}
 }
 /* en-tête sur deux lignes : la navigation passe dessous */
@@ -537,19 +542,20 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   <div class="duo"><div id="accPick" role="group" aria-label="Choisir un compte"></div><div id="accDetail" class="fiche"></div></div>
 </section>
 
-<section id="t_perf" class="hide"><div class="acchead"><div><h2>Performance, revenus et frais</h2>
-  <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, combien t'ont-ils versé, et combien te coûtent-ils chaque année ?</p></div><div class="acts"><button class="btn" id="bInc">+ Revenu</button></div></div>
-  <div class="figs" id="cKpis"></div>
-  <div class="card block"><div class="head"><div><h2>Valeur et versements</h2><div class="sub" id="evSub"></div></div><div class="seg2 evhz" role="group" aria-label="Période"></div></div>
-    <div class="key" id="evKey" style="margin:10px 0"></div><div id="evChart"></div><div id="evGain"></div><div id="evStart"></div><div class="note" id="evNote"></div></div>
-  <div class="card block" id="kindCard"><h2>Répartition par enveloppe</h2><div class="seg" id="c2"></div><div class="legend" id="l2"></div><div id="evKind"></div></div>
-  <div class="card block"><div class="head"><div><h2>Face à l'indice <span id="cName"></span></h2><div class="sub" id="cSub"></div></div><span class="key" id="cKey"></span></div>
-    <div id="cChart"></div><div class="scroll"><table id="tCmp"></table></div>
-    <p class="note">L'indice est composé à 100 % d'actions : un compte prudent (fonds euros, obligations) varie moins, et il est normal qu'il rapporte moins quand les marchés montent. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait. Un revenu versé hors d'un compte est aussi retiré de l'indice, à la même date.</p></div>
-  <div class="card block"><div class="head"><div><h2>Revenus perçus</h2><div class="sub" id="incSub"></div></div></div><div id="incBody"></div></div>
-  <div class="two block"><div class="card scroll"><h2>Frais des supports</h2><p class="sub">Déjà déduits des cours : ta performance en tient compte. Trouvés pendant l'actualisation quand c'est possible ; ta saisie est prioritaire.</p><table id="tFeeS"></table></div>
-    <div class="card scroll"><h2>Frais des contrats</h2><p class="sub">Frais de gestion annuels de l'enveloppe, à lire dans tes conditions générales. Souvent prélevés en parts, donc visibles seulement après un relevé.</p><table id="tFeeC"></table></div></div>
-  <p class="note" id="fNote"></p>
+<section id="t_perf" class="hide"><div class="acchead"><div><h2>Performance</h2>
+  <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, combien t'ont-ils versé, et combien te coûtent-ils chaque année ?</p></div></div>
+  <div class="duo2 pjh"><div class="total" id="cTot"></div><dl class="stats" id="cStats"></dl></div>
+  <div class="part"><div class="head"><div><h2>Face à l'indice</h2><div class="sub" id="cSub"></div></div></div>
+    <div class="bleed" id="cChart"></div><div class="key" id="cKey"></div><ul class="vs" id="cVs"></ul><p class="note hide" id="cMiss"></p>
+    <p class="note" style="margin-top:28px">L'indice est composé à 100 % d'actions : un compte prudent (fonds euros, obligations) varie moins, et il est normal qu'il rapporte moins quand les marchés montent. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait. Un revenu versé hors d'un compte est aussi retiré de l'indice, à la même date.</p></div>
+  <div class="part"><div class="head"><div><h2>Valeur et versements</h2><div class="sub" id="evSub"></div></div><div class="seg2 evhz" role="group" aria-label="Période"></div></div>
+    <div class="bleed" id="evChart"></div><div class="key" id="evKey"></div><div id="evGain"></div><div id="evStart"></div><div class="note" id="evNote"></div></div>
+  <div class="part" id="kindCard"><h2>Par enveloppe</h2><ul class="kinds" id="kList"></ul><div id="evKind"></div></div>
+  <div class="part"><div class="head"><div><h2>Revenus perçus</h2><div class="sub" id="incSub"></div></div><button class="btn" id="bInc">+ Revenu</button></div><div id="incBody"></div></div>
+  <div class="part"><h2>Frais</h2><p class="sub" id="fSub"></p>
+    <div class="duo2"><div class="scroll"><table id="tFeeS"></table><p class="note">Déjà déduits des cours : ta performance en tient compte. Trouvés pendant l'actualisation quand c'est possible ; ta saisie est prioritaire.</p></div>
+      <div class="scroll"><table id="tFeeC"></table><p class="note">Frais de gestion annuels de l'enveloppe, à lire dans tes conditions générales. Souvent prélevés en parts, donc visibles seulement après un relevé.</p></div></div>
+    <p class="note" id="fNote"></p></div>
 </section>
 
 <section id="t_immo" class="hide"><div class="acchead"><div><h2>Immobilier et crédits</h2>
@@ -756,7 +762,7 @@ function render(){
   $("#banners").innerHTML=alerts();
   const none=!O.accounts.length;$("#over0").classList.toggle("hide",!none);$("#over1").classList.toggle("hide",none);
   if(none)$("#over0").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
-  else{kpis();cairn();bar("#c2","#l2",O.by_kind);tableAcc();prof()}
+  else{kpis();cairn();tableAcc();prof()}
   selectAcc();perfTab();evoCards();immoTab();assets();rec();allocTab();projTab();netCard();taxTab();
 }
 function kpis(){
@@ -812,11 +818,6 @@ function cairn(){
   box.querySelectorAll("button").forEach(b=>b.onclick=()=>{SEL=SEL==b.dataset.k?null:b.dataset.k;cairn();const f=[...box.querySelectorAll("button")].find(x=>x.dataset.k==b.dataset.k);if(f)f.focus({preventScroll:true})});
   document.querySelectorAll("#cairnBy button").forEach(b=>{b.classList.toggle("on",b.dataset.by==BY);b.setAttribute("aria-pressed",b.dataset.by==BY);b.onclick=()=>{BY=b.dataset.by;SEL=null;cairn()}});
   $("#cairnBy").classList.toggle("hide",n<0);$("#cairnDet").innerHTML=n<0?"Le cairn se dresse dès le premier versement.":SEL==null?"Choisis une pierre pour voir les comptes qui la composent.":`<b>${E(name(SEL))}</b> : `+byValue().map(a=>[a,partOf(a,SEL)]).filter(x=>x[1]>.5).sort((a,b)=>b[1]-a[1]).map(([a,v])=>`${E(a.name)} ${eur(v,0)}`).join(", ");
-}
-function bar(seg,lg,obj){
-  const[e,tot]=entries(obj);
-  $(seg).innerHTML=e.map(([k,v],i)=>`<i style="flex:${v};background:${COL[i%COL.length]}" title="${E(k)}"></i>`).join("");
-  $(lg).innerHTML=e.map(([k,v],i)=>`<div><span><b style="background:${COL[i%COL.length]}"></b>${E(k)}</span><span>${eur(v,0)}<em>${share(v,tot)}</em></span></div>`).join("");
 }
 function tableAcc(){
   const L=byValue(),mx=Math.max(...L.map(a=>a.value||0),1),tax=Object.fromEntries((O.tax?O.tax.rows:[]).map(r=>[r.id,r]));
@@ -947,7 +948,7 @@ function prof(){
     if(near>=0)return draw(null,near);let bi=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.abs(X(p.t)-mp);if(d<bd){bd=d;bi=i}});draw(bi)};
   c.onmouseleave=()=>draw();
 }
-addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length){prof();cairn()}if(O&&O.projection)projChart();if(O)evoCards()},120)});
+addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length){prof();cairn()}if(O&&O.projection)projChart();if(O){evoCards();cmpChart(O.compare.curve)}},120)});
 function selectAcc(){
   const s=$("#accPick"),L=byValue(),none=!L.length;$("#accDetail").classList.toggle("hide",none);
   $("#accSum").textContent=none?"Aucun compte pour l'instant.":`${L.length} compte${L.length>1?"s":""}, ${eur(O.total,0)}`;
@@ -1534,17 +1535,20 @@ function taxTab(){
 const sEur=x=>(x>0?"+":x<0?"−":"")+eur(Math.abs(x),0),pc2f=x=>x.toLocaleString("fr-FR",{maximumFractionDigits:2})+" %";
 function perfTab(){
   const C=O.compare,T=C.total,F=O.fees,yr=x=>x==null?"—":pct(x);
-  $("#cKpis").innerHTML=fig("Écart avec l'indice",T?sEur(T.diff):"—",T?(T.diff>=0?"tes placements font mieux":"l'indice aurait fait mieux"):"lance « Actualiser les cours »",T?sg(T.diff):"")+
-    fig("Performance par an",T?pct(T.irr):"—",T?(T.irr==null?"affichée quand la moitié du capital a plus d'un an":`indice : ${pct(T.index_irr)}`):"")+
-    fig("Frais par an",eur(F.yearly,0),`${pc2f(F.rate*100)} des placements`+(F.missing.length?", estimation incomplète":""))+
-    fig(`Coût des frais sur ${F.years} ans`,eur(F.impact,0),"capital en moins à l'arrivée");
-  $("#cName").textContent=C.name;
-  $("#cSub").innerHTML=C.date?`Les mêmes versements et retraits, aux mêmes dates, placés sur l'ETF ${E(C.etf)}. Indice au ${fdate(C.date)}.`:"L'historique de l'indice se charge avec « Actualiser les cours ».";
-  $("#tCmp").innerHTML=C.rows.length?`<tr><th>Compte</th><th>Versé</th><th>Valeur</th><th>Sur l'indice</th><th>Écart</th><th>Par an</th><th>Indice par an</th></tr>`+
-    C.rows.map(r=>`<tr><td>${E(r.name)}</td><td class="mut">${eur(r.invested,0)}</td><td>${eur(r.value,0)}</td><td>${eur(r.index_value,0)}</td><td class="${sg(r.diff)}">${sEur(r.diff)}</td><td>${yr(r.irr)}</td><td class="mut">${yr(r.index_irr)}</td></tr>`).join("")+
-    `<tr><td><b>Total</b></td><td class="mut">${eur(T.invested,0)}</td><td><b>${eur(T.value,0)}</b></td><td><b>${eur(T.index_value,0)}</b></td><td class="${sg(T.diff)}"><b>${sEur(T.diff)}</b></td><td>${yr(T.irr)}</td><td class="mut">${yr(T.index_irr)}</td></tr>`+
-    (C.missing.length?`<tr><td colspan="7" class="sub" style="white-space:normal;text-align:left">Non comparés, faute d'historique de l'indice à la date de leurs versements : ${E(C.missing.join(", "))}.</td></tr>`:""):
-    C.missing.length?`<tr><td class="mut" style="white-space:normal">Historique de l'indice indisponible aux dates de tes versements : actualise les cours.</td></tr>`:`<tr><td class="mut" style="white-space:normal">${C.date?"Aucun compte à comparer : il faut un suivi de performance et des versements datés.":"Pas encore de comparaison."}</td></tr>`;
+  const st=(l,v,s,c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}<span>${s}</span></dd></div>`;
+  $("#cTot").innerHTML=`<div class="l">Écart avec le ${E(C.name)}</div><div class="v ${T?sg(T.diff):""}"${T?"":' style="font-size:34px;line-height:1.4"'}>${T?sEur(T.diff):"pas encore connu"}</div><div class="parts">${T?`${T.diff>=0?"Tes placements font mieux que l'indice":"L'indice aurait fait mieux"} : ${eur(T.value,0)}, contre ${eur(T.index_value,0)} avec les mêmes versements.`:"L'historique de l'indice se charge avec « Actualiser les cours »."}</div>`;
+  $("#cStats").innerHTML=st("Performance par an",T?pct(T.irr):"—",!T?"en attente de l'indice":T.irr==null?"affichée quand la moitié du capital a plus d'un an":"depuis l'ouverture des comptes",T&&T.irr!=null?sg(T.irr):"")+
+    st("L'indice, par an",T?pct(T.index_irr):"—","avec tes dates et tes montants")+
+    st("Frais par an",eur(F.yearly,0),`${pc2f(F.rate*100)} des placements`+(F.missing.length?", estimation incomplète":""))+
+    st(`Coût des frais sur ${F.years} ans`,eur(F.impact,0),"capital en moins à l'arrivée");
+  $("#cSub").innerHTML=C.date?`Les mêmes versements et retraits, aux mêmes dates, placés sur l'ETF ${E(C.etf)}. Indice au ${fdate(C.date)}.`:"";
+  const mx=Math.max(...C.rows.flatMap(r=>[r.value,r.index_value]),1),w=v=>Math.max(0,v/mx*100).toFixed(1);
+  $("#cVs").innerHTML=[...C.rows].sort((a,b)=>b.value-a.value).map(r=>`<li><div class="ln"><h3>${E(r.name)}</h3><b class="${sg(r.diff)}">${sEur(r.diff)}</b></div>
+    <div class="b"><i style="width:${w(r.value)}%"></i><span>${eur(r.value,0)}</span><i class="x" style="width:${w(r.index_value)}%"></i><span class="mut">${eur(r.index_value,0)}</span></div>
+    <small>${eur(r.invested,0)} versés${r.irr==null?", moins d'un an de recul":` ; ${yr(r.irr)} par an, l'indice ${yr(r.index_irr)}`}</small></li>`).join("");
+  const none=!C.rows.length;$("#cVs").classList.toggle("hide",none);$("#cMiss").classList.toggle("hide",!none&&!C.missing.length);
+  $("#cMiss").textContent=C.missing.length?none?"Historique de l'indice indisponible aux dates de tes versements : actualise les cours.":`Non comparés, faute d'historique de l'indice à la date de leurs versements : ${C.missing.join(", ")}.`:C.date?"Aucun compte à comparer : il faut un suivi de performance et des versements datés.":"Pas encore de comparaison.";
+  $("#fSub").textContent=`${eur(F.yearly,0)} par an, soit ${pc2f(F.rate*100)} de tes placements.`;
   cmpChart(C.curve);incCard();
   const fee=(k,id,v,ph,l)=>`<input data-fee="${k}" data-id="${E(id)}" value="${v==null?"":fr(v)}" placeholder="${ph}" inputmode="decimal" style="width:76px" aria-label="Frais annuels de ${E(l)}, en %">`;
   $("#tFeeS").innerHTML=`<tr><th>Support</th><th>Valeur</th><th>Frais (% par an)</th><th>Coût par an</th></tr>`+(F.assets.map(x=>`<tr><td style="white-space:normal">${E(x.name)}<small>${E(x.cls)}</small></td><td>${eur(x.value,0)}</td>
@@ -1562,7 +1566,7 @@ function incCard(){
   $("#incSub").innerHTML=I.years.length?`<b>${eur(I.last12,0)}</b> sur les douze derniers mois, soit ${eur(I.last12/12,0)} par mois en moyenne.`:"";
   if(!I.years.length){$("#incBody").innerHTML=`<p class="mut">Aucun revenu enregistré. Ajoute tes dividendes, intérêts et revenus de SCPI avec « + Revenu ».</p>`;return}
   const L=O.accounts.flatMap(a=>a.incomes.map(r=>({...r,name:a.name,as:(A.assets.find(x=>x.id==r.asset)||{}).name}))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.id-a.id),shown=incAll?L:L.slice(0,8);
-  $("#incBody").innerHTML=`<div class="two"><div class="scroll"><table id="tIncY"><tr><th>Année</th>${ks.map(k=>`<th>${E(I.labels[k])}</th>`).join("")}<th>Total</th></tr>`+
+  $("#incBody").innerHTML=`<div class="duo2"><div class="scroll"><table id="tIncY"><tr><th>Année</th>${ks.map(k=>`<th>${E(I.labels[k])}</th>`).join("")}<th>Total</th></tr>`+
     I.years.map(y=>`<tr><td>${y.year}</td>${ks.map(k=>`<td class="mut">${y.kinds[k]?eur(y.kinds[k],0):"—"}</td>`).join("")}<td><b>${eur(y.total,0)}</b></td></tr>`).join("")+`</table></div>
     <div class="scroll"><table id="tIncA"><tr><th>Compte</th><th>Sur 12 mois</th><th title="revenus des douze derniers mois rapportés à la valeur actuelle du compte">Rendement</th></tr>`+
     I.accounts.map(r=>`<tr><td style="white-space:normal">${E(r.name)}<small>${eur(r.total,0)} au total</small></td><td>${eur(r.last12,0)}</td><td>${r.rate==null?`<span class="mut" title="affiché quand le compte a plus d'un an">—</span>`:pc2f(r.rate*100)}</td></tr>`).join("")+`</table></div></div>
@@ -1577,13 +1581,14 @@ function incCard(){
 let EVH=localStorage.getItem("cairn.evo")||"1",evBusy=false;
 const evBadge='<span class="evb">estimé</span>';
 function evFrame(P,series,H,n=4){
-  const W=innerWidth<700?460:1000,pl=innerWidth<700?56:70,pr=12,pt=12,pb=26,t=P.map(p=>+new Date(p.date+"T12:00")),hi=Math.max(...series,1),lo=Math.min(...series,0),raw=(hi-lo)/n,mag=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw),mx=Math.ceil(hi/st)*st,mn=Math.floor(lo/st)*st;
-  const X=i=>pl+(W-pl-pr)*(t[i]-t[0])/((t[t.length-1]-t[0])||1),Y=y=>pt+(H-pt-pb)*(1-(y-mn)/(mx-mn));let g="";
-  for(let y=mn;y<=mx+st/2;y+=st)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${pl-10}" y="${Y(y)+4}" text-anchor="end">${kfmt(y)}</text>`;
-  g+=`<text x="${pl}" y="${H-6}">${fdate(P[0].date)}</text><text x="${W-pr}" y="${H-6}" text-anchor="end">${fdate(P[P.length-1].date)}</text>`;
-  const hits=f=>P.map((p,i)=>{const a=i?(X(i-1)+X(i))/2:pl,b=i<P.length-1?(X(i)+X(i+1))/2:W-pr;return `<rect x="${a}" y="${pt}" width="${b-a}" height="${H-pt-pb}" fill="transparent"><title>${E(f(p))}</title></rect>`}).join("");
-  const svg=(s,l)=>`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-size="12.5" fill="var(--mut)" role="img" aria-label="${E(l)}">${g}${s}</svg>`;
-  return {X,Y,hits,svg,x0:pl,x1:W-pr};
+  const W=document.documentElement.clientWidth,mg=Math.max(16,(W-1240)/2+32),pt=14,pb=30,t=P.map(p=>+new Date(p.date+"T12:00")),hi=Math.max(...series,1),lo=Math.min(...series,0),raw=(hi-lo)/n,mag=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw),mx=Math.ceil(hi/st)*st,mn=Math.floor(lo/st)*st;
+  const X=i=>W*(t[i]-t[0])/((t[t.length-1]-t[0])||1),Y=y=>pt+(H-pt-pb)*(1-(y-mn)/(mx-mn));let g="",o="";
+  for(let y=mn;y<=mx+st/2;y+=st){g+=`<line x1="0" x2="${W}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/>`;if(y>mn)o+=`<text class="o" x="${mg}" y="${Y(y)+15}">${st<100?eur(y,0):kfmt(y)}</text>`}
+  o+=`<text x="${mg}" y="${H-8}">${fdate(P[0].date)}</text><text x="${W-mg}" y="${H-8}" text-anchor="end">${fdate(P[P.length-1].date)}</text>`;
+  const hits=f=>P.map((p,i)=>{const a=i?(X(i-1)+X(i))/2:0,b=i<P.length-1?(X(i)+X(i+1))/2:W;return `<rect x="${a}" y="${pt}" width="${b-a}" height="${H-pt-pb}" fill="transparent"><title>${E(f(p))}</title></rect>`}).join("");
+  /* les montants passent au-dessus des courbes, les zones de survol au-dessus de tout */
+  const svg=(s,l,h="")=>`<svg viewBox="0 0 ${W} ${H}" font-size="12.5" fill="var(--mut)" role="img" aria-label="${E(l)}">${g}${s}${o}${h}</svg>`;
+  return {X,Y,hits,svg,x0:0,x1:W};
 }
 function evoCards(){
   const V=O.evolution,all=V.points,est=all.some(p=>p.est),L=all[all.length-1];
@@ -1592,7 +1597,7 @@ function evoCards(){
   const hz=long?[["1","1 an"],["0","Tout"]].map(([v,l])=>`<button data-ev="${v}" class="${v==EVH?"on":""}" aria-pressed="${v==EVH}">${l}</button>`).join(""):"";
   $("#t_perf .evhz").innerHTML=hz;$("#t_perf .evhz").classList.toggle("hide",!hz);
   const go=evBusy?`<span class="spin" aria-hidden="true"></span>Reconstitution en cours…`:`<button class="link" data-eg>Recalculer</button> · <button class="link" data-ex>Effacer l'estimation</button>`;
-  if(!L){$("#evSub").textContent="Aucun compte de placement avec des versements datés.";$("#evKey").innerHTML=$("#evChart").innerHTML=$("#evGain").innerHTML=$("#evNote").innerHTML=$("#evStart").innerHTML=$("#evKind").innerHTML="";return}
+  if(!L){$("#evSub").textContent="Aucun compte de placement avec des versements datés.";$("#evKey").innerHTML=$("#evChart").innerHTML=$("#evGain").innerHTML=$("#evNote").innerHTML=$("#evStart").innerHTML=$("#evKind").innerHTML=$("#kList").innerHTML="";$("#kindCard").classList.add("hide");return}
   const gain=L.value+L.paid-L.invested;
   $("#evSub").innerHTML=`Tous tes placements, hors livrets et espèces : <b>${eur(L.value,0)}</b> pour ${eur(L.invested,0)} versés, soit <b class="${sg(gain)}">${sEur(gain)}</b>${L.paid?`, revenus versés hors des comptes compris`:""}.`;
   const miss=(V.info&&V.info.missing)||[];
@@ -1603,30 +1608,33 @@ function evoCards(){
   $("#evKey").innerHTML=two?(P.some(p=>p.est)?`<span><i style="border-top-style:dashed"></i>valeur estimée</span>`:"")+(P.filter(p=>!p.est).length>1?`<span><i></i>valeur relevée</span>`:"")+`<span><i style="border-color:var(--ref)"></i>versé</span><span><i class="sw" style="opacity:.35"></i>au-dessus des versements</span><span><i class="sw t" style="opacity:.35"></i>en dessous</span>`:"";
   if(!two)$("#evChart").innerHTML=$("#evGain").innerHTML="";
   else{
-    const F=evFrame(P,P.flatMap(p=>[p.value,p.invested]),260),{X,Y}=F;let s="";
+    const F=evFrame(P,P.flatMap(p=>[p.value,p.invested]),360),{X,Y}=F;let s="";
     for(let i=1;i<P.length;i++){
-      const a=P[i-1],b=P[i],da=a.value-a.invested,db=b.value-b.invested,x0=X(i-1),x1=X(i),poly=(pts,up)=>s+=`<polygon points="${pts.map(q=>q.map(n=>n.toFixed(1)).join(",")).join(" ")}" fill="var(--${up?"acc":"neg"})" opacity=".3"/>`;
+      const a=P[i-1],b=P[i],da=a.value-a.invested,db=b.value-b.invested,x0=X(i-1),x1=X(i),poly=(pts,up)=>s+=`<polygon points="${pts.map(q=>q.map(n=>n.toFixed(1)).join(",")).join(" ")}" fill="var(--${up?"acc":"neg"})" stroke="var(--${up?"acc":"neg"})" stroke-width=".7"/>`;
       if(da*db<0){const f=da/(da-db),xm=x0+(x1-x0)*f,ym=Y(a.value+(b.value-a.value)*f);poly([[x0,Y(a.value)],[xm,ym],[x0,Y(a.invested)]],da>0);poly([[xm,ym],[x1,Y(b.value)],[x1,Y(b.invested)]],db>0)}
       else poly([[x0,Y(a.value)],[x1,Y(b.value)],[x1,Y(b.invested)],[x0,Y(a.invested)]],da+db>=0)}
+    s=`<g opacity=".3">${s}</g>`;
     const line=(pts,c,w,d)=>pts.length>1?`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${pts.join(" ")}"/>`:"",at=(k,i)=>X(i).toFixed(1)+","+Y(P[i][k]).toFixed(1),n=P.filter(p=>p.est).length,ix=P.map((p,i)=>i);
     s+=line(ix.map(i=>at("invested",i)),"var(--ref)",1.8,"")+line(ix.slice(0,n+1).map(i=>at("value",i)),"var(--acc)",n?2.6:0,"8 5")+line(ix.slice(n).map(i=>at("value",i)),"var(--acc)",2.8,"");
-    $("#evChart").innerHTML=F.svg(s+F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : valeur ${eur(p.value,0)}, versé ${eur(p.invested,0)}, écart ${sEur(p.value+p.paid-p.invested)}`),`Valeur ${eur(L.value,0)}, versé ${eur(L.invested,0)}`);
+    $("#evChart").innerHTML=F.svg(s,`Valeur ${eur(L.value,0)}, versé ${eur(L.invested,0)}`,F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : valeur ${eur(p.value,0)}, versé ${eur(p.invested,0)}, écart ${sEur(p.value+p.paid-p.invested)}`));
     /* l'écart seul, à son échelle : sur celle des montants, il se voit à peine */
-    const D=P.map(p=>p.value+p.paid-p.invested),G=evFrame(P,D,150,3);let q="";
-    for(let i=1;i<P.length;i++){const a=D[i-1],b=D[i],x0=G.X(i-1),x1=G.X(i),z=G.Y(0),tri=(pts,up)=>q+=`<polygon points="${pts.map(e=>e.map(n=>n.toFixed(1)).join(",")).join(" ")}" fill="var(--${up?"acc":"neg"})" opacity=".55"/>`;
+    const D=P.map(p=>p.value+p.paid-p.invested),G=evFrame(P,D,190,3);let q="";
+    for(let i=1;i<P.length;i++){const a=D[i-1],b=D[i],x0=G.X(i-1),x1=G.X(i),z=G.Y(0),tri=(pts,up)=>q+=`<polygon points="${pts.map(e=>e.map(n=>n.toFixed(1)).join(",")).join(" ")}" fill="var(--${up?"acc":"neg"})" stroke="var(--${up?"acc":"neg"})" stroke-width=".7"/>`;
       if(a*b<0){const xm=x0+(x1-x0)*a/(a-b);tri([[x0,G.Y(a)],[xm,z],[x0,z]],a>0);tri([[xm,z],[x1,G.Y(b)],[x1,z]],b>0)}else tri([[x0,G.Y(a)],[x1,G.Y(b)],[x1,z],[x0,z]],a+b>=0)}
-    q+=`<line x1="${G.x0}" x2="${G.x1}" y1="${G.Y(0)}" y2="${G.Y(0)}" stroke="var(--mut)"/>`;
-    $("#evGain").innerHTML=`<div class="sub" style="margin:14px 0 4px">Écart avec les versements${L.paid?", revenus versés hors des comptes compris":""}</div>`+G.svg(q+G.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : ${sEur(p.value+p.paid-p.invested)}`),`Écart avec les versements : ${sEur(gain)}`)}
+    q=`<g opacity=".45">${q}</g><line x1="${G.x0}" x2="${G.x1}" y1="${G.Y(0)}" y2="${G.Y(0)}" stroke="var(--mut)"/>`;
+    $("#evGain").innerHTML=`<h3 style="margin:32px 0 8px">Écart avec les versements${L.paid?", revenus versés hors des comptes compris":""}</h3><div class="bleed">`+G.svg(q,`Écart avec les versements : ${sEur(gain)}`,G.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : ${sEur(p.value+p.paid-p.invested)}`))+`</div>`}
   /* par enveloppe, empilé : les plus sûres en bas */
   const ks=Object.keys(L.kinds).concat(...P.map(p=>Object.keys(p.kinds))).filter((k,i,a)=>a.indexOf(k)==i),soft=k=>V.soft.includes(k),order=ks.sort((a,b)=>soft(b)-soft(a)||(L.kinds[b]||0)-(L.kinds[a]||0));
-  const col=k=>{const i=entries(O.by_kind)[0].findIndex(e=>e[0]==k);return COL[(i<0?COL.length-1:i)%COL.length]};
+  const col=k=>{const i=entries(O.by_kind)[0].findIndex(e=>e[0]==k);return STC[(i<0?5:i)%6]};
+  const[ke,kt]=entries(O.by_kind),km=ke.length?ke[0][1]:1;
+  $("#kindCard").classList.toggle("hide",!ke.length);$("#kList").innerHTML=ke.map(([k,v],i)=>`<li><i>${galet(i,Math.max(20,56*Math.sqrt(v/km)))}</i><b>${E(KIND[k]||k)}</b><span>${eur(v,0)}<small>${share(v,kt)}</small></span></li>`).join("");
   if(!two)$("#evKind").innerHTML="";
   else{
-    const F=evFrame(P,P.map(p=>p.value),240),{X,Y}=F;let base=P.map(()=>0),s=`<defs><pattern id="evh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" x2="0" y1="0" y2="7" stroke="var(--surf)" stroke-width="3"/></pattern></defs>`;
+    const F=evFrame(P,P.map(p=>p.value),300),{X,Y}=F;let base=P.map(()=>0),s=`<defs><pattern id="evh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" x2="0" y1="0" y2="7" stroke="var(--bg)" stroke-width="3"/></pattern></defs>`;
     const nE=P.filter(p=>p.est).length;
     order.forEach(k=>{const top=base.map((b,i)=>b+(P[i].kinds[k]||0)),pg=n=>P.slice(0,n).map((p,i)=>X(i).toFixed(1)+","+Y(top[i]).toFixed(1)).concat(P.slice(0,n).map((p,i)=>X(i).toFixed(1)+","+Y(base[i]).toFixed(1)).reverse()).join(" ");
-      s+=`<polygon points="${pg(P.length)}" fill="${col(k)}" stroke="var(--surf)" stroke-width="1.5"/>`+(soft(k)&&nE?`<polygon points="${pg(nE+1)}" fill="url(#evh)" opacity=".55"/>`:"");base=top});
-    $("#evKind").innerHTML=`<div class="head" style="margin-top:24px"><div><h2>Évolution par enveloppe</h2><div class="sub">Hors livrets et espèces${nE?`. ${evBadge} jusqu'au ${fdate(P[nE-1].date)}`:""}</div></div>${hz?`<div class="seg2" role="group" aria-label="Période">${hz}</div>`:""}</div><div style="margin-top:12px">${F.svg(s+F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""}\n`+order.slice().reverse().filter(k=>p.kinds[k]).map(k=>`${KIND[k]||k} : ${eur(p.kinds[k],0)}`).join("\n")),"Évolution de la valeur par enveloppe")}</div>
+      s+=`<polygon points="${pg(P.length)}" fill="${col(k)}" stroke="var(--bg)" stroke-width="1.5"/>`+(soft(k)&&nE?`<polygon points="${pg(nE+1)}" fill="url(#evh)" opacity=".55"/>`:"");base=top});
+    $("#evKind").innerHTML=`<div class="head" style="margin-top:36px"><div><h3>Évolution</h3><div class="sub">Hors livrets et espèces${nE?`. ${evBadge} jusqu'au ${fdate(P[nE-1].date)}`:""}</div></div>${hz?`<div class="seg2" role="group" aria-label="Période">${hz}</div>`:""}</div><div class="bleed">${F.svg(s,"Évolution de la valeur par enveloppe",F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""}\n`+order.slice().reverse().filter(k=>p.kinds[k]).map(k=>`${KIND[k]||k} : ${eur(p.kinds[k],0)}`).join("\n")))}</div>
       <div class="note">${est&&order.some(soft)?`Hachuré : ${E(order.filter(soft).map(k=>KIND[k]||k).join(", "))}, dont l'estimation repose surtout sur des valeurs saisies, reliées en ligne droite. `:""}${est?`<a href="#perf" onclick="tab('perf');return false" style="color:inherit">Gérer l'estimation</a>`:`Pour voir plus loin en arrière : <a href="#perf" onclick="tab('perf');return false" style="color:inherit">reconstituer le passé</a>.`}</div>`}
   const call=async remove=>{if(evBusy)return;evBusy=!remove;evoCards();
     try{const r=await api("/api/estimate",remove?{remove:true}:{});toast(remove?"Estimation effacée":"Passé reconstitué"+(r.info.missing.length?`, ${r.info.missing.length} support${r.info.missing.length>1?"s":""} sans cours passés`:""))}
@@ -1635,18 +1643,14 @@ function evoCards(){
   document.querySelectorAll("[data-ev]").forEach(b=>b.onclick=()=>{EVH=b.dataset.ev;localStorage.setItem("cairn.evo",EVH);evoCards()});
   const g=$("[data-eg]"),x=$("[data-ex]");if(g)g.onclick=()=>call(false);if(x)x.onclick=()=>call(true);
 }
-function cmpChart(P){
-  const box=$("#cChart");$("#cKey").innerHTML="";
+function cmpChart(C){
+  const box=$("#cChart"),P=C.map(([date,v,x])=>({date,v,x}));$("#cKey").innerHTML="";
   if(P.length<2){box.innerHTML="";return}
   $("#cKey").innerHTML=`<span><i></i>tes placements</span><span><i class="d"></i>mêmes versements sur l'indice</span>`;
-  const W=1000,H=240,pl=70,pr=12,pt=12,pb=26,t=P.map(p=>+new Date(p[0]+"T12:00")),v=P.flatMap(p=>[p[1],p[2]]),lo=Math.min(...v),hi=Math.max(...v),raw=(hi-lo)/4||hi/4||1,mag=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw),mn=Math.floor(lo/st)*st,mx=Math.max(Math.ceil(hi/st)*st,mn+st);
-  const X=i=>pl+(W-pl-pr)*(t[i]-t[0])/((t[t.length-1]-t[0])||1),Y=y=>pt+(H-pt-pb)*(1-(y-mn)/(mx-mn));let g="";
-  for(let y=mn;y<=mx+st/2;y+=st)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${pl-10}" y="${Y(y)+4}" text-anchor="end">${kfmt(y)}</text>`;
-  g+=`<text x="${pl}" y="${H-6}">${fdate(P[0][0])}</text><text x="${W-pr}" y="${H-6}" text-anchor="end">${fdate(P[P.length-1][0])}</text>`;
-  [[2,"var(--mut)",1.8,"5 4"],[1,"var(--acc)",2.8,""]].forEach(([k,c,w,d])=>g+=`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${P.map((p,i)=>X(i).toFixed(1)+","+Y(p[k]).toFixed(1)).join(" ")}"/>`);
-  P.forEach((p,i)=>{const a=i?(X(i-1)+X(i))/2:pl,b=i<P.length-1?(X(i)+X(i+1))/2:W-pr;g+=`<rect x="${a}" y="${pt}" width="${b-a}" height="${H-pt-pb}" fill="transparent"><title>${fdate(p[0])} : placements ${eur(p[1],0)}, indice ${eur(p[2],0)}</title></rect>`});
-  const L=P[P.length-1];
-  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;margin-bottom:12px" font-size="12.5" fill="var(--mut)" role="img" aria-label="Placements ${eur(L[1],0)}, mêmes versements sur l'indice ${eur(L[2],0)}">${g}</svg>`;
+  const F=evFrame(P,P.flatMap(p=>[p.v,p.x]),340),L=P[P.length-1],pts=k=>P.map((p,i)=>F.X(i).toFixed(1)+","+F.Y(p[k]).toFixed(1)).join(" "),y0=F.Y(0);
+  const s=`<defs><linearGradient id="cmpg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".26"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs><polygon points="0,${y0} ${pts("v")} ${F.x1},${y0}" fill="url(#cmpg)"/>`+
+    [["x","var(--mut)",1.8,"5 4"],["v","var(--acc)",2.8,""]].map(([k,c,w,d])=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${pts(k)}"/>`).join("");
+  box.innerHTML=F.svg(s,`Placements ${eur(L.v,0)}, mêmes versements sur l'indice ${eur(L.x,0)}`,F.hits(p=>`${fdate(p.date)} : placements ${eur(p.v,0)}, indice ${eur(p.x,0)}`));
 }
 
 /* ---------- immobilier et crédits ---------- */
