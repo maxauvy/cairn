@@ -2080,27 +2080,28 @@ def save_loan(conn, d):
 def milestones(accounts, loans=()):
     """Dates à venir où la fiscalité d'un compte change, et échéances de comptes ou de supports.
     Les échéances déjà passées d'un support encore détenu restent listées (à mettre à jour).
-    event : libellé court, à lire après le nom du compte (« PEA Untel : 5 ans »)."""
+    event : libellé court, à lire après le nom du compte (« PEA Untel : 5 ans »).
+    start : départ du délai (ouverture du compte, début du produit, dernier anniversaire), None s'il n'est pas connu."""
     t, out = D(today()), []
-    def add(date, a, kind, title, detail, value=None, event=None):
+    def add(date, a, kind, title, detail, value=None, event=None, start=None):
         out.append(dict(date=date.isoformat(), account=a["name"], account_id=a["id"], kind=kind, title=title, event=event or title, detail=detail,
-                        value=value, overdue=date <= t, days=(date - t).days))
+                        value=value, overdue=date <= t, days=(date - t).days, start=start))
     for a in accounts:
         op, k = (D(a["opened"]) if a.get("opened") else None), a["kind"]
         if op and k == "PEA":
             add(add_years(op, 5), a, "fiscal", "Le PEA a 5 ans",
                 "Tu peux retirer sans fermer le plan, et les gains ne supportent plus que les prélèvements sociaux. "
-                "Avant cette date, un retrait ferme le plan, sauf exceptions (licenciement, invalidité, mise à la retraite anticipée).", event="5 ans")
+                "Avant cette date, un retrait ferme le plan, sauf exceptions (licenciement, invalidité, mise à la retraite anticipée).", event="5 ans", start=a["opened"])
         elif op and k == "AV":
             add(add_years(op, 8), a, "fiscal", "L'assurance-vie a 8 ans",
                 "Les gains retirés profitent d'un abattement annuel de 4 600 € (9 200 € pour un couple), puis d'un impôt de 7,5 % au lieu de 12,8 %. "
-                "Si tu peux attendre, évite de retirer avant.", event="8 ans")
+                "Si tu peux attendre, évite de retirer avant.", event="8 ans", start=a["opened"])
         elif op and k == "SCPI":
             for n, title, detail in (
                     (6, "SCPI : 6 ans de détention", "La plus-value de revente des parts commence à bénéficier d'abattements pour durée de détention."),
                     (22, "SCPI : 22 ans de détention", "La plus-value de revente est exonérée d'impôt sur le revenu ; restent les prélèvements sociaux."),
                     (30, "SCPI : 30 ans de détention", "La plus-value de revente est totalement exonérée.")):
-                add(add_years(op, n), a, "fiscal", title, detail + " Durée comptée depuis l'ouverture du compte.", event="%d ans de détention" % n)
+                add(add_years(op, n), a, "fiscal", title, detail + " Durée comptée depuis l'ouverture du compte.", event="%d ans de détention" % n, start=a["opened"])
         if op and k == "CAT" and a.get("anniv_exit"):  # renouvelé chaque année : prochaine sortie possible sans pénalité
             n = years_between(op, t) + 1
             d = add_years(op, n)
@@ -2108,24 +2109,25 @@ def milestones(accounts, loans=()):
                 add(d, a, "retrait", "Compte à terme : %d an%s" % (n, "s" if n > 1 else ""),
                     "Anniversaire du contrat : tu peux retirer tout ou partie du capital sans pénalité, "
                     "sinon il est reconduit pour un an. Vérifie le taux de l'année suivante.", a["value"],
-                    event="%d an%s, sortie sans pénalité" % (n, "s" if n > 1 else ""))
+                    event="%d an%s, sortie sans pénalité" % (n, "s" if n > 1 else ""), start=add_years(op, n - 1).isoformat())
         if a.get("maturity"):
             d = D(a["maturity"])
             if k == "PER":
                 add(d, a, "echeance", "PER : départ à la retraite",
-                    "Date saisie pour ton départ à la retraite : l'épargne du PER peut alors être débloquée, en capital ou en rente.", a["value"], event="départ à la retraite")
+                    "Date saisie pour ton départ à la retraite : l'épargne du PER peut alors être débloquée, en capital ou en rente.", a["value"], event="départ à la retraite", start=a.get("opened"))
             elif k == "CAT":
                 add(d, a, "echeance", "Compte à terme : échéance",
-                    "Le capital et les intérêts seront versés à cette date : prévois où les réinvestir.", a["value"], event="échéance")
+                    "Le capital et les intérêts seront versés à cette date : prévois où les réinvestir.", a["value"], event="échéance", start=a.get("opened"))
             elif k == "Livret":
                 add(d, a, "echeance", "Livret : fin des conditions actuelles",
-                    "Le taux ou le livret lui-même prend fin à cette date : vois avec la banque ce qu'il devient, ou prévois où placer l'argent.", a["value"], event="fin des conditions actuelles")
+                    "Le taux ou le livret lui-même prend fin à cette date : vois avec la banque ce qu'il devient, ou prévois où placer l'argent.", a["value"], event="fin des conditions actuelles", start=a.get("opened"))
             elif k == "Tontine":
-                add(d, a, "echeance", "Tontine : dénouement", "Le capital sera versé à cette date : prévois où le réinvestir.", a["value"], event="dénouement")
+                add(d, a, "echeance", "Tontine : dénouement", "Le capital sera versé à cette date : prévois où le réinvestir.", a["value"], event="dénouement", start=a.get("opened"))
             else:
-                add(d, a, "echeance", "Échéance du compte", "Le capital sera disponible à cette date : prévois où le réinvestir.", a["value"], event="échéance")
+                add(d, a, "echeance", "Échéance du compte", "Le capital sera disponible à cette date : prévois où le réinvestir.", a["value"], event="échéance", start=a.get("opened"))
         for p in a["positions"]:
             st = p.get("struct")
+            began = st["terms"].get("start") if st else None
             if st and not st["missing"]:
                 tm, name = st["terms"], st["underlying_name"] or "le sous-jacent"
                 lvl = ("%g" % round(st["level"], 3)).replace(".", ",")
@@ -2138,13 +2140,13 @@ def milestones(accounts, loans=()):
                 below = tm["coupon_condition"] == "below"
                 if st.get("next_fixed"):
                     add(D(st["next_fixed"]), a, "observation", "Coupon : %s" % p["name"],
-                        "Coupon garanti de %s du nominal." % pc2(st["fixed_pct"]), p["value"])
+                        "Coupon garanti de %s du nominal." % pc2(st["fixed_pct"]), p["value"], start=began)
                 if st.get("next_obs") and st["type"] == "athena":
                     gain = " : remboursement à %s du nominal" % pc(st["next_pct"])
                     add(D(st["next_obs"]), a, "observation", "Observation : %s" % p["name"],
                         ("Rappel probable%s, %s pour une barrière à %s." if st["next_likely"] else
                          "Pas de rappel si rien ne change%s : %s, barrière à %s.") % (gain if st["next_likely"] else "", where, pc(st["next_barrier"])),
-                        p["value"])
+                        p["value"], start=began)
                     out[-1]["likely"] = st["next_likely"]
                 elif st.get("next_obs"):
                     fmt = pc if st["relative"] else pc2
@@ -2156,7 +2158,7 @@ def milestones(accounts, loans=()):
                         txt += " Rappel si le niveau dépasse %s%s." % (pc(st["next_barrier"]), " (probable)" if st["next_likely"] else "")
                     if tm["target"] is not None:
                         txt += " Coupons reçus : %s ; remboursement anticipé dès que leur somme atteint %s." % (pc2(st["coupons_paid"]), pc2(tm["target"]))
-                    add(D(st["next_obs"]), a, "observation", "Observation : %s" % p["name"], txt, p["value"])
+                    add(D(st["next_obs"]), a, "observation", "Observation : %s" % p["name"], txt, p["value"], start=began)
                     out[-1]["likely"] = st["next_likely"] or bool(tm["target"] is not None and st["next_coupon"] and
                                                                   st["coupons_paid"] + tm["coupon_month"] * tm["obs_every"] >= tm["target"] - 1e-9)
                 if st["type"] == "athena":
@@ -2168,22 +2170,22 @@ def milestones(accounts, loans=()):
                               "sinon perte égale à la baisse. Aujourd'hui : %s." % (pc(st["protection"]), where))
                 else:
                     detail = "Si le produit n'a pas été remboursé avant : capital rendu (100 %%), quel que soit le niveau du sous-jacent. Aujourd'hui : %s." % where
-                add(D(p["maturity"]), a, "echeance", "Échéance : %s" % p["name"], detail, p["value"])
+                add(D(p["maturity"]), a, "echeance", "Échéance : %s" % p["name"], detail, p["value"], start=began)
             elif p.get("maturity"):
                 detail = ("Date de remboursement au plus tard. Le produit peut être remboursé plus tôt (rappel anticipé) : "
                           "prévois où réinvestir ce capital." if p["cls"] == "Produits structurés" else
                           "Échéance du support : le capital sera à réinvestir.")
                 if st and st["missing"]:
                     detail += " Conditions du produit incomplètes (%s) : la projection ne peut pas les suivre." % ", ".join(st["missing"])
-                add(D(p["maturity"]), a, "echeance", "Échéance : %s" % p["name"], detail, p["value"])
+                add(D(p["maturity"]), a, "echeance", "Échéance : %s" % p["name"], detail, p["value"], start=began)
     for l in loans:
         if D(l["end"]) > t:
             if l["kind"] == "infine":
                 add(D(l["end"]), l, "echeance", "Crédit in fine : capital à rembourser",
-                    "%s sont à rembourser en une seule fois : prévois la somme." % fmt_eur(l["balance"]), event="capital à rembourser")
+                    "%s sont à rembourser en une seule fois : prévois la somme." % fmt_eur(l["balance"]), event="capital à rembourser", start=l.get("first"))
             else:
                 add(D(l["end"]), l, "echeance", "Crédit : dernière mensualité",
-                    "%s par mois, assurance comprise, seront disponibles ensuite." % fmt_eur(l["last_monthly"]), event="dernière mensualité")
+                    "%s par mois, assurance comprise, seront disponibles ensuite." % fmt_eur(l["last_monthly"]), event="dernière mensualité", start=l.get("first"))
                 for c in l["changes"]:
                     add(D(c["date"]), l, "echeance", "Crédit : la mensualité %s" % ("augmente" if c["after"] > c["before"] else "baisse"),
                         "Elle passe de %s à %s, assurance comprise." % (fmt_eur(c["before"]), fmt_eur(c["after"])), event="mensualité de %s" % fmt_eur(c["after"]))

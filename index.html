@@ -128,7 +128,6 @@ section{animation:none}
 #tAcc b{font-weight:500}#tAcc td.l,#tAcc th.l{text-align:left}
 .sr{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)}
 
-.split{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-bottom:36px}
 .seg{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px;margin-bottom:14px}
 .seg i{display:block;min-width:3px}
 .legend{display:flex;flex-direction:column;font-size:13px}
@@ -217,10 +216,10 @@ td select{padding:5px 7px}
 
 /* objectifs : deux cairns à la même échelle, puis une jauge par classe */
 .duo2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px 64px;align-items:start}
-#t_alloc,#t_proj{font-size:15.5px}
-#t_alloc h2,#t_proj h2{font-size:28px;letter-spacing:-.02em;margin:0}#t_alloc .acchead h2,#t_proj .acchead h2{font-size:38px;letter-spacing:-.03em}
-#t_alloc p.sub,#t_proj p.sub{margin:6px 0 16px;font-size:15px}
-#t_alloc .part,#t_proj .part{padding-top:56px}
+#t_alloc,#t_proj,#t_tax{font-size:15.5px}
+#t_alloc h2,#t_proj h2,#t_tax h2{font-size:28px;letter-spacing:-.02em;margin:0}#t_alloc .acchead h2,#t_proj .acchead h2,#t_tax .acchead h2{font-size:38px;letter-spacing:-.03em}
+#t_alloc p.sub,#t_proj p.sub,#t_tax p.sub{margin:6px 0 16px;font-size:15px}
+#t_alloc .part,#t_proj .part,#t_tax .part{padding-top:56px}
 .piles{position:sticky;top:104px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px);align-items:end;padding:12px 0 10px}
 .piles figure{margin:0;text-align:center}.piles figcaption{margin-top:26px;font-weight:500}
 .pile{position:relative;width:100%}
@@ -237,7 +236,7 @@ td select{padding:5px 7px}
 [data-tg]{width:58px;text-align:right}
 .aimsum{display:flex;justify-content:space-between;padding-top:12px;border-top:1px solid var(--line);font-weight:500}
 #aOffW h3{font-size:17px;font-weight:500;margin:28px 0 0}#aOffW.first h3{margin:0 0 12px}#aOffW.first .note{display:none}#aOffW .note{margin:4px 0 14px}
-#t_alloc .note,#t_proj .note{font-size:14px}
+#t_alloc .note,#t_proj .note,#t_tax .note{font-size:14px}
 #aOff{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:0 32px}
 .rows{list-style:none;margin:0;padding:0}
 .rows li,#aOff li{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}
@@ -250,19 +249,23 @@ input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;padding:0;bor
 #aNote.bad{padding:10px 14px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn);font-weight:500}
 [data-tg][aria-invalid=true]{border-color:var(--neg,var(--warn))}
 .key i.sw{width:12px;height:8px;border:0;border-radius:2px;background:var(--acc);vertical-align:0}.key i.sw.t{background:var(--neg)}
-.split{display:flex;gap:2px;height:8px;min-width:120px;border-radius:4px;overflow:hidden}.split i{background:var(--acc)}.split i.t{background:var(--neg)}
 #tTax td small,#tProj td small,#t_immo td small,#t_perf td small{display:block;font-size:12px;color:var(--mut)}
 tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
-.tl{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:26px 24px;position:relative}
-.tl li{position:relative;padding-top:30px}
-.tl{overflow:hidden}.tl li::before{content:"";position:absolute;top:7px;left:0;right:-24px;border-top:2px solid var(--line)}
-.tl li::after{content:"";position:absolute;top:0;left:0;width:16px;height:16px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 5px var(--surf)}
-.tl.empty li::before,.tl.empty li::after{display:none}
-.tl li.w::after{background:var(--warn)}.tl li.late::after{background:var(--neg)}
-.tl .d{font-size:12.5px;color:var(--mut)}.tl .d b{font-weight:500;color:var(--warn)}
-.tl .t{font:600 16px/1.3 var(--serif);margin-top:4px}.tl .x{font-size:13px;color:var(--mut);margin-top:4px;line-height:1.45}
-.xr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.xr label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}.xr input{width:100%}
+/* calendrier : une jauge par date, du départ à l'échéance, le galet du compte posé dessus */
+#tCal{list-style:none;margin:0;padding:8px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 64px}
+#tCal h3{font:500 19px/1.3 var(--sans);letter-spacing:-.01em;margin:0;overflow-wrap:break-word}
+#tCal .ln{display:flex;justify-content:space-between;align-items:baseline;gap:16px}#tCal .ln>:last-child{white-space:nowrap}
+#tCal .ac{font-size:14px;color:var(--mut)}#tCal p{margin:6px 0 0}
+#tCal .dt{color:var(--mut)}#tCal .dt b{font-weight:500;color:var(--warn)}#tCal .late .dt b{color:var(--neg)}
+.voie{position:relative;height:13px;margin:32px 0 8px;border-radius:7px;background:var(--sunk);box-shadow:var(--dent)}
+.voie i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:var(--lift)}
+.voie img{position:absolute;bottom:9px;transform:translateX(-50%);filter:drop-shadow(0 3px 3px rgba(14,30,26,.35))}
+#tCal .nov{margin:12px 0 8px;border-top:1px dashed var(--line)}
+#t_tax .link{font-size:15px}
+#tTax td{padding-top:13px;padding-bottom:13px;font-size:15.5px}#tTax th{font-size:14px;font-weight:400}#tTax b{font-weight:500}
+#tTax tr>:first-child{padding-left:0}#tTax td.ru{white-space:normal;text-align:left;min-width:260px;padding-left:28px;font-size:14px}#tTax th.ru{text-align:left;padding-left:28px}
+.net{text-align:right}.net b{display:block;font-size:clamp(32px,4vw,44px);line-height:1.1;font-weight:500;letter-spacing:-.035em}.net span{font-size:14px;color:var(--mut)}
+#xPar{margin-top:20px;border-bottom:1px solid var(--line)}
 .tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 .fchips{display:flex;flex-wrap:wrap;gap:8px}
 .fchips button{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:var(--surf);color:var(--ink);font:500 14px var(--sans);cursor:pointer;box-shadow:var(--shadow);border:1px solid var(--card-bd)}
@@ -296,8 +299,6 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .note{color:var(--mut);font-size:12.5px;margin:12px 0 0;max-width:80ch}
 td input.s{width:64px}
 .row label.chk{flex-direction:row;align-items:center;gap:7px;color:var(--ink);font-size:13.5px;padding-bottom:8px}
-.panel .row label{max-width:100%}.panel select{max-width:100%;text-overflow:ellipsis}
-.panel h3{font:600 15px/1.3 var(--serif);margin:22px 0 10px}
 #cP{display:block;width:100%;height:380px}
 .pjh{align-items:center}.pjh .total .v{font-size:clamp(46px,6.4vw,84px)}
 #t_proj .stats{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
@@ -308,15 +309,14 @@ td input.s{width:64px}
 .key i.g{border-color:var(--warn)}.key i.b{border-top-width:8px;opacity:.3;vertical-align:1px}
 .figs .v.big{font-size:30px}
 .when{display:block;font-size:12px;color:var(--warn);font-weight:500}
-.guide details{border-bottom:1px solid var(--line);padding:2px 0}
-.guide details:last-of-type{border-bottom:0}
-.guide summary{cursor:pointer;padding:12px 0;font:600 15px/1.3 var(--serif);list-style:none;display:flex;justify-content:space-between;gap:12px}
-.guide summary::-webkit-details-marker{display:none}
-.guide summary::after{content:"+";color:var(--mut);font:400 18px/1 var(--sans)}
-.guide details[open] summary::after{content:"–"}
-.guide summary span{font:400 12.5px var(--sans);color:var(--mut);margin-left:auto}
-.guide ul{margin:0 0 14px;padding-left:20px;max-width:80ch}.guide li{margin:5px 0}
-.guide .src{font-size:12px;color:var(--mut);margin-top:16px}.guide .src a{color:inherit}
+.guide details{border-top:1px solid var(--line)}.guide details:last-of-type{border-bottom:1px solid var(--line)}
+.guide summary{display:flex;align-items:center;gap:14px;min-height:62px;padding:8px 4px;cursor:pointer;list-style:none;font-size:16px;font-weight:500}
+.guide summary::-webkit-details-marker{display:none}.guide summary:hover{color:var(--acc)}
+.guide summary::after{content:"";flex:none;width:7px;height:7px;margin-top:-4px;border:solid var(--mut);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.guide details[open] summary::after{transform:rotate(-135deg);margin-top:4px}
+.guide summary span{margin-left:auto;font-size:14.5px;font-weight:400;color:var(--mut)}
+.guide ul{margin:0 0 20px;padding-left:20px;max-width:80ch;font-size:15px}.guide li{margin:5px 0}
+.guide .src{font-size:13px;max-width:100ch;color:var(--mut);margin-top:16px}.guide .src a{color:inherit}
 
 /* ---------- repères usuels (onglet Allocation) ---------- */
 .reps details{border-top:1px solid var(--line)}.reps details:last-child{border-bottom:1px solid var(--line)}
@@ -385,8 +385,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   .hero{grid-template-columns:minmax(0,1fr);padding-top:16px}
   .card{padding:20px}
   .stats{gap:20px}.way .head .sub{font-size:15px}#cH{height:340px}
-  .two,.duo2{grid-template-columns:minmax(0,1fr)}.piles{position:relative;top:0}#cP{height:320px}#t_alloc .part,#t_proj .part{padding-top:44px}
-  .split{grid-template-columns:1fr;gap:28px}
+  .two,.duo2,#tCal{grid-template-columns:minmax(0,1fr)}.piles{position:relative;top:0}#cP{height:320px}#t_alloc .part,#t_proj .part,#t_tax .part{padding-top:44px}
   main,#status,.undo{padding-left:16px;padding-right:16px}
 }
 /* en-tête sur deux lignes : la navigation passe dessous */
@@ -603,16 +602,16 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <table id="tMat"></table></div>
 </section>
 
-<section id="t_tax" class="hide"><div class="acchead"><div><h2>Calendrier et fiscalité</h2>
-  <p class="sub">Les dates qui comptent, puis ce que rapporterait la clôture de chaque compte aujourd'hui, impôts déduits.</p></div></div>
-  <div class="card block"><h2>Calendrier</h2>
-    <p class="sub">Les dates où la fiscalité de tes comptes devient plus douce, et les échéances à prévoir. Elles sont calculées depuis la date d'ouverture de chaque compte et les échéances que tu as saisies.</p>
-    <ol class="tl" id="tCal"></ol></div>
-  <div class="figs" id="xKpis"></div>
-  <div class="card scroll block"><div class="head"><h2 style="margin:0">Si tu retirais tout aujourd'hui</h2><span class="key"><span><i class="sw"></i>net</span><span><i class="sw t"></i>impôt</span></span></div><table id="tTax"></table>
-    <p class="note">Estimation simplifiée, fiscalité 2026 (loi de finances et LFSS 2026), sans report de moins-values ni situation personnelle détaillée. Ce n'est pas un conseil fiscal.</p></div>
-  <div class="two"><div class="card guide" id="guide"><h2>Guide de la fiscalité par placement</h2>
-    <p class="sub">Les règles principales en vigueur en 2026, pour un particulier résidant en France. Elles sont simplifiées : pour une décision importante, vérifie ta situation sur les sources citées en bas.</p>
+<section id="t_tax" class="hide"><div class="acchead"><div><h2>Calendrier</h2><p class="sub" id="calSub"></p></div></div>
+  <ol id="tCal"></ol><p class="note" id="calNote"></p>
+  <div class="part"><div class="head" style="align-items:end"><div><h2>Si tu retirais tout aujourd'hui</h2>
+      <p class="sub" style="margin-bottom:0">Ce que rapporterait la clôture de chaque compte, impôts déduits.</p></div><div class="net" id="xNet"></div></div>
+    <div class="scroll"><table id="tTax"></table></div>
+    <p class="note">Estimation simplifiée, fiscalité 2026 (loi de finances et LFSS 2026), sans report de moins-values ni situation personnelle détaillée. Ce n'est pas un conseil fiscal.</p>
+    <details class="fold" id="xPar"><summary>Paramètres fiscaux<span id="xSum"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary>
+      <div class="duo2"><div><div class="hyp" id="xForm"></div></div><div class="hyp" id="xRates"></div></div></details></div>
+  <div class="part guide" id="guide"><h2>Les règles par placement</h2>
+    <p class="sub">En vigueur en 2026, pour un particulier résidant en France. Elles sont simplifiées : pour une décision importante, vérifie ta situation sur les sources citées en bas.</p>
     <details><summary>PEA (plan d'épargne en actions)<span>5 ans</span></summary><ul>
       <li>Tu peux y verser jusqu'à 150 000 €.</li>
       <li>Tant que l'argent reste dans le plan, dividendes et plus-values ne sont pas imposés.</li>
@@ -653,14 +652,13 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <li>Une tontine a une durée fixée à la souscription. À son terme (le dénouement), le capital est réparti entre les adhérents encore en vie et doit être réinvesti.</li>
       <li>Sa fiscalité est spécifique et Cairn ne la calcule pas : demande-la à l'organisme gestionnaire.</li>
       <li>Saisis la date de dénouement dans la fiche du compte pour la voir dans le calendrier et la projection.</li></ul></details>
-    <p class="src">Sources : <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F2385" target="_blank" rel="noopener">service-public.fr, PEA</a> ·
-      <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F36526" target="_blank" rel="noopener">service-public.fr, PER</a> ·
-      <a href="https://www.service-public.gouv.fr/particuliers/actualites/A18841" target="_blank" rel="noopener">service-public.fr, hausse de la CSG 2026</a> ·
-      <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F34913" target="_blank" rel="noopener">service-public.fr, revenus de placement</a> ·
-      <a href="https://www.lafinancepourtous.com/2026/01/20/csg-quels-sont-les-placements-concernes-par-la-hausse-de-la-contribution-sociale-generalisee/" target="_blank" rel="noopener">La finance pour tous, placements concernés par la hausse</a> ·
+    <p class="src">Sources : <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F2385" target="_blank" rel="noopener">service-public.fr, PEA</a>,
+      <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F36526" target="_blank" rel="noopener">service-public.fr, PER</a>,
+      <a href="https://www.service-public.gouv.fr/particuliers/actualites/A18841" target="_blank" rel="noopener">service-public.fr, hausse de la CSG 2026</a>,
+      <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F34913" target="_blank" rel="noopener">service-public.fr, revenus de placement</a>,
+      <a href="https://www.lafinancepourtous.com/2026/01/20/csg-quels-sont-les-placements-concernes-par-la-hausse-de-la-contribution-sociale-generalisee/" target="_blank" rel="noopener">La finance pour tous, placements concernés par la hausse</a>,
       <a href="https://www.info.gouv.fr/actualite/augmentation-du-taux-du-livret-a-a-compter-du-1er-aout-2026" target="_blank" rel="noopener">info.gouv.fr, taux du Livret A</a>. Règles vérifiées en décembre 2026.</p>
   </div>
-  <div class="card panel settings"><h2 style="margin:0">Paramètres fiscaux</h2><div class="settings" id="xForm"></div><h3 style="margin:8px 0 0">Taux et abattements</h3><div class="xr" id="xRates"></div></div></div>
 </section>
 
 <section id="t_assets" class="hide"><div class="acchead"><div><h2>Actifs et cours</h2>
@@ -1492,33 +1490,44 @@ function projChart(){
   c.onmouseleave=()=>draw();
 }
 
+let calAll=false;
+/* « Observation » d'un produit structuré que le niveau du jour rappellerait : le titre le dit */
+const calTitle=m=>m.kind=="observation"&&m.likely?m.title.replace(/^Observation/,"Rappel probable"):m.title;
+function calTab(){
+  const ms=O.milestones||[],L=calAll?ms:ms.slice(0,6),nx=ms.find(m=>!m.overdue),late=ms.filter(m=>m.overdue).length,j=n=>n+" jour"+(n>1?"s":"");
+  const dans=m=>{const mo=Math.round(m.days/30.44),y=Math.floor(m.days/365.25);return m.overdue?"dépassée":m.days<60?"dans "+j(m.days):mo<24?`dans ${mo} mois`:`dans ${y} ans`};
+  $("#calSub").textContent=(nx?`Prochaine date ${dans(nx)}`:ms.length?"Aucune date à venir":"Les dates où la fiscalité de tes comptes s'adoucit, et les échéances à prévoir")+(late?`, ${late} échéance${late>1?"s":""} dépassée${late>1?"s":""}`:"")+".";
+  $("#tCal").innerHTML=L.map(m=>{
+    /* part du chemin parcourue, du départ (ouverture du compte, début du produit) à la date */
+    const s=m.start?+new Date(m.start+"T12:00"):null,e=+new Date(m.date+"T12:00"),n=+new Date(O.today+"T12:00"),p=s==null||e<=s?null:Math.max(0,Math.min(1,(n-s)/(e-s))),st=galet(accStone(m.account_id),54);
+    return `<li class="${m.overdue?"late":""}"><div class="ln"><h3>${E(calTitle(m))}</h3>${p==null?"":`<span>${Math.floor(p*100)} %</span>`}</div><div class="ac">${E(m.account)}</div>
+      ${p==null?`<div class="nov"></div>`:`<div class="voie" title="depuis le ${fdate(m.start)}"><i style="width:${(p*100).toFixed(1)}%"></i>${st.replace('style="',`style="left:clamp(27px,${(p*100).toFixed(1)}%,calc(100% - 27px));`)}</div>`}
+      <div class="ln dt"><span>${fdate(m.date)}</span><span>${m.overdue||m.days<=183?`<b>${dans(m)}</b>`:dans(m)}</span></div><p>${E(m.detail)}</p></li>`}).join("");
+  $("#calNote").innerHTML=!ms.length?"Aucune date à venir. Les seuils se calculent depuis la date d'ouverture des PEA, assurances-vie et SCPI ; ajoute les échéances dans « Actifs et cours » ou dans la fiche d'un compte.":
+    (ms.length>6?`<button class="link" id="bCal">${calAll?"Afficher les 6 premières":`Voir les ${ms.length} dates`}</button><br>`:"")+"La jauge part de l'ouverture du compte, ou du début du produit ou du crédit.";
+  if($("#bCal"))$("#bCal").onclick=()=>{calAll=!calAll;calTab();$("#bCal").focus()};
+}
 function taxTab(){
-  const T=O.tax,S=O.settings.tax;
-  $("#xKpis").innerHTML=fig("Valeur actuelle",eur(T.gross,0))+
-    fig("Impôts et prélèvements estimés",eur(T.tax,0),`${pc0(T.gross?T.tax/T.gross:0)} de la valeur`,"neg")+
-    fig("Net si tout retiré aujourd'hui",eur(T.net,0));
-  let h="<thead><tr><th>Compte</th><th>Ancienneté</th><th>Valeur</th><th>Gain</th><th>Impôt</th><th>Net</th><th>Net / impôt</th><th style=\"text-align:left\">Règle appliquée</th></tr></thead><tbody>";
-  T.rows.forEach(r=>h+=`<tr><td><b>${E(r.name)}</b><small>${E(r.kind)}</small></td><td>${r.years==null?"—":r.years+" an"+(r.years>1?"s":"")}${r.next?`<span class="when" title="${E(r.next.detail)}">${E(r.next.title.replace(/^.*?(\d+) ans.*$/,"$1 ans"))} le ${fdate(r.next.date)}</span>`:""}</td><td>${eur(r.value,0)}</td>
-    <td class="${sg(r.gain)}">${r.gain==null?"—":eur(r.gain,0)}</td><td class="${r.tax?"neg":"mut"}">${eur(r.tax||0,0)}</td><td><b>${eur(r.net,0)}</b></td>
-    <td><div class="split" title="net ${pc0(r.value?r.net/r.value:1)}, impôt ${pc0(r.value?r.tax/r.value:0)}"><i style="flex:${Math.max(r.net,0)}"></i>${r.tax>0?`<i class="t" style="flex:${r.tax}"></i>`:""}</div></td>
-    <td style="white-space:normal;text-align:left;min-width:280px" class="sub">${E(r.rule)}${r.warnings.map(w=>`<div class="warn">${E(w)}</div>`).join("")}</td></tr>`);
+  const T=O.tax,S=O.settings.tax,was=document.activeElement&&document.activeElement.dataset.x;
+  calTab();
+  $("#xNet").innerHTML=`<b>${eur(T.net,0)}</b><span>${T.tax>.5?`${eur(T.tax,0)} d'impôts sur ${eur(T.gross,0)} (${pc0(T.gross?T.tax/T.gross:0)})`:"aucun impôt estimé"}</span>`;
+  const age=r=>r.years==null?"":`, ${r.years<1?"moins d'un an":r.years+" an"+(r.years>1?"s":"")}`;
+  let h=`<thead><tr><th>Compte</th><th>Valeur</th><th>Plus-value</th><th>Impôt</th><th>Net</th><th class="ru">Règle appliquée</th></tr></thead><tbody>`;
+  [...T.rows].sort((a,b)=>b.value-a.value).forEach(r=>h+=`<tr><td style="white-space:normal;min-width:170px"><b>${E(r.name)}</b><small>${E(KIND[r.kind]||r.kind)}${age(r)}</small></td><td class="mut">${eur(r.value,0)}</td>
+    <td class="${sg(r.gain)}">${r.gain==null?'<span class="mut">non suivi</span>':sEur(r.gain)}</td><td class="${r.tax>.5?"neg":"mut"}">${r.tax>.5?sEur(-r.tax):"0 €"}</td><td><b>${eur(r.net,0)}</b></td>
+    <td class="ru">${E(r.rule)}${r.next?`<span class="when" title="${E(r.next.detail)}">${E(r.next.title.replace(/^.*?(\d+) ans.*$/,"$1 ans"))} le ${fdate(r.next.date)}</span>`:""}${r.warnings.map(w=>`<div class="mut">${E(w[0].toUpperCase()+w.slice(1))}.</div>`).join("")}</td></tr>`);
   const tg=T.rows.reduce((t,r)=>t+(r.gain||0),0);
-  h+=`</tbody><tfoot><tr><td>Total</td><td></td><td>${eur(T.gross,0)}</td><td class="${sg(tg)}">${eur(tg,0)}</td><td class="neg">${eur(T.tax,0)}</td><td>${eur(T.net,0)}</td><td></td><td></td></tr></tfoot>`;
+  h+=`</tbody><tfoot><tr><td>Total</td><td>${eur(T.gross,0)}</td><td class="${sg(tg)}">${sEur(tg)}</td><td class="${T.tax>.5?"neg":""}">${T.tax>.5?sEur(-T.tax):"0 €"}</td><td>${eur(T.net,0)}</td><td></td></tr></tfoot>`;
   $("#tTax").innerHTML=h;
-  const ms=O.milestones||[];
-  $("#tCal").innerHTML=ms.length?ms.map(m=>{const mo=Math.round(m.days/30.44),dans=m.overdue?"<b>dépassée</b>":m.days<60?`dans ${m.days} jours`:mo<24?`dans ${mo} mois`:`dans ${Math.floor(m.days/365.25)} ans`;
-      return `<li class="${m.overdue?"late":m.kind=="echeance"||m.likely?"w":""}"><div class="d">${fdate(m.date)} · ${m.days<=183&&!m.overdue?`<b>${dans}</b>`:dans}</div>
-      <div class="t">${E(m.title)}</div><div class="x">${E(m.account)}${m.kind=="echeance"?" · échéance":m.kind=="observation"?(m.likely?" · rappel probable":" · observation"):m.kind=="retrait"?" · sortie sans pénalité":""}. ${E(m.detail)}</div></li>`}).join("")
-    :`<li class="mut" style="padding:0">Aucune date à venir. Les seuils se calculent depuis la date d'ouverture des PEA, assurances-vie et SCPI ; ajoute les échéances dans « Actifs et cours » ou dans la fiche d'un compte.</li>`;
-  $("#tCal").classList.toggle("empty",!ms.length);
-  $("#xForm").innerHTML=`<label>Tranche marginale d'imposition (%)<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
-  <label>Versements PER déduits du revenu<select id="xD"><option value="1" ${S.per_deducted?"selected":""}>oui</option><option value="0" ${S.per_deducted?"":"selected"}>non</option></select></label>
-  <label class="chk"><input type="checkbox" id="xC" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>`;
+  $("#xSum").textContent=`tranche à ${fr(S.tmi)} %, versements PER ${S.per_deducted?"déduits":"non déduits"}`;
+  $("#xForm").innerHTML=`<label class="w">Tranche marginale d'imposition (%)<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
+  <label class="w">Versements PER déduits du revenu<select id="xD"><option value="1" ${S.per_deducted?"selected":""}>oui</option><option value="0" ${S.per_deducted?"":"selected"}>non</option></select></label>
+  <label class="chk w"><input type="checkbox" id="xC" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>`;
   const rates={ps:"Prélèvements sociaux (%)",ps_av:"… sur assurance-vie (%)",ps_immo:"… sur immobilier (%)",pfu_ir:"Impôt flat tax (%)",av_ir_8y:"Impôt assurance-vie > 8 ans (%)",av_abatt:"Abattement assurance-vie (€)",immo_ir:"Impôt plus-value immobilière (%)"};
   $("#xRates").innerHTML=Object.entries(rates).map(([k,l])=>`<label>${l}<input data-x="${k}" value="${fr(S[k])}" inputmode="decimal"></label>`).join("");
   $("#xC").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
   $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"});
-  document.querySelectorAll("[data-x]").forEach(i=>i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value}));
+  document.querySelectorAll("[data-x]").forEach(i=>{i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value});if(i.dataset.x==was)i.focus({preventScroll:true})});
 }
 
 /* ---------- performance face à l'indice, et frais ---------- */
