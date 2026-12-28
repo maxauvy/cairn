@@ -1838,6 +1838,14 @@ class LigneDeCommande(unittest.TestCase):
         with open(a) as fa, open(b) as fb:
             self.assertEqual(json.load(fa), json.load(fb))
 
+    def test_export_warns_when_plain(self):
+        run(self.db, "init", EX)
+        r = run(self.db, "export", os.path.join(self.d, "a.json"))
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("--encrypt", r.stderr)
+        r = run(self.db, "export", "--encrypt", os.path.join(self.d, "b.json"), CAIRN_PASSPHRASE="une phrase de passe")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+
     def test_update_quiet(self):
         run(self.db, "init", EX)
         r = run(self.db, "update", "--quiet")

@@ -3155,6 +3155,8 @@ def export_json(path, encrypt=False):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     print("Export%s écrit : %s" % (" chiffré" if encrypt else "", path))
+    if not encrypt:
+        print("Attention : ce fichier est en clair, lisible par quiconque y a accès. Pour le chiffrer : ajoute --encrypt.", file=sys.stderr)
 
 
 def update_all(log=_nolog):
