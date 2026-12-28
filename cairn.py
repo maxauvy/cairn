@@ -2404,7 +2404,65 @@ def snapshot(conn, log=_nolog):
 
 # ---------------------------------------------------------------- opérations
 def num(x):
-    return float(str(x).replace(",", ".").replace(" ", ""))
+    """Nombre saisi à la française (« 1 250,50 »). L'erreur est affichée telle quelle dans l'interface."""
+    txt = re.sub(r"\s", "", str("" if x is None else x)).replace(",", ".")
+    if not txt:
+        raise ValueError("nombre à renseigner")
+    try:
+        v = float(txt)
+    except ValueError:
+        v = math.nan
+    if not math.isfinite(v):
+        raise ValueError("« %s » n'est pas un nombre : écris par exemple 1250,50" % str(x).strip())
+    return v
+
+
+def mark_statement(conn, acct, asset, date):
+    """Date du dernier relevé d'un solde (asset vide : les liquidités). Le cours, commun à tous les comptes qui
+    détiennent l'actif, ne dit pas lequel a été relevé."""
+    conn.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("releve:%s:%s" % (acct, asset or ""), date))
+
+
+def save_valuations(conn, d):
+    """Page Relevés : plusieurs valeurs d'un coup, toutes à la même date. Chaque ligne donne le cours d'un actif ('price'),
+    ou le solde en euros d'une position ('balance') ou des liquidités ('cash') d'un compte."""
+    date, rows = _date(d, "date", "date des relevés", True), d.get("rows") or []
+    if date > today():
+        raise ValueError("la date des relevés est dans le futur")
+    if not rows:
+        raise ValueError("aucune valeur saisie")
+    for r in rows:
+        kind, acct, asset = r.get("kind"), r.get("account"), r.get("asset")
+        s = conn.execute("SELECT name FROM assets WHERE id=?", (asset,)).fetchone()
+        a = conn.execute("SELECT name, track_perf FROM accounts WHERE id=?", (acct,)).fetchone()
+        if kind not in ("price", "balance", "cash") or (kind != "cash" and not s) or (kind != "price" and not a):
+            raise ValueError("actif ou compte introuvable : recharge la page")
+        name = a["name"] if kind == "cash" else s["name"]
+        try:
+            v = num(r.get("value"))
+        except ValueError as e:
+            raise ValueError("%s : %s" % (name, e))
+        if v < 0 or (v == 0 and kind == "price"):
+            raise ValueError("%s : valeur invalide" % name)
+        if kind == "price":
+            conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (asset, date, v, "relevé"))
+            continue
+        last = conn.execute("SELECT value FROM meta WHERE key=?", ("releve:%s:%s" % (acct, asset if kind == "balance" else ""),)).fetchone()
+        if last and date < last["value"]:
+            raise ValueError("%s : un solde plus récent est déjà enregistré" % name)
+        if kind == "cash":
+            conn.execute("UPDATE accounts SET cash=? WHERE id=?", (v, acct))
+            mark_statement(conn, acct, None, date)
+            continue
+        p = conn.execute("SELECT qty, avg_cost FROM positions WHERE account=? AND asset=?", (acct, asset)).fetchone()
+        lp = latest_price(conn, asset)
+        if not p or not lp or not lp[0]:
+            raise ValueError("%s : position introuvable, recharge la page" % name)
+        q, ac = v / lp[0], p["avg_cost"]
+        if ac and q and a["track_perf"]:  # des intérêts, pas un achat : le prix payé ne change pas
+            ac = ac * p["qty"] / q
+        conn.execute("UPDATE positions SET qty=?, avg_cost=? WHERE account=? AND asset=?", (q, ac, acct, asset))
+        mark_statement(conn, acct, asset, date)
 
 
 def recurring_fields(d):
@@ -2515,6 +2573,9 @@ def op_label(conn, d):
         return "cours de %s : %s" % (name("assets", d["asset"]), fmt_eur(num(d["price"])))
     if t == "statement":
         return "relevé, " + name("accounts", d["account"])
+    if t == "valuations":
+        n = len(d["rows"])
+        return "%d relevé%s" % (n, "s" if n > 1 else "")
     if t == "editaccount":
         return "réglages du compte " + name("accounts", d["account"])
     if t == "editasset":
@@ -2634,6 +2695,11 @@ def apply_op(conn, d):
                 conn.execute("DELETE FROM positions WHERE account=? AND asset=?", (acct, r["asset"]))
         if d.get("cash") not in (None, ""):
             conn.execute("UPDATE accounts SET cash=? WHERE id=?", (num(d["cash"]), acct))
+            mark_statement(conn, acct, None, date)
+        for a in keep:
+            mark_statement(conn, acct, a, date)
+    elif t == "valuations":
+        save_valuations(conn, d)
     elif t == "editaccount":
         if "ceiling" in d and d["ceiling"] not in ("", None, "none") and d["ceiling"] not in CEILINGS:
             raise ValueError("plafond inconnu : %s" % d["ceiling"])

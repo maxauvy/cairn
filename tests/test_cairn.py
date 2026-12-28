@@ -1115,6 +1115,42 @@ class Annulation(unittest.TestCase):
             self.op("addrecurring", account=self.pea, amount="10", day="1", next_due="")
         self.c.build(self.conn)
 
+    def test_bad_number_message(self):
+        for bad in ("abc", "nan", "1.234,5"):
+            with self.assertRaisesRegex(ValueError, "n'est pas un nombre"):
+                self.op("deposit", account=self.pea, amount=bad)
+        with self.assertRaisesRegex(ValueError, "à renseigner"):
+            self.op("deposit", account=self.pea, amount="")
+        self.assertEqual(self.c.num("1\u202f250,50"), 1250.5)
+
+    def test_valuations(self):
+        q = lambda sql, *a: self.conn.execute(sql, a).fetchone()
+        self.op("addasset", name="Euro", cls="Fonds euros", source="manual"); self.op("setprice", asset="euro", price=1, date="2026-01-02")
+        self.op("addaccount", name="Contrat", kind="AV", avail="Disponible")
+        self.op("statement", account="contrat", date="2026-01-02", positions=[{"asset": "euro", "qty": 1000, "avg_cost": 1}], cash=0)
+        st, total = self.c._db_state(self.conn), self.c.build(self.conn)["total"]
+        day = self.c.today()
+        rows = [dict(kind="balance", account="contrat", asset="euro", value="1 025,00"), dict(kind="cash", account="contrat", value="10"),
+                dict(kind="price", asset=self.asset, value="1234,5")]
+        qty = q("SELECT SUM(qty) s FROM positions WHERE asset=?", self.asset)["s"]
+        old = self.c.latest_price(self.conn, self.asset)[0]
+        self.op("valuations", date=day, rows=rows)
+        self.assertAlmostEqual(self.c.build(self.conn)["total"], total + 35 + qty * (1234.5 - old), places=2)
+        p = q("SELECT qty, avg_cost FROM positions WHERE account='contrat'")
+        self.assertAlmostEqual(p["qty"] * p["avg_cost"], 1000)  # les intérêts sont un gain
+        self.assertEqual(q("SELECT value FROM meta WHERE key='releve:contrat:euro'")["value"], day)
+        self.assertEqual(self.c.last_undo(self.conn)["label"], "3 relevés")
+        self.undo()  # une seule annulation pour tout
+        self.assertEqual(self.c._db_state(self.conn), st)
+        # une seule ligne refusée : rien n'est enregistré
+        for bad in (dict(rows[1], value="abc"), dict(rows[1], value="-1"), dict(rows[2], value="0"), dict(rows[0], asset="x"), dict(rows[1], account="x"), dict(kind="?")):
+            with self.assertRaises(ValueError, msg=bad):
+                self.op("valuations", date=day, rows=[rows[0], bad])
+            self.assertEqual(self.c._db_state(self.conn), st, bad)
+        for k in (dict(date="2999-01-01", rows=rows), dict(date="", rows=rows), dict(date=day, rows=[]), dict(date="2025-12-31", rows=rows[:1])):
+            with self.assertRaises(ValueError, msg=k):
+                self.op("valuations", **k)
+
     def test_keeps_later_prices(self):
         total = self.c.build(self.conn)["total"]
         self.op("deposit", account=self.pea, amount=50000)
