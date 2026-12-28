@@ -57,6 +57,22 @@ python3 cairn.py serve                        # ouvre http://127.0.0.1:8765
 
 Le lanceur `./cairn` équivaut à `python3 cairn.py` (`./cairn serve`, `./cairn update`…).
 
+### Ligne de commande
+
+`./cairn --help` liste les commandes, `./cairn help <commande>` détaille les options de l'une d'elles.
+
+| Commande | Effet |
+|---|---|
+| `init [fichier]` | crée la base, vide ou à partir d'un fichier |
+| `serve` | ouvre le tableau de bord (`-p N` : port précis, `--no-browser` : sans ouvrir le navigateur) |
+| `status` | résumé dans le terminal : valeur par compte, total, plus-value, cours trop anciens |
+| `update` | actualise cours, versements récurrents et photo du jour (`-q` : n'affiche que ce qui est à vérifier) |
+| `export`, `import` | voir [Import / export](#import--export) |
+
+Toutes acceptent `--db FICHIER` pour utiliser une autre base (prioritaire sur `CAIRN_DB`).
+
+Pour taper `cairn` depuis n'importe quel dossier, lie le lanceur dans un dossier de ton `PATH`, par exemple : `ln -s "$PWD/cairn" ~/.local/bin/cairn`.
+
 Pour tes propres données : saisie directe dans l'interface (« + Opération », « Mettre à jour d'après un relevé »), ou `python3 cairn.py import mon-cairn.json` (fichier gardé hors du dépôt, voir [Import / export](#import--export)).
 
 **Le code et les données sont séparés** : ce dépôt ne contient aucune donnée personnelle. Ta base vit dans `data/` et se transporte par import/export JSON.
@@ -98,7 +114,7 @@ Quand un cours est écarté parce qu'il a plus que doublé ou été divisé par 
 
 Sans décision, rien n'est modifié et le cours est vérifié de nouveau à la prochaine actualisation. Les photos du patrimoine déjà prises ne sont pas recalculées.
 
-`python3 cairn.py update` fait tout sans interface (cours, récurrents, photo du jour). Exemple cron : `0 19 * * 1-5 cd /chemin/repo && python3 cairn.py update`.
+`python3 cairn.py update` fait tout sans interface (cours, récurrents, photo du jour). Exemple cron : `0 19 * * 1-5 cd /chemin/repo && python3 cairn.py update --quiet` (n'écrit que s'il y a quelque chose à vérifier).
 
 ## Objectifs : allocation, projection, fiscalité
 
@@ -222,7 +238,7 @@ Deux formats acceptés par `import` :
 - **export chiffré** (`"format": "cairn-chiffre"`) : le même export, chiffré ; `import` demande la phrase de passe.
 - **seed** : saisie simplifiée à la main (comptes, actifs, positions, versements, récurrents). Voir `examples/exemple.json`.
 
-La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ailleurs avec `CAIRN_DB=/chemin/cairn.db`, par exemple dans un dossier synchronisé et chiffré.
+La base peut aussi se copier telle quelle (`data/cairn.db`) ou être placée ailleurs avec `CAIRN_DB=/chemin/cairn.db` ou `--db /chemin/cairn.db`, par exemple dans un dossier synchronisé et chiffré.
 
 ### Copies automatiques
 

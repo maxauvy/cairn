@@ -1,3 +1,8 @@
 #!/bin/sh
-# Lanceur : ./cairn serve | update | export | import ...
-exec python3 "$(dirname "$0")/cairn.py" "$@"
+# Lanceur : ./cairn --help. Suit les liens symboliques, pour pouvoir être lié depuis un dossier du PATH.
+f=$0
+while [ -L "$f" ]; do
+  l=$(readlink "$f")
+  case $l in /*) f=$l ;; *) f=$(dirname "$f")/$l ;; esac
+done
+exec python3 "$(dirname "$f")/cairn.py" "$@"

@@ -1766,3 +1766,87 @@ class ProduitsStructures(unittest.TestCase):
             self.assertEqual(titles, ["Coupon : European Leaders", "Observation : European Leaders", "Échéance : European Leaders"])
         finally:
             self.c.http_get = orig
+
+
+class LigneDeCommande(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.db = os.path.join(self.d, "p.db")
+
+    def tearDown(self):
+        shutil.rmtree(self.d)
+
+    def test_help(self):
+        general = run(self.db, "--help")
+        self.assertEqual(general.returncode, 0)
+        for cmd in ("init", "import", "serve", "status", "update", "export"):
+            self.assertIn("\n    %s " % cmd, general.stdout)
+            r = run(self.db, "help", cmd)
+            self.assertEqual((r.returncode, r.stdout), (0, run(self.db, cmd, "--help").stdout))
+            self.assertTrue(r.stdout.startswith("usage : ./cairn %s" % cmd), r.stdout)
+        self.assertEqual(run(self.db).stdout, general.stdout)
+        self.assertEqual(run(self.db, "help").stdout, general.stdout)
+        self.assertFalse(os.path.exists(self.db))
+
+    def test_errors_in_french(self):
+        for args, msg in ((("serv",), "tu voulais dire « serve » ?"), (("help", "exprot"), "tu voulais dire « export » ?"),
+                          (("import",), "argument manquant : fichier"), (("update", "--zut"), "argument inconnu : --zut"),
+                          (("serve", "--port", "abc"), "--port : nombre entier attendu, reçu 'abc'"),
+                          (("serve", "--port"), "--port : valeur manquante")):
+            r = run(self.db, *args)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn(msg, r.stderr)
+
+    def test_unreadable_file(self):
+        bad = os.path.join(self.d, "bad.json")
+        for content, msg in ((None, "Lecture impossible"), ("{", "JSON valide"), ("[]", "Fichier non reconnu")):
+            if content:
+                with open(bad, "w") as f:
+                    f.write(content)
+            r = run(self.db, "import", bad)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(msg, r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_db_option(self):
+        """--db l'emporte sur CAIRN_DB, avant ou après la commande."""
+        other = os.path.join(self.d, "autre.db")
+        self.assertEqual(run(self.db, "--db", other, "init", EX).returncode, 0)
+        self.assertTrue(os.path.exists(other))
+        self.assertEqual(run(self.db, "status", "--db", other).returncode, 0)
+        self.assertFalse(os.path.exists(self.db))
+
+    def test_missing_db(self):
+        for cmd in ("status", "update", "export"):
+            r = run(self.db, cmd)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("Base introuvable", r.stderr)
+        self.assertFalse(os.path.exists(self.db))
+
+    def test_init_existing(self):
+        run(self.db, "init", EX)
+        self.assertIn("existe déjà", run(self.db, "init").stdout)
+
+    def test_status_changes_nothing(self):
+        run(self.db, "init", EX)
+        a, b = os.path.join(self.d, "a.json"), os.path.join(self.d, "b.json")
+        run(self.db, "export", a)
+        r = run(self.db, "status")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Total des placements", r.stdout)
+        run(self.db, "export", b)
+        with open(a) as fa, open(b) as fb:
+            self.assertEqual(json.load(fa), json.load(fb))
+
+    def test_update_quiet(self):
+        run(self.db, "init", EX)
+        r = run(self.db, "update", "--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Versements ajoutés", r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "lanceur sh")
+    def test_launcher_through_symlink(self):
+        link = os.path.join(self.d, "cairn")
+        os.symlink(os.path.join(ROOT, "cairn"), link)
+        r = subprocess.run([link, "--help"], capture_output=True, text=True, cwd=self.d)
+        self.assertEqual(r.returncode, 0, r.stderr)
