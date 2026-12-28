@@ -4,16 +4,9 @@
 Aucune dépendance (bibliothèque standard Python 3.8+). Aucune donnée ne quitte
 ton ordinateur, sauf les requêtes de cours (ISIN -> prix) vers des sites publics.
 
-Commandes :
-  python3 cairn.py init [fichier]     crée la base (vide, ou chargée depuis un export / seed)
-  python3 cairn.py import fichier     charge un export (chiffré ou non) ou un seed (--replace : remplace la base)
-  python3 cairn.py serve [--port N]   ouvre le tableau de bord (http://127.0.0.1:8765)
-                                      sans --port : CAIRN_PORT ou 8765, puis les ports suivants s'il est pris
-  python3 cairn.py update             cours + versements récurrents + photo du jour
-  python3 cairn.py export [fichier]   exporte toute la base en JSON (restaurable par import, lisible par la version mobile)
-                                      --encrypt : chiffré par une phrase de passe (demandée, ou CAIRN_PASSPHRASE)
+Aide : python3 cairn.py --help, ou python3 cairn.py help <commande>.
 """
-import argparse, base64, bisect, calendar, getpass, hashlib, hmac, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
+import argparse, base64, bisect, calendar, difflib, getpass, hashlib, hmac, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
 import unicodedata
 import threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 from concurrent.futures import ThreadPoolExecutor
@@ -3100,7 +3093,15 @@ def _load_full(conn, s):
 
 def import_json(path, replace=False):
     """Charge un export complet ou un seed. Base non vide : refuse, sauf --replace (sauvegarde .bak d'abord)."""
-    s = json.load(open(path, encoding="utf-8"))
+    try:
+        with open(path, encoding="utf-8") as f:
+            s = json.load(f)
+    except OSError as e:
+        sys.exit("Lecture impossible : %s (%s)." % (path, e.strerror))
+    except ValueError:
+        sys.exit("Fichier illisible : %s n'est pas un JSON valide." % path)
+    if not isinstance(s, dict):
+        sys.exit("Fichier non reconnu : clé 'accounts' absente.")
     if s.get("format") == ENC_FORMAT:
         try:
             s = json.loads(decrypt_export(s, ask_passphrase()))
@@ -3360,33 +3361,151 @@ def serve(port=None, open_browser=True):
         pass
 
 
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd")
-    p = sub.add_parser("init"); p.add_argument("fichier", nargs="?")
-    p = sub.add_parser("import"); p.add_argument("fichier"); p.add_argument("--replace", action="store_true")
-    p = sub.add_parser("serve"); p.add_argument("--port", type=int); p.add_argument("--no-browser", action="store_true")
-    sub.add_parser("update")
-    p = sub.add_parser("export"); p.add_argument("path", nargs="?"); p.add_argument("--encrypt", action="store_true")
-    a = ap.parse_args()
+# ---------------------------------------------------------------- ligne de commande
+EPILOG = """exemples :
+  ./cairn init examples/exemple.json    découvrir Cairn avec la base d'exemple
+  ./cairn serve                         ouvrir le tableau de bord
+  ./cairn status                        résumé du patrimoine dans le terminal
+  ./cairn update --quiet                actualiser depuis un cron
+
+variables d'environnement :
+  CAIRN_DB          chemin de la base (défaut : data/cairn.db ; --db est prioritaire)
+  CAIRN_PORT        port par défaut du tableau de bord (8765)
+  CAIRN_PASSPHRASE  phrase de passe des exports chiffrés (sinon demandée)
+
+Détail d'une commande : ./cairn help <commande>"""
+
+# argparse n'existe qu'en anglais : titres et erreurs courantes traduits ici.
+CLI_TITLES = {"options": "options", "optional arguments": "options", "positional arguments": "arguments"}
+CLI_ERRORS = ((r"^argument ", ""),
+              (r"the following arguments are required: ", "argument manquant : "),
+              (r"unrecognized arguments: ", "argument inconnu : "),
+              (r": invalid int value: (.*)", r" : nombre entier attendu, reçu \1"),
+              (r": expected one argument", " : valeur manquante"))
+
+
+class CliFormatter(argparse.RawDescriptionHelpFormatter):
+    def add_usage(self, usage, actions, groups, prefix=None):
+        super().add_usage(usage, actions, groups, "usage : " if prefix is None else prefix)
+
+    def start_section(self, heading):
+        super().start_section(CLI_TITLES.get(heading, heading))
+
+
+class CliParser(argparse.ArgumentParser):
+    def __init__(self, **kw):
+        super().__init__(formatter_class=CliFormatter, add_help=False, **kw)
+        self.add_argument("-h", "--help", action="help", help="affiche cette aide")
+        # SUPPRESS : accepté avant ou après la commande, sans que l'un efface l'autre
+        self.add_argument("--db", metavar="FICHIER", default=argparse.SUPPRESS, help="base à utiliser (défaut : CAIRN_DB ou data/cairn.db)")
+
+    def error(self, message):
+        bad = re.search(r"invalid choice: '(.*?)'", message)
+        if bad:
+            near = difflib.get_close_matches(bad.group(1), COMMANDS, 1)
+            message = "commande inconnue : %s%s" % (bad.group(1), " (tu voulais dire « %s » ?)" % near[0] if near else "")
+        for pat, fr in CLI_ERRORS:
+            message = re.sub(pat, fr, message)
+        self.exit(2, "Erreur : %s\nAide : %s --help\n" % (message, self.prog))
+
+
+COMMANDS = ("init", "import", "serve", "status", "update", "export", "help")
+
+
+def cli_parser():
+    """Retourne l'analyseur principal et ceux des commandes, par nom."""
+    ap = CliParser(prog="./cairn", description="Cairn : suivi de patrimoine local.", epilog=EPILOG)
+    sub = ap.add_subparsers(dest="cmd", title="commandes", metavar="<commande>")
+
+    def add(name, summary, detail=""):
+        return sub.add_parser(name, help=summary, description=summary[0].upper() + summary[1:] + "." + ("\n" + detail if detail else ""))
+    p = add("init", "crée la base, vide ou à partir d'un fichier")
+    p.add_argument("fichier", nargs="?", help="export ou fichier de saisie à charger (ex. examples/exemple.json)")
+    p = add("import", "charge un export, chiffré ou non", "Refuse d'écraser une base qui contient des données, sauf avec --replace.")
+    p.add_argument("fichier", help="export ou fichier de saisie à charger")
+    p.add_argument("--replace", action="store_true", help="remplace la base actuelle, après une copie .bak")
+    p = add("serve", "ouvre le tableau de bord dans le navigateur", "Reste actif jusqu'à Ctrl+C.")
+    p.add_argument("-p", "--port", type=int, metavar="N", help="ce port ou rien (sans l'option : CAIRN_PORT ou 8765, puis les suivants s'il est pris)")
+    p.add_argument("--no-browser", action="store_true", help="n'ouvre pas le navigateur")
+    add("status", "affiche un résumé du patrimoine", "Ne consulte aucun site et n'enregistre ni cours ni versement.")
+    p = add("update", "actualise les cours, les versements récurrents et la photo du jour")
+    p.add_argument("-q", "--quiet", action="store_true", help="n'affiche que ce qui est à vérifier (pratique dans un cron)")
+    p = add("export", "exporte toute la base en JSON", "Le fichier se recharge avec import et se lit dans la version mobile.")
+    p.add_argument("fichier", nargs="?", help="fichier à écrire (défaut : data/export-<date>.json)")
+    p.add_argument("--encrypt", action="store_true", help="chiffre par une phrase de passe (demandée, ou CAIRN_PASSPHRASE)")
+    p = add("help", "affiche l'aide générale ou celle d'une commande")
+    p.add_argument("commande", nargs="?", choices=COMMANDS, metavar="commande", help="commande à détailler")
+    return ap, sub.choices
+
+
+def cli_log(msg, level="info", **kw):
+    mark = {"step": "\n== ", "asset": "\n  ", "ok": "    ok  ", "fail": "    !!  ", "warn": "    ..  "}.get(level, "    ")
+    print(mark + msg, flush=True)
+
+
+def cli_update(quiet=False):
+    r = update_all(_nolog if quiet else cli_log)
+    lines = recap_lines(r["prices"])
+    if not quiet:
+        print("\nVersements ajoutés : %d | cours mis à jour : %d | échecs : %d" % (r["recurring_added"], r["prices"]["ok"], r["prices"]["fail"]))
+    if lines:
+        print(("" if quiet else "\n") + "== À vérifier\n" + "\n".join("  " + l for l in lines))
+    elif not quiet:
+        print("Rien à vérifier.")
+
+
+def cli_status():
+    conn = connect()
+    try:
+        v = build(conn)
+    finally:
+        conn.close()
+    if not v["accounts"]:
+        return print("Aucun compte dans la base (%s)." % DB)
+    rows = [(a["name"], fmt_eur(a["value"])) for a in v["accounts"]] + [("Total des placements", fmt_eur(v["total"]))]
+    w, n = (max(len(r[i]) for r in rows) for i in (0, 1))
+    for name, value in rows[:-1]:
+        print("%s  %s" % (name.ljust(w), value.rjust(n)))
+    print("-" * (w + n + 2))
+    print("%s  %s" % (rows[-1][0].ljust(w), rows[-1][1].rjust(n)))
+    if v["tracked_gain_pct"] is not None:
+        print("\nPlus-value : %s (%s %%) sur les comptes suivis" % (fmt_eur(v["tracked_gain"]), ("%+.1f" % (100 * v["tracked_gain_pct"])).replace(".", ",")))
+    if v["history"]:
+        print("Dernière photo : %s" % fr_date(v["history"][-1]["date"]))
+    stale = sorted({p["name"] for a in v["accounts"] for p in a["positions"] if p["stale"]})
+    if stale:
+        print("Cours de plus de 7 jours : %s (./cairn update)" % ", ".join(stale))
+
+
+def main(argv=None):
+    global DB
+    ap, commands = cli_parser()
+    a = ap.parse_args(argv)
+    if "db" in a:
+        DB = os.path.abspath(os.path.expanduser(a.db))
+    if a.cmd in ("status", "update", "export") and not os.path.exists(DB):  # sinon une faute de frappe donnerait une base vide
+        sys.exit("Base introuvable : %s\nCrée-la avec ./cairn init, ou indique son chemin avec --db." % DB)
     if a.cmd == "init":
         if a.fichier:
             import_json(a.fichier)
+        elif os.path.exists(DB):
+            print("La base existe déjà, rien n'a changé :", DB)
         else:
-            connect(); print("Base vide créée :", DB)
+            connect().close()
+            print("Base vide créée :", DB)
     elif a.cmd == "import":
         import_json(a.fichier, a.replace)
     elif a.cmd == "serve":
         serve(a.port, not a.no_browser)
+    elif a.cmd == "status":
+        cli_status()
     elif a.cmd == "update":
-        def cli_log(msg, level="info", **kw):
-            mark = {"step": "\n== ", "asset": "\n  ", "ok": "    ok  ", "fail": "    !!  ", "warn": "    ..  "}.get(level, "    ")
-            print(mark + msg, flush=True)
-        r = update_all(cli_log)
-        print("\nVersements ajoutés : %d | cours mis à jour : %d | échecs : %d" % (r["recurring_added"], r["prices"]["ok"], r["prices"]["fail"]))
-        lines = recap_lines(r["prices"])
-        print("\n== À vérifier\n" + "\n".join("  " + l for l in lines) if lines else "Rien à vérifier.")
+        cli_update(a.quiet)
     elif a.cmd == "export":
-        export_json(a.path or os.path.join(HERE, "data", "export-%s%s.json" % (today(), "-chiffre" if a.encrypt else "")), a.encrypt)
+        export_json(a.fichier or os.path.join(HERE, "data", "export-%s%s.json" % (today(), "-chiffre" if a.encrypt else "")), a.encrypt)
     else:
-        ap.print_help()
+        commands.get(getattr(a, "commande", None), ap).print_help()
+
+
+if __name__ == "__main__":
+    main()
