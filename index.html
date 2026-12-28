@@ -369,6 +369,17 @@ td input.s{width:64px}
 @media(max-width:560px){.todo{padding:18px 18px 8px}.todo li>div:first-child{flex-basis:100%}.todo .do{width:100%;justify-content:flex-end}}
 #nav .nb{min-width:22px;padding:1px 7px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:13px;text-align:center;margin-left:auto}#nav .nb.hide{display:none}#nav .nb.u{color:var(--neg)}
 dialog{border:1px solid var(--card-bd);border-radius:var(--r-l);background:var(--surf);color:var(--ink);padding:24px;max-width:600px;width:94%;box-shadow:0 24px 60px rgba(10,20,20,.28)}
+#find{padding:0;max-width:640px;margin-top:min(96px,8vh);border-radius:26px;overflow:hidden}
+#find .fh{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 22px;border-bottom:1px solid var(--line)}#find .fh svg{flex:none}
+#fQ{flex:1;min-width:0;min-height:48px;padding:0;border:0;background:none;box-shadow:none;font-size:18px}
+#fL{max-height:min(520px,66vh);overflow:auto;padding:4px 12px}#fL:empty{padding:0}#fL .g{padding:10px 12px 4px;font-size:13.5px;color:var(--mut)}
+#fL [role=option]{display:flex;align-items:center;gap:14px;min-height:48px;padding:6px 12px;border-radius:14px;cursor:pointer}
+#fL [aria-selected=true]{background:color-mix(in srgb,var(--acc) 18%,var(--surf))}#fL [role=option]>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+#fL b{font-weight:500}#fL small{display:block;font-size:13.5px;color:var(--mut)}#fL .r{font-size:13.5px;color:var(--mut);white-space:nowrap}
+#fN{margin:0;padding:8px 24px 14px;font-size:13.5px;color:var(--mut)}
+#bFind{display:inline-flex;align-items:center;justify-content:center;gap:8px}#bFind kbd{font:inherit;font-weight:400;color:var(--mut)}
+@media(max-width:1180px){#bFind{padding:0 15px}#bFind .t,#bFind kbd{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media(max-width:480px){.brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 dialog::backdrop{background:rgba(14,22,24,.5);backdrop-filter:blur(2px)}
 dialog[open]{animation:pop .16s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}
@@ -520,7 +531,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
         <a href="#rec" data-t="rec"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"/></svg>Versements récurrents</a>
       </div>
     </nav>
-    <div class="actions"><button class="btn p" id="bAdd">+ Opération</button><button class="btn" id="bRefresh">Actualiser<span class="lg"> les cours</span></button></div>
+    <div class="actions"><button class="btn p" id="bAdd">+ Opération</button><button class="btn" id="bFind" aria-haspopup="dialog" title="Rechercher"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg><span class="t">Rechercher</span><kbd></kbd></button><button class="btn" id="bRefresh">Actualiser<span class="lg"> les cours</span></button></div>
   </div>
 </header>
 <div class="page">
@@ -702,6 +713,9 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 <footer id="status"></footer>
 </div>
 
+<dialog id="find" aria-label="Rechercher"><div class="fh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg>
+  <input id="fQ" role="combobox" aria-expanded="true" aria-controls="fL" aria-autocomplete="list" aria-label="Rechercher une page, un compte, un actif ou une action" placeholder="Page, compte, actif ou action" autocomplete="off" spellcheck="false" enterkeyhint="go"><button type="button" class="btn" id="fX">Fermer</button></div>
+  <div id="fL" role="listbox" aria-label="Résultats"></div><p id="fN" role="status"></p></dialog>
 <dialog id="dlg"><form method="dialog" id="opForm"></form></dialog>
 <div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <aside id="job" class="drawer" aria-labelledby="jobT">
@@ -1860,7 +1874,8 @@ function pvHtml(r){
   return `<h3>Après enregistrement</h3><table>${r.accounts.map(a=>row(E(a.name),a.value)+
       a.lines.map(l=>row(E(l.name)+(l.qty&&Math.abs(l.qty)>1e-9?`<small>${l.qty<0?"−":"+"}${nb(Math.abs(l.qty))} part${Math.abs(l.qty)>=2?"s":""}</small>`:""),l.value,"s")).join("")+
       (a.gain[0]!=null&&a.gain[1]!=null&&Math.abs(a.gain[1]-a.gain[0])>=.005?row("Plus-value",a.gain,"s"):"")).join("")}${row("Patrimoine",r.total,"t")}</table>${r.warnings.map(w=>`<p class="w">${E(w)}</p>`).join("")}`}
-function opDialog(kind,pre){
+/* pre : actif choisi pour un cours ; fill : compte, montant et type de revenu déjà connus (recherche). */
+function opDialog(kind,pre,fill={}){
   const ac=O.accounts.map(a=>`<option value="${a.id}" ${a.id==cur?"selected":""}>${E(a.name)}</option>`).join("");
   const as=A.assets.map(a=>`<option value="${E(a.id)}" ${a.id==pre?"selected":""}>${E(a.name)}</option>`).join("");
   const types={deposit:"Versement",withdrawal:"Retrait",income:"Revenu perçu (dividendes, intérêts, SCPI)",setprice:"Saisir un cours",addasset:"Nouvel actif",addaccount:"Nouveau compte"};
@@ -1901,6 +1916,9 @@ function opDialog(kind,pre){
       if(n==seq&&pv.isConnected){pv.innerHTML=h;pv.classList.remove("hide")}},250)};
   $("#oBody").oninput=$("#oBody").onchange=look;
   $("#oT").onchange=body;body();$("#dlg").showModal();
+  if(fill.account&&$("#oA")){$("#oA").value=fill.account;if($("#oA").onchange)$("#oA").onchange()}
+  if(fill.income&&$("#oK"))$("#oK").value=fill.income;
+  const m=$("#oM")||$("#oP");if(fill.amount&&m){m.value=fill.amount;m.focus();look()}
   $("#oOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#oOk"),read())};
 }
 /* L'adresse suit la page (#perf) et le compte ouvert (#acc:pea) : recharger, revenir en arrière
@@ -1927,6 +1945,63 @@ $(".brand").onclick=e=>{e.preventDefault();tab("over");scrollTo(0,0)};
 const topbar=()=>$("header").classList.toggle("top",scrollY<8);addEventListener("scroll",topbar,{passive:true});topbar();
 route();
 $("#bAdd").onclick=()=>opDialog("deposit");
+/* ---------- recherche (⌘K) : pages, comptes, actifs, biens, actions, et phrases comme « versement 200 pea » ---------- */
+const plain=t=>String(t).toLowerCase().normalize("NFD").replace(/\p{M}/gu,""),wordsOf=t=>plain(t).split(/[^a-z0-9]+/).filter(Boolean);
+const hits=(q,t)=>{const h=wordsOf(t);return q.every(w=>h.some(x=>x.startsWith(w)))};
+const KEYS={over:"accueil patrimoine cairn a traiter",perf:"indice frais revenus dividendes msci",immo:"biens credits prets maison appartement",alloc:"cible reperes plafonds garanties concentration precaution",
+  proj:"objectif simulation futur hypotheses",tax:"fiscalite impots echeances dates",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques"};
+const goAcc=id=>{cur=id;tab("acc");selectAcc();scrollTo(0,0)};
+/* « retrait 1 250,50 livret » : verbe, montant, puis un compte (ou un actif pour un cours). Vide si la phrase n'est pas comprise. */
+function phrase(txt){
+  const n=txt.match(/\d{1,3}(?:\s\d{3})+(?:[.,]\d+)?(?!\d)|\d+(?:[.,]\d+)?/);if(!n)return[];
+  const amt=n[0].replace(/\s/g,"").replace(".",","),v=rvNum(amt),w=wordsOf(txt.slice(0,n.index)+" "+txt.slice(n.index+n[0].length)).filter(x=>!/^(sur|de|du|d|des|le|la|l|les|dans|en|a|au|mon|ma|euros?|eur|un|une)$/.test(x));
+  const i=w.findIndex(x=>/^(vers(e|er|ement|ements)?|depot|deposer|retraits?|retire|retirer|revenus?|dividendes?|interets?|coupons?|cours)$/.test(x));if(i<0||!(v>0))return[];
+  const vb=w.splice(i,1)[0],say=eur(v,Number.isInteger(v)?0:2);
+  if(vb=="cours")return w.length?A.assets.filter(a=>hits(w,a.name+" "+(a.isin||""))).slice(0,3).map(a=>({l:`Cours de ${a.name} : ${nb(v)} €`,s:"Ouvre la saisie préremplie, à la date d'aujourd'hui",run:()=>opDialog("setprice",a.id,{amount:amt})})):[];
+  const t=/^(vers|dep)/.test(vb)?"deposit":/^ret/.test(vb)?"withdrawal":"income",income={div:"dividend",int:"interest",cou:"coupon"}[vb.slice(0,3)],
+    lab={deposit:["Verser","sur"],withdrawal:["Retirer","de"],income:["Noter un revenu de","sur"]}[t];
+  if(!w.length)return[{l:`${lab[0]} ${say}`,s:"Ouvre la saisie préremplie, avec le compte à choisir",run:()=>opDialog(t,null,{amount:amt,income})}];
+  return O.accounts.filter(a=>hits(w,`${a.name} ${a.kind} ${KIND[a.kind]||""}`)).slice(0,3).map(a=>({l:`${lab[0]} ${say} ${lab[1]} ${a.name}`,s:"Ouvre la saisie préremplie, à la date d'aujourd'hui",run:()=>opDialog(t,null,{account:a.id,amount:amt,income})}))}
+function findAll(txt){
+  const q=wordsOf(txt),late=rvLate().length,lu=O.meta.last_price_update,wl=O.wealth;
+  const G=[["Actions",[
+      ["Ajouter un versement","Choisir le compte et le montant","","operation depot argent",()=>opDialog("deposit")],["Ajouter un retrait","Choisir le compte et le montant","","operation",()=>opDialog("withdrawal")],
+      ["Ajouter un revenu perçu","Dividendes, intérêts, SCPI","","operation coupon",()=>opDialog("income")],["Saisir les relevés",late?`${late} valeur${late>1?"s":""} de plus de 3 mois`:"Toutes les valeurs manuelles","","",()=>{tab("stmt");scrollTo(0,0)}],
+      ["Actualiser les cours",lu?`Dernière fois le ${fdate(lu.slice(0,10))} à ${lu.slice(11)}`:"Jamais actualisés","","prix",startJob],["Saisir un cours","Pour un seul actif","","operation prix",()=>opDialog("setprice")],
+      ["Nouvel actif","Fonds, action, produit structuré…","","ajouter creer",()=>opDialog("addasset")],["Nouveau compte","PEA, assurance-vie, livret…","","ajouter creer",()=>opDialog("addaccount")],
+      ["Ajouter un bien","Immobilier","","nouveau maison appartement",()=>{tab("immo");propDialog()}],["Ajouter un crédit","Immobilier","","nouveau pret emprunt",()=>{tab("immo");loanDialog()}],
+      ...(O.undo?[["Annuler la dernière opération",O.undo.label,"","defaire",undoOp]]:[]),["Exporter les données","Fichier de sauvegarde ou version mobile","","telecharger sauvegarde",exportDialog],["Journal d'actualisation","","","cours",jobOpen]]],
+    ["Comptes",byValue().map(a=>[a.name,[KIND[a.kind]||a.kind,a.avail].filter(Boolean).join(", "),eur(a.value),`${a.kind} ${a.institution||""}`,()=>goAcc(a.id)])],
+    ["Actifs",A.assets.map(a=>{const h=O.accounts.filter(c=>c.positions.some(p=>p.asset==a.id)).map(c=>c.name);
+      return[a.name,[a.cls,h.length?"dans "+h.join(", "):"non détenu"].join(", "),a.price==null?"":a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price)+" €",a.isin||"",()=>{AF="all";AQ=a.name;OPEN.add("a"+a.id);tab("assets");assets();scrollTo(0,0)}]})],
+    ["Biens et crédits",[...wl.properties,...wl.loans].map(p=>[p.name,"","","immobilier",()=>{tab("immo");scrollTo(0,0)}])],
+    ["Pages",[...document.querySelectorAll("#nav a")].map(a=>[[...a.childNodes].filter(n=>n.nodeType==3).map(n=>n.data).join("").trim(),"","","page "+KEYS[a.dataset.t],()=>{tab(a.dataset.t);scrollTo(0,0)}])]];
+  /* le nom d'abord, puis le détail et les mots-clés ; les groupes suivent leur meilleur résultat */
+  const rank=i=>plain(i[0]).startsWith(plain(txt).trim())?0:hits(q,i[0])?1:2;
+  if(!q.length)return[["Actions",G[0][1].slice(0,5)],["Comptes",G[1][1].slice(0,6)]].map(([t,l])=>[t,l.map(([l,s,r,,run])=>({l,s,r,run}))]).filter(g=>g[1].length);
+  const ph=phrase(txt),out=G.map(([t,l])=>{const m=l.filter(i=>hits(q,i[0]+" "+i[1]+" "+i[3])).map(i=>[rank(i),i]).sort((a,b)=>a[0]-b[0]).slice(0,5);return{t,best:m.length?m[0][0]:9,l:m.map(([,[l,s,r,,run]])=>({l,s,r,run}))}})
+    .filter(g=>g.l.length).sort((a,b)=>a.best-b.best).map(g=>[g.t,g.l]);
+  return ph.length?[["Action comprise",ph],...out]:out}
+let FI=[],fAt=0;
+function fMark(i){fAt=i;document.querySelectorAll("#fL [role=option]").forEach((o,k)=>{o.setAttribute("aria-selected",k==i);if(k==i){$("#fQ").setAttribute("aria-activedescendant",o.id);o.scrollIntoView({block:"nearest"})}})}
+function fDraw(){
+  const txt=$("#fQ").value,g=findAll(txt);FI=g.flatMap(x=>x[1]);let k=0;
+  $("#fL").innerHTML=g.map(([t,l],n)=>`<div role="group" aria-labelledby="fg${n}"><div class="g" id="fg${n}">${t}</div>${l.map(i=>`<div role="option" id="fo${k}" data-i="${k++}" aria-selected="false"><span><b>${E(i.l)}</b>${i.s?`<small>${E(i.s)}</small>`:""}</span>${i.r?`<span class="r">${i.r}</span>`:""}</div>`).join("")}</div>`).join("");
+  $("#fL").scrollTop=0;$("#fQ").removeAttribute("aria-activedescendant");
+  $("#fN").textContent=FI.length?"↑ ↓ pour choisir, Entrée pour ouvrir. Une phrase marche aussi : « versement 200 pea ».":"Aucun résultat. Essaie le nom d'un compte ou d'un actif, ou une phrase comme « versement 200 pea ».";
+  if(FI.length)fMark(0)}
+function fRun(i){const x=FI[i];if(!x)return;$("#find").close();x.run()}
+function findOpen(){if(!O||!A||$("#dlg").open||$("#find").open)return;$("#fQ").value="";$("#find").showModal();fDraw();$("#fQ").focus()}
+$("#fQ").oninput=fDraw;
+$("#fQ").onkeydown=e=>{if(e.isComposing)return;const n=FI.length,to={ArrowDown:fAt+1,ArrowUp:fAt-1}[e.key];
+  if(to!=null&&n){e.preventDefault();fMark((to+n)%n)}else if(e.key=="Enter"){e.preventDefault();fRun(fAt)}};
+$("#fL").onmousedown=e=>e.preventDefault();
+$("#fL").onmousemove=e=>{const o=e.target.closest("[data-i]");if(o&&+o.dataset.i!=fAt)fMark(+o.dataset.i)};
+$("#fL").onclick=e=>{const o=e.target.closest("[data-i]");if(o)fRun(+o.dataset.i)};
+$("#find").onclick=e=>{if(e.target==$("#find"))$("#find").close()};
+$("#fX").onclick=()=>$("#find").close();$("#bFind").onclick=findOpen;
+const MAC=/Mac|iPhone|iPad/.test(navigator.platform);$("#bFind kbd").textContent=MAC?"⌘K":"Ctrl K";$("#bFind").setAttribute("aria-keyshortcuts",MAC?"Meta+K":"Control+K");
+addEventListener("keydown",e=>{if((MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=="k"){e.preventDefault();$("#find").open?$("#find").close():findOpen()}});
 /* ---------- actualisation : tâche de fond côté serveur, suivie ici ---------- */
 let J=null,jobT=null;
 const STEPS=["Versements récurrents","Cours","Photo du jour"];
