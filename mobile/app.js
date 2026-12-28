@@ -197,28 +197,37 @@ function dragToClose(el, handle, close) {
 }
 
 /* ---------------------------------------------------------------- déverrouillage d'un export chiffré */
+const HINT = "Celle choisie au moment de l'export.";
 function unlockScreen() {
-  const H = heights([10, 8.4, 5, 3.6, 2, .8], 180, 200, 16); let y = 0;
-  return `<div class="gate"><div class="pile locked" aria-hidden="true">${H.map((h, i) => { const w = h * ASP[i], s = stone(i, w, `left:${90 - w / 2}px;bottom:${y}px;transform:rotate(${TILT[i]}deg)`); y += h * .85; return s }).join("")}</div>
-  <h1>Export chiffré</h1>
-  <p>Saisis la phrase de passe choisie au moment de l'export.</p>
+  /* Le cairn prend la hauteur laissée libre par le formulaire : il rapetisse sur un petit téléphone. */
+  const base = Math.round(Math.min(240, Math.max(84, innerHeight - 590))), H = heights([10, 8.4, 5, 3.6, 2, .8], base, base * 1.08, base * .07); let y = 0;
+  const pile = H.map((h, i) => { const w = h * ASP[i], s = stone(i, w, `left:${base / 2 - w / 2}px;bottom:${y}px;transform:rotate(${TILT[i]}deg)`); y += h * .85; return s }).join("");
+  return `<div class="gate floor"><div class="top">
+  <h1>Cairn</h1>
+  <p class="lead">${PENDING ? `Nouvel export à déverrouiller<small class="mut">${E(PENDING.file)}</small>` : "Ton suivi de patrimoine est verrouillé"}</p>
   <form id="fUnlock">
     <input type="text" name="username" value="Cairn" autocomplete="username" hidden>
     <label for="uP">Phrase de passe</label>
-    <input type="password" id="uP" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+    <input type="password" id="uP" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="uH" required>
+    <small class="mut" id="uH" role="status">${HINT}</small>
     <button class="btn p" id="uOk" type="submit">Déverrouiller</button>
   </form>
-  <p class="note">Tout se passe sur ce téléphone. Les données y restent chiffrées ; la phrase est redemandée à chaque ouverture de l'app.</p>
-  <div class="stack">${PENDING ? `<button class="btn" type="button" id="uCancel">Annuler</button>`
-    : `<label class="btn file">Ouvrir un autre export<input type="file" accept=".json,application/json" id="fOpen"></label><button class="btn danger" type="button" id="uForget">Effacer les données de ce téléphone</button>`}</div></div>`;
+  ${PENDING ? `<button class="btn quiet" type="button" id="uCancel">Annuler</button>`
+    : `<label class="btn quiet file">Ouvrir un autre export<input type="file" accept=".json,application/json" id="fOpen"></label>`}
+  <p class="note">Tes données restent sur ce téléphone, chiffrées.</p></div>
+  <div class="land"><div class="pile" aria-hidden="true" style="width:${base}px;height:${Math.ceil(y + 6)}px"><i></i>${pile}</div>
+  ${PENDING ? "" : `<button class="btn danger" type="button" id="uForget">Effacer les données de ce téléphone</button>`}</div></div>`;
 }
 function bindUnlock() {
-  const f = $("#fUnlock"), b = $("#uOk");
+  const f = $("#fUnlock"), b = $("#uOk"), i = $("#uP"), h = $("#uH");
+  /* L'erreur prend la place de l'aide, sous le champ : en bas de l'écran, le clavier la cacherait. */
+  const say = err => { h.textContent = err || HINT; h.className = err ? "neg" : "mut"; i.setAttribute("aria-invalid", !!err) };
+  i.oninput = () => { if (h.className == "neg") say() };
   f.onsubmit = async e => {
     e.preventDefault(); const p = $("#uP").value.trim(); if (!p) return;
     b.disabled = true; b.textContent = "Déchiffrement…";
     try { await unlock(p) }
-    catch (err) { toast(err.message, 5000); b.disabled = false; b.textContent = "Déverrouiller"; $("#uP").select() }
+    catch (err) { say(err.message); b.disabled = false; b.textContent = "Déverrouiller"; $("#uP").select() }
   };
   if ($("#uCancel")) $("#uCancel").onclick = () => { PENDING = null; restore(); route() };
   if ($("#fOpen")) $("#fOpen").onchange = e => { openFile(e.target.files[0]); e.target.value = "" };
@@ -227,18 +236,22 @@ function bindUnlock() {
 }
 
 /* ---------------------------------------------------------------- accueil (aucune donnée) */
+/* L'astuce d'installation vient avant l'ouverture du fichier : sur iPhone, l'app installée ne voit pas les données ouvertes dans Safari. */
+const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
 function welcome() {
-  const lie = [[0, 150, 6, 62, -2], [1, 120, 212, 70, 3], [2, 78, 132, 106, -4], [4, 52, 242, 116, 5], [3, 84, 40, 116, 2], [5, 34, 194, 128, -6]];
-  return `<div class="gate" id="drop"><div class="lie" aria-hidden="true">${lie.map(([i, w, x, y, r]) => `<i style="left:${x - 4}px;top:${y + w / ASP[i] - 7}px;width:${w + 8}px"></i>${stone(i, w, `left:${x}px;top:${y}px;transform:rotate(${r}deg)`)}`).join("")}</div>
-  <h1>Ton patrimoine, dans la poche</h1>
-  <p>Ouvre un export de Cairn fait sur ton ordinateur. Il se lit et reste sur ce téléphone, sans être envoyé nulle part.</p>
-  <label class="btn p file">Ouvrir un export Cairn<input type="file" accept=".json,application/json" id="fOpen"></label>
-  <h2>Obtenir l'export</h2><ol>
-    <li>Sur l'ordinateur, dans Cairn : « Exporter », puis « Exporter chiffré » avec une phrase de passe.</li>
-    <li>Envoie le fichier sur ce téléphone, par AirDrop ou iCloud Drive. Chiffré, il est illisible sans la phrase.</li>
-    <li>Ouvre-le ici et saisis la phrase. Pour mettre à jour, refais un export et ouvre-le à la place.</li>
+  const lie = [[0, 150, 6, 2, -2], [1, 120, 212, 10, 3], [2, 78, 132, 46, -4], [4, 52, 242, 56, 5], [3, 84, 40, 56, 2], [5, 34, 194, 68, -6]];
+  return `<div class="gate floor" id="drop"><div class="top">
+  <h1>Cairn</h1>
+  <p class="lead">Ton patrimoine, dans la poche</p>
+  <ol>
+    <li>Sur l'ordinateur, dans Cairn : « Exporter chiffré ».</li>
+    <li>Envoie le fichier ici, par AirDrop ou iCloud Drive.</li>
+    <li>Ouvre-le et saisis ta phrase de passe.</li>
   </ol>
-  <p class="note">Pour l'ouvrir comme une app, même hors connexion : Partager, puis « Sur l'écran d'accueil ».</p></div>`;
+  <label class="btn p file">Ouvrir un export Cairn<input type="file" accept=".json,application/json" id="fOpen"></label>
+  <p class="note">Le fichier reste sur ce téléphone, il n'est envoyé nulle part.</p>
+  ${installed ? "" : `<p class="note">Pour l'avoir comme une app, même hors connexion : d'abord Partager, puis « Sur l'écran d'accueil ».</p>`}</div>
+  <div class="land"><div class="lie" aria-hidden="true">${lie.map(([i, w, x, y, r]) => `<i style="left:${x - 4}px;top:${y + w / ASP[i] - 7}px;width:${w + 8}px"></i>${stone(i, w, `left:${x}px;top:${y}px;transform:rotate(${r}deg)`)}`).join("")}</div></div></div>`;
 }
 function bindWelcome() {
   $("#fOpen").onchange = e => { openFile(e.target.files[0]); e.target.value = "" };
