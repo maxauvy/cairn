@@ -134,7 +134,7 @@ function route() {
   if (sh) {
     fromBase = !!BASE && !$("#sheet").open;
     if (!BASE) showBase(sh[0]);
-    accId != null ? openSheet(accountPager(accId), "pages", () => bindPager(accId)) : openSheet(sh[1](), "", h == "vers" ? evoCharts : null);
+    accId != null ? openSheet(accountPager(accId), "pages", () => bindPager(accId)) : openSheet(sh[1](), "", {vers: evoCharts, perf: indexChart}[h]);
   } else {
     hideSheet();
     const t = TABS.includes(tab) ? tab : "over";
@@ -317,45 +317,57 @@ function netScene(w, W) {
 /* ---------------------------------------------------------------- vue d'ensemble */
 /* « À traiter » : mêmes règles et même ordre que todos() dans index.html (1 : à faire, 2 : bientôt, 3 : repère dépassé).
    Les parties absentes d'un export ancien sont sautées. */
-/* Valeurs saisies à la main il y a plus de 90 jours (voir rvRows() et rvLate() dans index.html). */
+/* Valeurs saisies à la main il y a plus de 90 jours : [nom, compte] (voir rvRows() et rvLate() dans index.html). */
 function lateValues() {
   const old = d => !d || (D(O.today) - D(d)) / 864e5 > 90, meta = O.meta || {}, out = new Map();
   for (const a of O.accounts) {
     for (const p of a.positions) if (p.source != "auto" && p.price && p.qty) {
       const bal = p.price == 1;
-      if (old(bal && meta[`releve:${a.id}:${p.asset}`] || p.price_date)) out.set(bal ? a.id + ":" + p.asset : p.asset, p.name);
+      if (old(bal && meta[`releve:${a.id}:${p.asset}`] || p.price_date)) out.set(bal ? a.id + ":" + p.asset : p.asset, [p.name, a.id]);
     }
-    if (["Livret", "Espèces"].includes(a.kind) && a.cash && old(meta[`releve:${a.id}:`] || ((a.flows || []).at(-1) || {}).date)) out.set("c:" + a.id, a.name);
+    if (["Livret", "Espèces"].includes(a.kind) && a.cash && old(meta[`releve:${a.id}:`] || ((a.flows || []).at(-1) || {}).date)) out.set("c:" + a.id, [a.name, a.id]);
   }
   return [...out.values()];
 }
+const names = (l, n = 3) => l.slice(0, n).map(E).join(", ") + (l.length > n ? ` et ${pl(l.length - n, "autre")}` : "");
+/* cat : sujet, résumé dans l'accueil ; title et why : le point lui-même ; go : [adresse, bouton]. */
 function alerts() {
-  const L = [], add = (lvl, cat, html, href, l) => L.push({lvl, cat, html, href, l, i: L.length});
-  if (O.incomplete && O.incomplete.length) add(1, "Compte à compléter", `Non inclus dans les plus-values : ${E(O.incomplete.join(", "))}.`, "#acc", "Voir les comptes");
-  const late = lateValues();
-  if (late.length) add(2, "Relevés à saisir", `${late.slice(0, 3).map(E).join(", ")}${late.length > 3 ? ` et ${pl(late.length - 3, "autre")}` : ""} : valeur${late.length > 1 ? "s" : ""} de plus de 3 mois au moment de l'export.`);
-  const stale = O.accounts.flatMap(a => a.positions).filter(p => p.stale).length;
-  if (stale) add(2, "Cours anciens", `${stale} cours automatique${stale > 1 ? "s avaient" : " avait"} plus de 7 jours au moment de l'export.`);
-  (O.milestones || []).filter(m => (m.overdue || m.days <= 183) && (m.kind != "observation" || m.likely)).forEach(m =>
-    add(m.overdue ? 1 : 2, m.overdue ? "Échéance dépassée" : m.kind == "observation" ? "Rappel probable" : "Échéance proche", `${E(fdate(m.date))}, ${delay(m.date)} : <b>${E(m.title)}</b> (${E(m.account)}). ${m.overdue ? "Mets à jour le compte d'après ton dernier relevé." : txt(m.detail)}`, "#cal", "Voir le calendrier"));
-  const B = O.benchmarks, R = ["#obj/rep", "Voir les repères"];
+  const L = [], add = (lvl, cat, title, why, go = []) => L.push({lvl, cat, title, why, href: go[0], l: go[1], i: L.length});
+  /* le compte concerné s'il est seul et dans l'export, sinon else_ */
+  const open = (ids, else_ = []) => { const u = [...new Set(ids)]; return u.length == 1 && O.accounts.some(a => a.id == u[0]) ? ["#acc/" + encodeURIComponent(u[0]), "Ouvrir le compte"] : else_ };
+  const inc = O.incomplete || [], late = lateValues(), R = ["#obj/rep", "Voir les repères"];
+  if (inc.length) add(1, "Compte à compléter", inc.length > 1 ? `${inc.length} comptes à compléter` : `${inc[0]} : compte à compléter`, `${inc.length > 1 ? names(inc) + " : pas" : "Pas"} encore inclus dans les plus-values.`,
+    open(O.accounts.filter(a => inc.includes(a.name)).map(a => a.id), ["#acc", "Voir les comptes"]));
+  if (late.length) add(2, "Relevés à saisir", late.length > 1 ? `${late.length} relevés à saisir` : "Un relevé à saisir", `${names(late.map(x => x[0]))} : valeur${late.length > 1 ? "s" : ""} de plus de 3 mois au moment de l'export.`, open(late.map(x => x[1])));
+  const st = O.accounts.flatMap(a => a.positions.filter(p => p.stale).map(p => [p.name, a.id])), stale = [...new Set(st.map(x => x[0]))];
+  if (stale.length) add(2, "Cours anciens", stale.length > 1 ? `${stale.length} cours automatiques à vérifier` : "Un cours automatique à vérifier", `${names(stale)} : cours de plus de 7 jours au moment de l'export.`, open(st.map(x => x[1])));
+  (O.milestones || []).filter(m => (m.overdue || m.days <= 183) && (m.kind != "observation" || m.likely)).forEach(m => {
+    const obs = m.kind == "observation", cal = ["#cal", "Voir le calendrier"];
+    m.overdue ? add(1, "Échéance dépassée", `Échéance dépassée : ${m.title}`, `${E(m.account)}, le ${fdate(m.date)}. Mets à jour le compte d'après ton dernier relevé.`, open([m.account_id], cal))
+      : add(2, obs ? "Rappel probable" : "Échéance proche", `${obs ? m.title.replace(/^Observation/, "Rappel probable") : m.title}, le ${fdate(m.date)}`,
+        `${E(m.account)}, ${delay(m.date)}. ${txt(obs ? m.detail.replace(/^Rappel probable : (.)/, (_, c) => c.toUpperCase()) : m.detail)}`, cal);
+  });
+  const old = ((O.wealth && O.wealth.properties) || []).filter(p => p.stale).map(p => p.name);
+  if (old.length) add(3, "Immobilier", old.length > 1 ? `${old.length} biens à réestimer` : `${old[0]} : valeur à réestimer`, `${old.length > 1 ? names(old) + " : dernière" : "Dernière"} estimation il y a plus d'un an.`);
+  const B = O.benchmarks;
   if (B) {
     const CE = B.ceilings, GA = B.guarantees, CO = B.concentration;
     CE.rows.filter(r => r.monthly > 0 && (r.full || r.when && (D(r.when) - D(O.today)) / 864e5 <= 183)).forEach(r =>
-      add(r.full ? 1 : 2, r.full ? "Compte plein" : "Plafond proche", r.full ? `<b>${E(r.name)}</b> est plein (${E(r.label)}, ${eur(r.cap)}) mais reçoit encore ${eur(r.monthly)} par mois : réoriente ce versement.`
-        : `<b>${E(r.name)}</b> sera plein (${E(r.label)}, ${eur(r.cap)}) vers ${mois(r.when)} au rythme de ${eur(r.monthly)} par mois.`, ...R));
-    if (CE.pea_combined && CE.pea_combined.full) add(2, "Plafond atteint", `Tes versements sur PEA et PEA-PME atteignent le plafond commun de ${eur(CE.pea_combined.cap)}.`, ...R);
-    if (GA.over.length) add(1, "Au-delà de la garantie", `En cas de faillite : ${GA.over.map(x => `<b>${E(x.institution)}</b>, ${eur(x.excess)} non couverts (${E(x.label)})`).join(" ; ")}.`, ...R);
-    if (CO.lines.length) add(3, "Concentration", `${CO.lines.map(x => `<b>${E(x.name)}</b> pèse ${pc0(x.pct)} des placements`).join(", ")} (repère : ${pc0(CO.line_max)} au plus par ligne).`, ...R);
-    if (CO.unlisted_over) add(3, "Non coté", `Il représente ${pc0(CO.unlisted)} des placements (repère : ${pc0(CO.unlisted_max)} au plus).`, ...R);
+      add(r.full ? 1 : 2, r.full ? "Compte plein" : "Plafond proche", r.full ? `${r.name} est plein, mais reçoit encore des versements` : `${r.name} sera plein vers ${mois(r.when)}`,
+        `${E(r.label)}, ${eur(r.cap)}. ${r.full ? `Réoriente les ${eur(r.monthly)} par mois.` : `Il reçoit ${eur(r.monthly)} par mois.`}`, open([r.id], R)));
+    if (CE.pea_combined && CE.pea_combined.full) add(2, "Plafond atteint", "PEA et PEA-PME : plafond commun atteint", `Tes versements atteignent ${eur(CE.pea_combined.cap)}.`, R);
+    if (GA.over.length) add(1, "Au-delà de la garantie", "Au-delà de la garantie en cas de faillite", `${GA.over.map(x => `${E(x.institution)} : ${eur(x.excess)} non couverts (${E(x.label)})`).join(", ")}.`, R);
+    if (CO.lines.length) add(3, "Concentration", CO.lines.length > 1 ? `${CO.lines.length} lignes pèsent lourd dans tes placements` : `Une ligne pèse ${pc0(CO.lines[0].pct)} des placements`,
+      `${CO.lines.length > 1 ? CO.lines.map(x => `${E(x.name)} (${pc0(x.pct)})`).join(", ") : E(CO.lines[0].name)}, pour un repère de ${pc0(CO.line_max)} au plus par ligne.`, R);
+    if (CO.unlisted_over) add(3, "Non coté", `Le non coté pèse ${pc0(CO.unlisted)} des placements`, `Repère : ${pc0(CO.unlisted_max)} au plus.`, R);
   }
   const AL = O.allocation;
-  if (AL && AL.out && AL.out.length) add(3, "Allocation hors tolérance", `${AL.rows.filter(r => r.out).map(r => `<b>${E(r.cls)}</b> ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard.`, "#obj/alloc", "Voir l'allocation");
+  if (AL && AL.out && AL.out.length) add(3, "Allocation", "Allocation hors tolérance", `${AL.rows.filter(r => r.out).map(r => `${E(r.cls)} ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard.`, ["#obj/alloc", "Voir l'allocation"]);
   return L.sort((a, b) => a.lvl - b.lvl || a.i - b.i);
 }
 function alertSheet() {
   const L = alerts(), n1 = L.filter(x => x.lvl == 1).length;
-  return fig("À traiter", pl(L.length, "point"), n1 ? `${n1} à faire` : "Rien d'urgent", n1 ? "neg" : "mut") + L.map(x => `<section class="alert"><h2 class="${x.lvl == 1 ? "neg" : x.lvl == 2 ? "warn" : ""}">${x.cat}</h2><p>${x.html}</p>${x.href ? `<a class="btn" href="${x.href}">${x.l}</a>` : ""}</section>`).join("");
+  return fig("À traiter", pl(L.length, "point"), n1 ? pl(n1, "urgent") : "Rien d'urgent", n1 ? "neg" : "mut") + L.map(x => `<section class="alert"><h2 class="${x.lvl == 1 ? "neg" : x.lvl == 2 ? "warn" : ""}">${txt(x.title)}</h2><p>${x.why}</p>${x.href ? `<a class="btn" href="${x.href}">${x.l}</a>` : ""}</section>`).join("");
 }
 
 const wealth = () => O.wealth && O.wealth.any ? O.wealth : null;  // absent d'un export plus ancien
@@ -371,7 +383,7 @@ function overview() {
   const S = homeState(), L = alerts(), n1 = L.filter(x => x.lvl == 1).length, T = O.tax, W = O.income, F = O.fees, C = O.compare && O.compare.total;
   const st = (href, l, v, c = "") => { const b = `<small class="mut">${l}</small><span class="v ${c}">${v}</span>`; return href ? `<a href="${href}">${b}</a>` : `<div>${b}</div>` };
   return fig("", "", "", "", "home") + `<div id="stage"></div><div class="opts" id="opts"></div>
-  ${L.length ? `<a class="strip${n1 ? " todo" : ""}" href="#alerts"><span><b>${pl(L.length, "point")} à traiter</b><small>${n1 ? `${n1} à faire : ` : ""}${E([...new Set(L.map(x => x.cat.toLowerCase()))].slice(0, 2).join(", "))}</small></span>${CHEV}</a>` : ""}
+  ${L.length ? `<a class="strip${n1 ? " todo" : ""}" href="#alerts"><span><b>${pl(L.length, "point")} à traiter</b><small>${n1 ? `${pl(n1, "urgent")} : ` : ""}${E([...new Set(L.map(x => x.cat.toLowerCase()))].slice(0, 2).join(", "))}</small></span>${CHEV}</a>` : ""}
   ${S.w ? realEstate(S.w) : ""}
   <div class="stats">
     ${st(evoPoints().P.length > 1 ? "#vers" : "", "Versé", O.tracked_invested ? eur(O.tracked_invested) : "—")}
@@ -578,7 +590,10 @@ function perfSheet() {
     const mx = Math.max(T.value, T.index_value, 1), bar = (l, v, c, p) => `<div class="cmp"><div><span>${l}</span><b>${eur(v)}</b></div><div><i style="width:${Math.max(0, v / mx * 76)}%;background:${c}"></i><small>${pct(p)}</small></div></div>`;
     h += bar("Tes placements", T.value, "var(--acc)", T.irr) + bar(`Mêmes versements, ${E(C.name)}`, T.index_value, TONE[5], T.index_irr) +
       note(`Écart : ${seur(T.diff)}. L'indice (${E(C.etf)}) est composé uniquement d'actions : l'écart d'un compte prudent mesure surtout son risque plus faible.`);
+    if ((C.curve || []).length > 1) h += `<h2 id="ixT">Au fil du temps</h2><div id="ixC" class="plot wide"></div><div class="key"><span><i></i>Tes placements</span><span><i class="x"></i>Indice</span></div>
+      <div class="cells"><div><small>Tes placements</small><span class="v" id="ixV"></span></div><div><small>Écart avec l'indice</small><span class="v" id="ixD"></span></div></div>`;
   }
+  if (C && (C.missing || []).length) h += note(`Non comparés, faute d'historique de l'indice à la date de leurs versements : ${E(C.missing.join(", "))}.`);
   const A = byValue().filter(a => a.irr != null).sort((a, b) => b.irr - a.irr);
   if (A.length) h += `<h2>Par compte</h2>` + A.map(a => { const r = T && C.rows.find(x => x.id == a.id); return `<a class="acc" href="#acc/${encodeURIComponent(a.id)}"><span class="st">${stone(accStone(a.id), 38)}</span><span class="n">${E(a.name)}${r ? `<small>${seur(r.diff)} par rapport à l'indice</small>` : ""}</span><b class="${sign(a.irr)}">${pct(a.irr)}</b></a>` }).join("");
   if (F && F.base) h += `<h2>Frais</h2>` + line("Par an", eur(F.yearly), `Contrats ${eur(F.contract)}, supports ${eur(F.support)}`) + line(`Sur ${pl(F.years, "an")}`, eur(F.impact), "Ce qu'ils te coûteraient au total") +
@@ -586,6 +601,24 @@ function perfSheet() {
   if (I && I.total) h += `<h2>Revenus perçus</h2>` + line("Douze derniers mois", eur(I.last12)) + I.years.map(y => line(y.year, eur(y.total), Object.entries(y.kinds).map(([k, v]) => `${E(I.labels[k] || k)} ${eur(v)}`).join(", "))).join("") +
     I.accounts.filter(a => a.rate != null).map(a => line(E(a.name), pc0(a.rate), "Revenus de l'année rapportés à la valeur")).join("");
   return h;
+}
+
+/* Placements et indice, avec les mêmes versements : [date, valeur, indice] calculés par le desktop. */
+function indexChart() {
+  const box = $("#ixC"); if (!box) return;
+  const P = thin(O.compare.curve, 40), z = P.length - 1, W = box.clientWidth, t = P.map(p => +D(p[0])), hi = Math.max(...P.flatMap(p => [p[1], p[2]]), 1), lo = Math.min(...P.flatMap(p => [p[1], p[2]]));
+  const X = i => (W - 26) * (t[i] - t[0]) / ((t[z] - t[0]) || 1), Y = v => 20 + 180 * (hi - v) / ((hi - lo) || 1), pts = k => P.map((p, i) => [X(i), Y(p[k])]), mine = smooth(pts(1));
+  box.innerHTML = `<svg width="${W}" height="246" role="img" aria-label="${E(`Placements ${eur(P[z][1])}, mêmes versements sur l'indice ${eur(P[z][2])}`)}"><defs><linearGradient id="gIx" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".3"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs>
+    ${path(mine + `L${X(z).toFixed(1)} 216L0 216Z`, `style="fill:url(#gIx)"`)}${path(smooth(pts(2)), `stroke="var(--mut)" stroke-width="2" stroke-dasharray="6 5"`)}${path(mine, `stroke="var(--acc)" stroke-width="3"`)}
+    ${ticks(lo, hi, 3).map(v => `<text x="20" y="${Y(v) + 4}">${kfmt(v)}</text>`).join("")}<text x="20" y="238">${fdate(P[0][0])}</text><text x="${W - 20}" y="238" text-anchor="end">${fdate(P[z][0])}</text></svg>
+    <svg class="over" width="${W}" height="246" aria-hidden="true"><line class="cur" y1="4" y2="216" visibility="hidden"/><circle class="halo" r="15"/><circle class="dot" r="7.5"/></svg>`;
+  const put = cursor(box), show = (i, on) => {
+    const [d, v, x] = P[i]; put(X(i), Y(v), on);
+    $("#ixT").textContent = on ? `Le ${fdate(d)}` : "Au fil du temps"; $("#ixV").textContent = eur(v);
+    $("#ixD").textContent = seur(v - x); $("#ixD").className = "v " + sign(v - x);
+  };
+  show(z, false);
+  scrub(box, x => show(nearest(P.map((_, i) => i), X, x), true), () => { if (box.isConnected) show(z, false) });
 }
 
 /* ---------------------------------------------------------------- comptes */
@@ -786,8 +819,10 @@ function tax() {
 
 /* ---------------------------------------------------------------- calendrier */
 /* Début de l'attente d'un jalon : première mensualité d'un crédit, lancement d'un produit structuré, dernier anniversaire
-   d'un compte à terme, sinon ouverture du compte. null si l'export ne le dit pas : le jalon s'affiche alors sans jauge. */
+   d'un compte à terme, sinon ouverture du compte. null si l'export ne le dit pas : le jalon s'affiche alors sans jauge.
+   L'export le donne (start) ; la suite ne sert qu'aux exports faits avant. */
 function startOf(m) {
+  if ("start" in m) return m.start;
   const loan = ((O.wealth && O.wealth.loans) || []).find(l => l.id === m.account_id), a = O.accounts.find(x => x.id === m.account_id);
   if (loan) return loan.first || null;
   if (!a) return null;

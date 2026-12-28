@@ -128,9 +128,9 @@ class T(unittest.TestCase):
         "accounts[].flows[].amount", "accounts[].flows[].label", "accounts[].institution", "accounts[].holder", "accounts[].joint_share",
         "accounts[].positions[].name", "accounts[].positions[].qty", "accounts[].positions[].price", "accounts[].positions[].price_date",
         "accounts[].positions[].value", "accounts[].positions[].gain", "accounts[].positions[].avg_cost", "accounts[].positions[].cls",
-        "accounts[].positions[].isin", "accounts[].positions[].stale", "accounts[].positions[].maturity", "accounts[].positions[].struct", "accounts[].positions[].struct.terms.start",
+        "accounts[].positions[].isin", "accounts[].positions[].asset", "accounts[].positions[].source", "accounts[].positions[].stale", "accounts[].positions[].maturity", "accounts[].positions[].struct", "accounts[].positions[].struct.terms.start",
         "milestones[].date", "milestones[].account", "milestones[].account_id", "milestones[].kind", "milestones[].title", "milestones[].event",
-        "milestones[].detail", "milestones[].overdue", "milestones[].days", "milestones[].value",
+        "milestones[].detail", "milestones[].overdue", "milestones[].days", "milestones[].value", "milestones[].start",
         "allocation.base", "allocation.amount", "allocation.out", "allocation.rows[].cls", "allocation.rows[].value",
         "allocation.rows[].pct", "allocation.rows[].target", "allocation.rows[].gap", "allocation.rows[].plan", "allocation.rows[].out",
         "scheduled.total", "scheduled.rows[].cls", "scheduled.rows[].amount", "scheduled.rows[].pct", "scheduled.rows[].target", "scheduled.rows[].target_pct",
@@ -161,12 +161,12 @@ class T(unittest.TestCase):
         "benchmarks.guarantees.rows[].people[].excess",
         "evolution.soft", "evolution.info.missing", "evolution.points[].date", "evolution.points[].est", "evolution.points[].value",
         "evolution.points[].invested", "evolution.points[].paid", "evolution.points[].kinds",
-        "income.total", "income.last12", "accounts[].paid_out", "compare.name", "compare.etf", "compare.total.diff",
+        "income.total", "income.last12", "accounts[].paid_out", "compare.name", "compare.etf", "compare.curve", "compare.missing", "compare.total.diff",
         "compare.total.value", "compare.total.irr", "compare.total.index_value", "compare.total.index_irr", "compare.rows[].id",
         "compare.rows[].diff", "fees.base", "fees.yearly", "fees.contract", "fees.support", "fees.impact", "fees.years", "fees.missing",
         "income.labels", "income.years[].year", "income.years[].total", "income.years[].kinds", "income.accounts[].name",
         "income.accounts[].rate", "wealth.points[].net", "wealth.points[].debt", "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
-        "wealth.properties[].share", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
+        "wealth.properties[].share", "wealth.properties[].stale", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
         "wealth.properties[].debt", "wealth.loans[].id", "wealth.loans[].first", "wealth.loans[].name", "wealth.loans[].rate", "wealth.loans[].share", "wealth.loans[].end",
         "wealth.loans[].balance", "wealth.loans[].monthly",
     )
@@ -180,6 +180,7 @@ class T(unittest.TestCase):
                 "'expenses':2000,'horizon':2040}});"
                 "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':100000}});"
                 "cairn.do_op(c,{'type':'income','account':'scpi','date':'2026-03-01','amount':20,'kind':'scpi','dest':'out'});"
+                "cairn.do_op(c,{'type':'valuations','date':'2026-06-15','rows':[{'kind':'cash','account':'livret','value':5000}]});"
                 "cairn.do_op(c,{'type':'saveproperty','name':'Maison','usage':'principale','value':300000});"
                 "cairn.do_op(c,{'type':'saveloan','name':'Prêt','rate':2,'payment':900,'end':'2040-01-05','property':1});"
                 "cairn.estimate_history(c)")
@@ -210,6 +211,7 @@ class T(unittest.TestCase):
                     continue
                 break
         self.assertEqual(missing, [], "champs lus par mobile/app.js absents de l'export")
+        self.assertEqual(v["meta"].get("releve:livret:"), "2026-06-15")  # date d'un relevé : lue par lateValues()
 
     def test_encrypted_export_roundtrip(self):
         """export --encrypt : rien de lisible dans le fichier ; import le restaure avec la bonne phrase de passe seulement."""
