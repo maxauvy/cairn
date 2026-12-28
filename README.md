@@ -6,7 +6,7 @@ Cairn suit tes placements (PEA, PER, assurance-vie, SCPI, livrets, comptes à te
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/apercu-dark.png">
-  <img alt="Page Ensemble de Cairn : patrimoine, versé, montant net d'impôts, performance et écart avec l'indice ; répartition par classe d'actifs en cairn de galets ; courbe du patrimoine passé et projeté sur trois ans, avec les dates fiscales." src="docs/apercu-light.png">
+  <img alt="Page Ensemble de Cairn, avec le menu à gauche : patrimoine, versé, montant net d'impôts, performance et écart avec l'indice ; répartition par classe d'actifs en cairn de galets ; liste « À traiter » ; courbe du patrimoine passé et projeté sur trois ans, avec les dates fiscales." src="docs/apercu-light.png">
 </picture>
 
 <sub>Capture faite sur la base d'exemple (`examples/exemple.json`) avec un an de cours simulés : aucune donnée réelle.</sub>
@@ -14,7 +14,7 @@ Cairn suit tes placements (PEA, PER, assurance-vie, SCPI, livrets, comptes à te
 <!--
 Pour refaire la capture : base d'exemple dans un fichier à part (CAIRN_DB=…), puis
 `CAIRN_MOCK=1 CAIRN_TODAY=<date> python3 cairn.py update` une fois par semaine sur un an pour l'historique,
-`serve` sur cette base, et Chrome headless à 1280×1230, échelle 2, réduit à 1920 px de large
+`serve` sur cette base, et Chrome headless à 1400×1478, échelle 2, réduit à 1920 px de large
 (--blink-settings=preferredColorScheme=1 pour le clair, 0 pour le sombre).
 -->
 
