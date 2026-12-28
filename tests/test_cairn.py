@@ -1123,6 +1123,38 @@ class Annulation(unittest.TestCase):
             self.op("deposit", account=self.pea, amount="")
         self.assertEqual(self.c.num("1\u202f250,50"), 1250.5)
 
+    def test_preview(self):
+        """L'aperçu annonce exactement ce que l'enregistrement fera, sans rien écrire."""
+        pv = lambda **k: self.c.preview_op(self.conn, k)
+        day, acc = self.c.today(), lambda i: next(a for a in self.c.build(self.conn)["accounts"] if a["id"] == i)
+        self.conn.execute("UPDATE accounts SET cash=100 WHERE id='scpi'")
+        self.conn.commit()
+        for d in (dict(type="deposit", account=self.pea, amount="1 234,5", date=day), dict(type="deposit", account="scpi", amount="250", date=day),
+                  dict(type="withdrawal", account=self.pea, amount="100", date=day, mode="asset:" + self.asset),
+                  dict(type="income", account=self.pea, amount="12", date=day, kind="dividend", dest="cash"),
+                  dict(type="income", account="scpi", amount="12", date=day, kind="scpi", dest="out"),
+                  dict(type="setprice", asset="fe", price="1,1", date=day)):
+            st, sent = self.c._db_state(self.conn), dict(d)
+            r = self.c.preview_op(self.conn, d)
+            self.assertEqual(self.c._db_state(self.conn), st, d)
+            self.assertEqual(d, sent)
+            self.assertFalse(self.conn.in_transaction)
+            self.op(**d)
+            self.assertAlmostEqual(r["total"][1], self.c.build(self.conn)["total"], places=6, msg=d)
+            if d.get("account"):
+                self.assertAlmostEqual(r["accounts"][0]["value"][1], acc(d["account"])["value"], places=6, msg=d)
+                self.assertAlmostEqual(r["accounts"][0]["gain"][1], acc(d["account"])["gain"], places=6, msg=d)
+            else:
+                self.assertEqual(len(r["accounts"]), 2)  # le fonds euro est dans deux comptes
+        self.assertRegex(" ".join(pv(type="deposit", account=self.pea, amount="1234.5", date=day)["warnings"]), "déjà enregistré")
+        self.assertRegex(" ".join(pv(type="withdrawal", account=self.pea, amount="999999", date=day)["warnings"]), "noté en entier")
+        self.assertRegex(" ".join(pv(type="deposit", account=self.pea, amount="999999", date=day)["warnings"]), "Plafond dépassé")
+        self.assertRegex(" ".join(pv(type="setprice", asset="fe", price="110", date=day)["warnings"]), "Plus du double")
+        self.assertRegex(" ".join(pv(type="setprice", asset="fe", price="1", date="2020-01-01")["warnings"]), "plus récent")
+        for bad in (dict(type="deposit", account="x", amount="1"), dict(type="deposit", account=self.pea, amount="abc"), dict(type="undo"), dict(type="setprice", asset="fe", price="0")):
+            with self.assertRaises(ValueError, msg=bad):
+                pv(**bad)
+
     def test_valuations(self):
         q = lambda sql, *a: self.conn.execute(sql, a).fetchone()
         self.op("addasset", name="Euro", cls="Fonds euros", source="manual"); self.op("setprice", asset="euro", price=1, date="2026-01-02")

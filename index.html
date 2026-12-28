@@ -373,6 +373,12 @@ dialog::backdrop{background:rgba(14,22,24,.5);backdrop-filter:blur(2px)}
 dialog[open]{animation:pop .16s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}
 dialog .row:last-of-type{margin:20px 0 0}
+.pv{margin-top:16px;padding:12px 16px;border-radius:16px;background:color-mix(in srgb,var(--acc) 12%,var(--surf));font-size:14px}
+.pv h3{margin:0 0 4px;font-size:13.5px;font-weight:400;color:var(--mut)}.pv th,.pv td{padding:6px 0;border:0;font-size:14px;color:var(--ink);vertical-align:top}
+.pv th{text-align:left;font-weight:500;overflow-wrap:anywhere}.pv td{text-align:right;white-space:nowrap;padding-left:14px;font-variant-numeric:tabular-nums}.pv td span{color:var(--mut)}
+.pv .s th{padding-left:14px;font-weight:400;color:var(--mut)}.pv .s th small{display:block;font-size:12.5px}.pv .t th,.pv .t td{border-top:1px solid var(--line);font-weight:500}
+.pv .w{margin:6px 0 0;color:var(--warn)}.pv .w:first-child{margin:0}
+@media(max-width:560px){.pv td span{display:none}.pv tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:6px 0}.pv th{grid-row:1/3;white-space:normal}.pv tr>*{padding-top:0;padding-bottom:0}.pv td:last-child{grid-column:2;color:var(--mut);font-size:13px}.pv .t{border-top:1px solid var(--line)}.pv .t th,.pv .t td{border:0}}
 dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt label.chk{padding:0}
 #toast{position:fixed;inset:auto auto 22px 50%;margin:0;border:0;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:var(--r-s);display:none;z-index:20;max-width:90%;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 
@@ -1848,11 +1854,18 @@ function netCard(){
   $("#tNet").innerHTML=`<tr><th>Année</th><th>Placements</th><th>Immobilier</th><th>Crédits restants</th><th>Patrimoine net</th><th>Euros d'auj.</th></tr>`+P.filter((p,i)=>i%5==0||i==P.length-1).map(p=>`<tr><td>${p.year}</td><td class="mut">${eur(p.placements,0)}</td><td class="mut">${eur(p.property,0)}</td><td class="mut">${p.debt>.5?"−"+eur(p.debt,0):"0 €"}</td><td><b>${eur(p.net,0)}</b></td><td>${eur(p.net_real,0)}</td></tr>`).join("");
 }
 
+/* Aperçu d'une opération : avant et après pour chaque compte touché, le détail par support, puis le patrimoine. */
+function pvHtml(r){
+  const row=(l,[a,b],c="")=>{const d=b-a,same=Math.abs(d)<.005;return `<tr class="${c}"><th scope="row">${l}</th><td>${same?eur(b):`<span>${eur(a)} →</span> ${eur(b)}`}</td><td>${same?"inchangé":(d<0?"−":"+")+eur(Math.abs(d))}</td></tr>`};
+  return `<h3>Après enregistrement</h3><table>${r.accounts.map(a=>row(E(a.name),a.value)+
+      a.lines.map(l=>row(E(l.name)+(l.qty&&Math.abs(l.qty)>1e-9?`<small>${l.qty<0?"−":"+"}${nb(Math.abs(l.qty))} part${Math.abs(l.qty)>=2?"s":""}</small>`:""),l.value,"s")).join("")+
+      (a.gain[0]!=null&&a.gain[1]!=null&&Math.abs(a.gain[1]-a.gain[0])>=.005?row("Plus-value",a.gain,"s"):"")).join("")}${row("Patrimoine",r.total,"t")}</table>${r.warnings.map(w=>`<p class="w">${E(w)}</p>`).join("")}`}
 function opDialog(kind,pre){
   const ac=O.accounts.map(a=>`<option value="${a.id}" ${a.id==cur?"selected":""}>${E(a.name)}</option>`).join("");
   const as=A.assets.map(a=>`<option value="${E(a.id)}" ${a.id==pre?"selected":""}>${E(a.name)}</option>`).join("");
   const types={deposit:"Versement",withdrawal:"Retrait",income:"Revenu perçu (dividendes, intérêts, SCPI)",setprice:"Saisir un cours",addasset:"Nouvel actif",addaccount:"Nouveau compte"};
   $("#opForm").innerHTML=`<h2>Ajouter une opération</h2><div class="row"><label>Type<select id="oT">${Object.entries(types).map(([k,v])=>`<option value="${k}" ${k==kind?"selected":""}>${v}</option>`).join("")}</select></label></div><div id="oBody"></div>
+  <div id="oPv" class="pv hide" aria-live="polite"></div>
   <div class="row"><button class="btn p" id="oOk" value="ok">Enregistrer</button><button class="btn" value="cancel">Annuler</button></div>`;
   const body=()=>{const t=$("#oT").value;let h="";
     if(t=="deposit"||t=="withdrawal")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant (€)<input id="oM" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}"></label></div>
@@ -1866,7 +1879,7 @@ function opDialog(kind,pre){
     else if(t=="addaccount")h=`<div class="row"><label>Nom<input id="aN"></label><label>Type<select id="aK"><option>PEA</option><option>AV</option><option>PER</option><option value="CTO">Compte-titres</option><option>SCPI</option><option>Livret</option><option value="CAT">Compte à terme</option><option>Espèces</option><option>Tontine</option></select></label>
       <label>Disponibilité<select id="aV"><option>Immédiat</option><option>Disponible</option><option>Peu liquide</option><option>Bloqué</option></select></label><label>Ouverture<input type="date" id="aO"></label><label>Échéance (facultatif)<input type="date" id="aM" title="compte à terme : date d'échéance ; tontine : date de dénouement ; PER : départ à la retraite"></label>
       <label class="hide" id="aAL">Retrait sans pénalité à chaque anniversaire<select id="aA"><option value="0">non</option><option value="1">oui (renouvelé chaque année)</option></select></label></div>`;
-    $("#oBody").innerHTML=h;const k=$("#aK");if(k)k.onchange=()=>$("#aAL").classList.toggle("hide",k.value!="CAT");const m=$("#oMode");if(m)m.onchange=()=>$("#oAsL").classList.toggle("hide",m.value!="asset");
+    $("#oBody").innerHTML=h;look();const k=$("#aK");if(k)k.onchange=()=>$("#aAL").classList.toggle("hide",k.value!="CAT");const m=$("#oMode");if(m)m.onchange=()=>$("#oAsL").classList.toggle("hide",m.value!="asset");
     if(t=="income"){
       const note=()=>$("#oDeN").textContent={cash:"Le montant est ajouté aux liquidités du compte.",out:"La valeur du compte ne change pas ; le revenu compte dans la plus-value et la performance.","in":"Rien n'est ajouté : pour des intérêts déjà versés sur un livret ou un fonds euros, ou un revenu ancien déjà dans ton dernier relevé."}[$("#oDe").value];
       const acc=()=>{const a=O.accounts.find(x=>x.id==$("#oA").value);if(!a)return;
@@ -1874,14 +1887,21 @@ function opDialog(kind,pre){
         $("#oDe").value=a.kind=="SCPI"?"out":["AV","PER"].includes(a.kind)?"in":"cash";
         $("#oAs").innerHTML=`<option value="">non précisé</option>`+a.positions.map(p=>`<option value="${E(p.asset)}">${E(p.name)}</option>`).join("");note()};
       $("#oA").onchange=acc;$("#oDe").onchange=note;acc()}};
-  $("#oT").onchange=body;body();$("#dlg").showModal();
-  $("#oOk").onclick=async ev=>{ev.preventDefault();const t=$("#oT").value;let d={type:t};
+  const read=()=>{const t=$("#oT").value;let d={type:t};
     if(t=="deposit"||t=="withdrawal"){d.account=$("#oA").value;d.amount=$("#oM").value;d.date=$("#oD").value;const m=$("#oMode").value;d.mode=m=="asset"?"asset:"+$("#oAs").value:m}
     else if(t=="income"){d.account=$("#oA").value;d.amount=$("#oM").value;d.date=$("#oD").value;d.kind=$("#oK").value;d.asset=$("#oAs").value;d.dest=$("#oDe").value}
     else if(t=="setprice"){d.asset=$("#oAs").value;d.price=$("#oP").value;d.date=$("#oD").value}
     else if(t=="addasset"){d.name=$("#nN").value;d.isin=$("#nI").value.trim();d.cls=$("#nC").value;d.source=$("#nS").value;d.whole_units=$("#nW").value;d.maturity=$("#nM").value}
     else if(t=="addaccount"){d.name=$("#aN").value;d.kind=$("#aK").value;d.avail=$("#aV").value;d.opened=$("#aO").value;d.maturity=$("#aM").value;d.track_perf=["Livret","Espèces","CAT"].includes(d.kind)?0:1;d.anniv_exit=d.kind=="CAT"?+$("#aA").value:0}
-    await sendDlg($("#oOk"),d)};
+    return d};
+  /* Aperçu : le serveur applique l'opération à une copie de la base. Seule la réponse à la dernière saisie est affichée. */
+  let wait,seq=0;const pv=$("#oPv"),look=()=>{clearTimeout(wait);const n=++seq,i=$("#oM")||$("#oP");
+    if(!i||!i.value.trim()){pv.classList.add("hide");pv.innerHTML="";return}
+    wait=setTimeout(async()=>{let h;try{h=pvHtml(await api("/api/preview",read()))}catch(e){h=`<p class="w">${E(e.message[0].toUpperCase()+e.message.slice(1))}.</p>`}
+      if(n==seq&&pv.isConnected){pv.innerHTML=h;pv.classList.remove("hide")}},250)};
+  $("#oBody").oninput=$("#oBody").onchange=look;
+  $("#oT").onchange=body;body();$("#dlg").showModal();
+  $("#oOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#oOk"),read())};
 }
 /* L'adresse suit la page (#perf) et le compte ouvert (#acc:pea) : recharger, revenir en arrière
    et ouvrir une page dans un nouvel onglet fonctionnent. */

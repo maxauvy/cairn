@@ -576,6 +576,10 @@ def fetch_one(conn, a, state=None, log=_nolog):
     raise RuntimeError(" | ".join(errs))
 
 
+def fr_date(s):
+    return D(s).strftime("%d/%m/%Y")
+
+
 def fmt_eur(x):
     return "{:,.2f}".format(x).replace(",", "\u202f").replace(".", ",") + " €"
 
@@ -2662,6 +2666,77 @@ def do_op(conn, d):
     return note
 
 
+PREVIEW_OPS = ("deposit", "withdrawal", "income", "setprice")
+
+
+def preview_op(conn, d):
+    """Effet d'une opération avant de l'enregistrer : elle est appliquée pour de vrai, sur une copie de la base en mémoire.
+    Le résultat est donc celui de l'enregistrement, et la base n'est ni modifiée ni verrouillée."""
+    t = d.get("type")
+    if t not in PREVIEW_OPS:
+        raise ValueError("pas d'aperçu pour cette opération")
+    if t != "setprice" and not conn.execute("SELECT 1 FROM accounts WHERE id=?", (d.get("account"),)).fetchone():
+        raise ValueError("compte inconnu")
+    asset = d["asset"] if t == "setprice" else d["mode"][6:] if str(d.get("mode") or "").startswith("asset:") else None
+    old_price = latest_price(conn, asset) if asset else None
+    date, warn = d.get("date") or today(), []
+    mem = sqlite3.connect(":memory:")
+    mem.row_factory = sqlite3.Row
+    try:
+        conn.backup(mem)
+        a = build(mem)
+        apply_op(mem, dict(d))
+        b = build(mem)
+    finally:
+        mem.close()
+    if t == "setprice":
+        price = num(d["price"])
+        if price <= 0:
+            raise ValueError("cours : valeur invalide")
+        if old_price and date < old_price[1]:
+            warn.append("Un cours plus récent existe (%s) : celui-ci complète l'historique, sans changer le total." % fr_date(old_price[1]))
+        elif old_price and old_price[0] > 0 and not 0.5 <= price / old_price[0] <= 2:
+            warn.append("Plus du double ou moins de la moitié du dernier cours (%s) : vérifie la saisie." % fmt_eur(old_price[0]))
+    accounts, before = [], {x["id"]: x for x in a["accounts"]}
+    for y in b["accounts"]:
+        x = before[y["id"]]
+        lines = []
+        px, py = ({p["asset"]: p for p in z["positions"]} for z in (x, y))
+        for k in list(py) + [k for k in px if k not in py]:
+            p, q = px.get(k), py.get(k)
+            v = [p["value"] if p else 0.0, q["value"] if q else 0.0]
+            if abs(v[1] - v[0]) >= 0.005:
+                lines.append(dict(name=(q or p)["name"], value=v, qty=(q["qty"] if q else 0.0) - (p["qty"] if p else 0.0)))
+        if abs((y["cash"] or 0) - (x["cash"] or 0)) >= 0.005:
+            lines.append(dict(name="Liquidités", value=[x["cash"] or 0, y["cash"] or 0], qty=None))
+        if lines or y["id"] == d.get("account"):
+            accounts.append(dict(name=y["name"], value=[x["value"], y["value"]], gain=[x["gain"], y["gain"]], lines=lines))
+    if t != "setprice":
+        acct, amount = next(y for y in b["accounts"] if y["id"] == d["account"]), abs(num(d["amount"]))
+        moved = abs(acct["value"] - before[acct["id"]]["value"])
+        if date > today():
+            warn.append("La date est dans le futur.")
+        if t != "income":
+            sign = 1 if t == "deposit" else -1
+            near = [f["date"] for f in before[acct["id"]]["flows"] if abs(f["amount"] - sign * amount) < 0.005 and abs((D(f["date"]) - D(date)).days) <= 3]
+            if near and amount:
+                warn.append("Un %s du même montant est déjà enregistré au %s." % ("versement" if sign > 0 else "retrait", fr_date(near[-1])))
+            if acct["status"] != "ok":
+                warn.append("Compte à compléter : le mouvement est noté, mais la valeur du compte ne change pas.")
+            elif sign < 0 and moved < amount - 0.005:
+                warn.append("Il n'y a que %s à retirer à cet endroit : la valeur du compte ne baissera que de ce montant, mais le retrait sera noté en entier, ce qui faussera la plus-value." % fmt_eur(moved))
+            elif asset and sign > 0 and not (old_price and old_price[0] > 0):
+                warn.append("Cet actif n'a pas encore de cours : le montant reste en liquidités.")
+        else:
+            near = [r["date"] for r in before[acct["id"]]["incomes"] if abs(r["amount"] - amount) < 0.005 and abs((D(r["date"]) - D(date)).days) <= 3]
+            if near:
+                warn.append("Un revenu du même montant est déjà enregistré au %s." % fr_date(near[-1]))
+        for r in b["benchmarks"]["ceilings"]["rows"]:
+            if r["id"] == acct["id"] and r["left"] < -0.005 and t != "withdrawal":
+                warn.append("Plafond dépassé de %s (%s, %s)." % (fmt_eur(-r["left"]), r["label"], fmt_eur(r["cap"])))
+    return dict(total=[a["total"], b["total"]], accounts=accounts, warnings=warn)
+
+
 def apply_op(conn, d):
     t = d["type"]
     note = None
@@ -3214,6 +3289,8 @@ class H(BaseHTTPRequestHandler):
                     if d.get("type") == "acceptprice":
                         job_resolve(d["asset"], note)
                     return self._send(200, json.dumps({"ok": True, "note": note}))
+                if self.path == "/api/preview":
+                    return self._send(200, json.dumps(dict(preview_op(conn, d), ok=True)))
                 if self.path == "/api/estimate":  # {"remove": true} : efface les valeurs reconstituées
                     info = clear_estimate(conn) if d.get("remove") else estimate_history(conn)
                     return self._send(200, json.dumps({"ok": True, "info": info}))
