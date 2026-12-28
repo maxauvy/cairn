@@ -1147,13 +1147,42 @@ class Annulation(unittest.TestCase):
             else:
                 self.assertEqual(len(r["accounts"]), 2)  # le fonds euro est dans deux comptes
         self.assertRegex(" ".join(pv(type="deposit", account=self.pea, amount="1234.5", date=day)["warnings"]), "déjà enregistré")
-        self.assertRegex(" ".join(pv(type="withdrawal", account=self.pea, amount="999999", date=day)["warnings"]), "noté en entier")
+        with self.assertRaisesRegex(ValueError, "retrait trop grand"):
+            pv(type="withdrawal", account=self.pea, amount="999999", date=day)
         self.assertRegex(" ".join(pv(type="deposit", account=self.pea, amount="999999", date=day)["warnings"]), "Plafond dépassé")
         self.assertRegex(" ".join(pv(type="setprice", asset="fe", price="110", date=day)["warnings"]), "Plus du double")
         self.assertRegex(" ".join(pv(type="setprice", asset="fe", price="1", date="2020-01-01")["warnings"]), "plus récent")
         for bad in (dict(type="deposit", account="x", amount="1"), dict(type="deposit", account=self.pea, amount="abc"), dict(type="undo"), dict(type="setprice", asset="fe", price="0")):
             with self.assertRaises(ValueError, msg=bad):
                 pv(**bad)
+
+    def test_withdrawal_limited(self):
+        """Un retrait ne dépasse jamais ce qui est là ; vider un compte prend aussi les liquidités."""
+        acc = lambda i: next(a for a in self.c.build(self.conn)["accounts"] if a["id"] == i)
+        self.conn.execute("UPDATE accounts SET cash=100 WHERE id='scpi'")
+        self.conn.commit()
+        value, st = acc("scpi")["value"], self.c._db_state(self.conn)
+        for k in (dict(amount=value + 1), dict(amount=101, mode="cash"), dict(amount=value - 50, mode="asset:scpi_part"), dict(amount=1, mode="asset:fe")):
+            with self.assertRaisesRegex(ValueError, "retrait trop grand", msg=k):
+                self.op("withdrawal", account="scpi", **k)
+            self.assertEqual(self.c._db_state(self.conn), st, k)
+        gain = acc("scpi")["gain"]
+        self.op("withdrawal", account="scpi", amount=value)
+        self.assertAlmostEqual(acc("scpi")["value"], 0, places=6)
+        self.assertAlmostEqual(acc("scpi")["gain"], gain, places=6)
+        self.assertEqual(acc("scpi")["positions"], [])
+        # produit structuré : jamais vendu au prorata, seulement s'il est choisi
+        av = acc("av")
+        fe = next(p["value"] for p in av["positions"] if p["asset"] == "fe")
+        with self.assertRaisesRegex(ValueError, "produits structurés"):
+            self.op("withdrawal", account="av", amount=fe + 1)
+        self.op("withdrawal", account="av", amount=100, mode="asset:autocall")
+        self.assertAlmostEqual(acc("av")["value"], av["value"] - 100, places=6)
+        self.assertAlmostEqual(next(p["value"] for p in acc("av")["positions"] if p["asset"] == "fe"), fe, places=6)
+        # compte à compléter : sa valeur n'est pas suivie, le mouvement est seulement noté
+        self.conn.execute("UPDATE accounts SET status='todo' WHERE id='per'")
+        self.conn.commit()
+        self.op("withdrawal", account="per", amount=999999)
 
     def test_valuations(self):
         q = lambda sql, *a: self.conn.execute(sql, a).fetchone()

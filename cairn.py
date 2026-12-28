@@ -908,6 +908,34 @@ def apply_buy(conn, acct, asset, euro):
         conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (acct, asset, qty0 - dq, cost0))
 
 
+def withdraw(conn, acct, amount, mode):
+    """Retire amount (positif) : des supports au prorata puis des liquidités, des seules liquidités, ou d'un actif précis.
+    Refuse un montant supérieur à ce qui s'y trouve : le retrait serait noté en entier et fausserait la plus-value."""
+    cash = conn.execute("SELECT cash FROM accounts WHERE id=?", (acct,)).fetchone()["cash"] or 0.0
+    held = {r["asset"]: r["qty"] * (latest_price(conn, r["asset"]) or (0,))[0]
+            for r in conn.execute("SELECT asset, qty FROM positions WHERE account=? AND qty>0", (acct,)).fetchall()}
+    hint = ""
+    if mode == "cash":
+        parts, where = [], "dans les liquidités du compte"
+    elif mode.startswith("asset:"):
+        parts, cash, where = [(mode[6:], held.get(mode[6:], 0.0))], 0.0, "sur cet actif dans ce compte"
+    else:
+        parts, where = [(k, held[k]) for k in eligible_weights(conn, acct)], "sur ce compte"
+        if sum(held.values()) - sum(v for k, v in parts) >= 0.005:
+            hint = " sans toucher aux produits structurés, à la tontine ou au compte à terme, à choisir comme actif précis"
+    have = sum(v for k, v in parts)
+    if amount > have + cash + 0.005:
+        raise ValueError("retrait trop grand : il n'y a que %s à retirer %s%s. Si sa valeur a changé, saisis d'abord un relevé"
+                         % (fmt_eur(have + cash), where, hint))
+    sold = min(amount, have)
+    for k, v in parts:
+        if v > 0:
+            # tout retiré : un peu plus que la valeur (apply_buy s'arrête à zéro), sinon un arrondi laisse une part infime
+            apply_buy(conn, acct, k, -(v + 1 if sold > have - 0.005 else sold * v / have))
+    if amount > sold:
+        apply_buy(conn, acct, None, sold - amount)
+
+
 def process_recurring(conn, upto=None, log=_nolog):
     upto = D(upto or today())
     n = 0
@@ -2713,7 +2741,6 @@ def preview_op(conn, d):
             accounts.append(dict(name=y["name"], value=[x["value"], y["value"]], gain=[x["gain"], y["gain"]], lines=lines))
     if t != "setprice":
         acct, amount = next(y for y in b["accounts"] if y["id"] == d["account"]), abs(num(d["amount"]))
-        moved = abs(acct["value"] - before[acct["id"]]["value"])
         if date > today():
             warn.append("La date est dans le futur.")
         if t != "income":
@@ -2723,8 +2750,6 @@ def preview_op(conn, d):
                 warn.append("Un %s du même montant est déjà enregistré au %s." % ("versement" if sign > 0 else "retrait", fr_date(near[-1])))
             if acct["status"] != "ok":
                 warn.append("Compte à compléter : le mouvement est noté, mais la valeur du compte ne change pas.")
-            elif sign < 0 and moved < amount - 0.005:
-                warn.append("Il n'y a que %s à retirer à cet endroit : la valeur du compte ne baissera que de ce montant, mais le retrait sera noté en entier, ce qui faussera la plus-value." % fmt_eur(moved))
             elif asset and sign > 0 and not (old_price and old_price[0] > 0):
                 warn.append("Cet actif n'a pas encore de cours : le montant reste en liquidités.")
         else:
@@ -2746,8 +2771,11 @@ def apply_op(conn, d):
         amt = abs(num(d["amount"])) * (1 if t == "deposit" else -1)
         conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (acct, date, amt, d.get("label") or ("versement" if amt > 0 else "retrait")))
         if conn.execute("SELECT status FROM accounts WHERE id=?", (acct,)).fetchone()["status"] == "ok":
-            for asset, e in split(conn, acct, amt, d.get("mode") or "prorata"):
-                apply_buy(conn, acct, asset, e)
+            if amt < 0:
+                withdraw(conn, acct, -amt, d.get("mode") or "prorata")
+            else:
+                for asset, e in split(conn, acct, amt, d.get("mode") or "prorata"):
+                    apply_buy(conn, acct, asset, e)
     elif t == "income":  # dividendes, intérêts, SCPI : un gain, jamais un versement
         add_income(conn, d)
     elif t == "acceptprice":  # cours écarté par le garde-fou de saut, validé en fin d'actualisation
