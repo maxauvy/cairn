@@ -315,11 +315,25 @@ function netScene(w, W) {
 }
 
 /* ---------------------------------------------------------------- vue d'ensemble */
-/* « À surveiller » : mêmes règles et même ordre que alerts() dans index.html (1 : à faire, 2 : bientôt, 3 : repère dépassé).
+/* « À traiter » : mêmes règles et même ordre que todos() dans index.html (1 : à faire, 2 : bientôt, 3 : repère dépassé).
    Les parties absentes d'un export ancien sont sautées. */
+/* Valeurs saisies à la main il y a plus de 90 jours (voir rvRows() et rvLate() dans index.html). */
+function lateValues() {
+  const old = d => !d || (D(O.today) - D(d)) / 864e5 > 90, meta = O.meta || {}, out = new Map();
+  for (const a of O.accounts) {
+    for (const p of a.positions) if (p.source != "auto" && p.price && p.qty) {
+      const bal = p.price == 1;
+      if (old(bal && meta[`releve:${a.id}:${p.asset}`] || p.price_date)) out.set(bal ? a.id + ":" + p.asset : p.asset, p.name);
+    }
+    if (["Livret", "Espèces"].includes(a.kind) && a.cash && old(meta[`releve:${a.id}:`] || ((a.flows || []).at(-1) || {}).date)) out.set("c:" + a.id, a.name);
+  }
+  return [...out.values()];
+}
 function alerts() {
   const L = [], add = (lvl, cat, html, href, l) => L.push({lvl, cat, html, href, l, i: L.length});
   if (O.incomplete && O.incomplete.length) add(1, "Compte à compléter", `Non inclus dans les plus-values : ${E(O.incomplete.join(", "))}.`, "#acc", "Voir les comptes");
+  const late = lateValues();
+  if (late.length) add(2, "Relevés à saisir", `${late.slice(0, 3).map(E).join(", ")}${late.length > 3 ? ` et ${pl(late.length - 3, "autre")}` : ""} : valeur${late.length > 1 ? "s" : ""} de plus de 3 mois au moment de l'export.`);
   const stale = O.accounts.flatMap(a => a.positions).filter(p => p.stale).length;
   if (stale) add(2, "Cours anciens", `${stale} cours automatique${stale > 1 ? "s avaient" : " avait"} plus de 7 jours au moment de l'export.`);
   (O.milestones || []).filter(m => (m.overdue || m.days <= 183) && (m.kind != "observation" || m.likely)).forEach(m =>
@@ -341,7 +355,7 @@ function alerts() {
 }
 function alertSheet() {
   const L = alerts(), n1 = L.filter(x => x.lvl == 1).length;
-  return fig("À surveiller", pl(L.length, "point"), n1 ? `${n1} à faire` : "Rien d'urgent", n1 ? "neg" : "mut") + L.map(x => `<section class="alert"><h2 class="${x.lvl == 1 ? "neg" : x.lvl == 2 ? "warn" : ""}">${x.cat}</h2><p>${x.html}</p>${x.href ? `<a class="btn" href="${x.href}">${x.l}</a>` : ""}</section>`).join("");
+  return fig("À traiter", pl(L.length, "point"), n1 ? `${n1} à faire` : "Rien d'urgent", n1 ? "neg" : "mut") + L.map(x => `<section class="alert"><h2 class="${x.lvl == 1 ? "neg" : x.lvl == 2 ? "warn" : ""}">${x.cat}</h2><p>${x.html}</p>${x.href ? `<a class="btn" href="${x.href}">${x.l}</a>` : ""}</section>`).join("");
 }
 
 const wealth = () => O.wealth && O.wealth.any ? O.wealth : null;  // absent d'un export plus ancien
@@ -357,7 +371,7 @@ function overview() {
   const S = homeState(), L = alerts(), n1 = L.filter(x => x.lvl == 1).length, T = O.tax, W = O.income, F = O.fees, C = O.compare && O.compare.total;
   const st = (href, l, v, c = "") => { const b = `<small class="mut">${l}</small><span class="v ${c}">${v}</span>`; return href ? `<a href="${href}">${b}</a>` : `<div>${b}</div>` };
   return fig("", "", "", "", "home") + `<div id="stage"></div><div class="opts" id="opts"></div>
-  ${L.length ? `<a class="strip${n1 ? " todo" : ""}" href="#alerts"><span><b>${pl(L.length, "point")} à surveiller</b><small>${n1 ? `${n1} à faire : ` : ""}${E([...new Set(L.map(x => x.cat.toLowerCase()))].slice(0, 2).join(", "))}</small></span>${CHEV}</a>` : ""}
+  ${L.length ? `<a class="strip${n1 ? " todo" : ""}" href="#alerts"><span><b>${pl(L.length, "point")} à traiter</b><small>${n1 ? `${n1} à faire : ` : ""}${E([...new Set(L.map(x => x.cat.toLowerCase()))].slice(0, 2).join(", "))}</small></span>${CHEV}</a>` : ""}
   ${S.w ? realEstate(S.w) : ""}
   <div class="stats">
     ${st(evoPoints().P.length > 1 ? "#vers" : "", "Versé", O.tracked_invested ? eur(O.tracked_invested) : "—")}
