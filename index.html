@@ -263,7 +263,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 #tTax tr>:first-child,#tWd tr>:first-child{padding-left:0}#tTax td.ru,#tWd td.ru{white-space:normal;text-align:left;min-width:260px;padding-left:28px;font-size:14px}#tTax th.ru,#tWd th.ru{text-align:left;padding-left:28px}
 /* performance : un compte, deux barres, la sienne et celle de l'indice */
 #t_perf .head{align-items:end}#t_perf .head .sub{font-size:15px;margin-top:6px}#t_perf .key{font-size:14px;margin-top:12px}
-#t_perf .stats,#t_year .stats{margin:0}.ytab td small{display:block;font-size:12px;color:var(--mut)}.ytab td{padding-top:12px;padding-bottom:12px;font-size:15.5px}.ytab b{font-weight:500}.ytab th{font-size:14px;font-weight:400}.ytab tr>:first-child{padding-left:0;white-space:normal;min-width:150px}
+#t_perf .stats,#t_year .stats{margin:0}#pRt .total .v{font-size:clamp(38px,5vw,64px)}.ytab td small{display:block;font-size:12px;color:var(--mut)}.ytab td{padding-top:12px;padding-bottom:12px;font-size:15.5px}.ytab b{font-weight:500}.ytab th{font-size:14px;font-weight:400}.ytab tr>:first-child{padding-left:0;white-space:normal;min-width:150px}
 .vs{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 64px}
 .vs .ln{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px}.vs .ln>:last-child{white-space:nowrap;text-align:right}
 .vs h3{font:500 17px/1.3 var(--sans);margin:0;min-width:0;overflow-wrap:break-word}.vs .ln b{font-weight:500}
@@ -643,6 +643,10 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <div><div class="much" id="pMore"><label for="pE">Et si tu versais en plus, chaque mois</label><span class="fld"><input id="pE" inputmode="decimal">€</span><input type="range" id="pRng" min="0" step="25" aria-label="Versement mensuel en plus"></div>
       <div class="scroll"><table id="tProj"></table></div></div></div>
   <div class="part"><div class="bleed chart"><canvas id="cP" role="img"></canvas><div id="tipP" class="tip"></div></div><div class="key" id="lP"></div></div>
+  <div class="part" id="pRt"><h2>À la retraite</h2><p class="sub">Combien de temps ton épargne tiendrait, si les versements s'arrêtaient au départ et que tu la retirais chaque mois. Tout est en euros d'aujourd'hui.</p>
+    <div class="duo2 pjh"><div class="total" id="rtTot"></div><div class="fiche"><div class="hyp" id="rtForm"></div></div></div>
+    <div id="rtBody"><div id="rtChart" style="margin-top:28px"></div><div class="key" id="rtKey"></div><div class="scroll" style="margin-top:20px"><table class="ytab" id="rtTab"></table></div></div>
+    <p class="note" id="rtNote"></p></div>
   <div class="part"><h2>Hypothèses</h2><p class="sub">Chaque changement recalcule la projection.</p>
     <div class="fiche duo2"><div><h3>Réglages</h3><div class="hyp" id="pForm"></div></div>
       <div><h3>Rendement annuel supposé (%)</h3><div class="hyp" id="pRet"></div></div></div>
@@ -1749,8 +1753,45 @@ function projTab(){
     <td style="text-align:left;white-space:normal;min-width:150px" class="sub">${m.value==null?"":P.reinvest=="cash"?"à réinvestir : laissé en liquidités dans la projection":"à réinvestir : réparti selon la cible dans la projection"}</td></tr>`).join("");
   $("#lP").innerHTML=`<span><i></i>projection</span><span><i class="b"></i>fourchette</span><span><i style="border-top-style:dashed"></i>euros d'aujourd'hui</span><span><i class="d" style="border-top-style:dotted"></i>total apporté</span>`+(P.goal?'<span><i class="g" style="border-top-style:dashed"></i>objectif</span>':"")+((P.maturities||[]).some(m=>m.month)?'<span style="color:var(--warn)">▲ échéance à réinvestir</span>':"");
   $("#cP").setAttribute("aria-label",`Projection sur ${P.years} ans : ${eur(P.final,0)} en ${last.year}, fourchette de ${eur(last.low,0)} à ${eur(last.high,0)}`+(P.goal?`, objectif ${eur(P.goal,0)} ${P.goal_reached?"atteint en "+fdate(P.goal_reached):"non atteint"}`:""));
-  projChart();
+  projChart();retTab();
 }
+/* Phase de retraite : calculée par le serveur (retirement), en euros d'aujourd'hui. */
+function retTab(){
+  const R=O.retirement,S=O.settings.projection,f=$("#rtForm");
+  if(!f.contains(document.activeElement)){
+    const i=(id,l,v,ph="",w=90)=>`<label>${l}<input id="${id}" value="${v}" placeholder="${ph}" style="width:${w}px" inputmode="decimal"></label>`,ex=num0(O.settings.targets.expenses);
+    f.innerHTML=i("rtY","Année de départ",S.retire_year||"",R&&R.source!="réglage"?R.year:"à saisir")+i("rtE","Dépenses par mois (€)",S.retire_spend?fr(S.retire_spend):"",ex?fr(ex):"à saisir")+
+      i("rtP","Pension et autres revenus nets, par mois (€)",num0(S.pension)?fr(S.pension):"","0")+i("rtN","Durée à couvrir (ans)",fr(S.retire_years))+i("rtR","Rendement après le départ (%)",fr(S.retire_return))}
+  [["rtY","retire_year"],["rtE","retire_spend"],["rtP","pension"],["rtN","retire_years"],["rtR","retire_return"]].forEach(([id,k])=>{const e=$("#"+id);
+    if(k=="retire_year"){e.oninput=()=>{clearTimeout(e.t);if(/^\d{4}$/.test(e.value.trim()))e.t=setTimeout(()=>projSave(k,e,i=>i.value.trim()),500)};
+      e.onchange=()=>{clearTimeout(e.t);const v=e.value.trim();if(v&&!/^\d{4}$/.test(v)){toast("Année de départ : quatre chiffres, par exemple 2050");return}projSave(k,e,i=>i.value.trim())}}
+    else projField(e,k,i=>i.value.trim())});
+  $("#rtBody").classList.toggle("hide",!R);
+  if(!R){$("#rtTot").innerHTML=`<div class="parts">Saisis une année de départ pour lancer la simulation.</div>`;$("#rtNote").textContent="";return}
+  const C=R.scenarios,m=C.mid,an=x=>x.slice(0,4),dep=R.now?"dès maintenant":`en ${mlabel(mi(R.start+"-15"))}`,can=x=>eur(x.spend,0),need=R.spend>0,
+    none=R.spend<=R.pension,dur=x=>{const y=Math.floor(x/12);return y?`${y} an${y>1?"s":""}`:`${x} mois`};
+  $("#rtTot").innerHTML=!need?`<div class="l">En partant ${dep}, tu pourrais dépenser</div><div class="v">${can(m)}</div><div class="parts">par mois pendant ${R.years} ans, impôts déduits${R.pension?", pension comprise":""}. Saisis tes dépenses pour savoir jusqu'à quand ton épargne tiendrait.</div>`:
+    `<div class="l">En partant ${dep}, avec ${eur(R.spend,0)} par mois</div><div class="v ${m.covers?"":"neg"}">${none?"Couvert":m.until?`Jusqu'en ${an(m.until)}`:`Plus de ${R.max_years} ans`}</div>
+    <div class="parts">${none?"Ta pension suffit à tes dépenses : ton épargne n'est pas entamée.":`${m.until?`Ton épargne tiendrait ${dur(m.months)}${m.covers?`, plus que les ${R.years} ans à couvrir`:`, moins que les ${R.years} ans à couvrir`}. `:""}Pour tenir ${R.years} ans, tu pourrais dépenser ${can(m)} par mois. ${m.covers?"":`Pour garder ${eur(R.spend,0)}, il te faudrait ${eur(m.needed,0)} au départ, au lieu de ${eur(m.start,0)}.`}`}</div>`;
+  const L=[["mid","Central"],["low","Rendements bas"],["high","Rendements hauts"],["crash","Baisse de 30 % au départ"]];
+  $("#rtTab").innerHTML=`<thead><tr><th>Scénario</th><th>Épargne au départ</th><th>${need?"Tient jusqu'en":""}</th><th>Dépense possible, ${R.years} ans</th></tr></thead><tbody>`+
+    L.map(([k,l])=>{const x=C[k];return `<tr><td><b>${l}</b></td><td>${eur(x.start,0)}</td><td class="${!need||x.covers?"":"neg"}">${!need?"":x.until?`${an(x.until)}<small>${dur(x.months)}</small>`:none?"non entamée":`plus de ${R.max_years} ans`}</td><td><b>${can(x)}</b><small>par mois</small></td></tr>`}).join("")+"</tbody>";
+  /* graphique : montée jusqu'au départ, puis descente */
+  const W=Math.max(340,Math.min(1000,$("#rtChart").clientWidth||1000)),H=280,pl=62,pr=12,pt=22,pb=26,P=R.points,end=P[P.length-1].m,raw=Math.max(...P.map(p=>Math.max(p.high,p.mid)),1)/4,mag=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw),mx=4*st;
+  const X=q=>pl+(W-pl-pr)*q/(end||1),Y=v=>pt+(H-pt-pb)*(1-v/mx),pts=(k,A)=>A.map(p=>X(p.m).toFixed(1)+","+Y(p[k]).toFixed(1)).join(" ");let g="";
+  for(let i=0;i<=4;i++)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(i*st)}" y2="${Y(i*st)}" stroke="var(--line)"/><text x="${pl-10}" y="${Y(i*st)+4}" text-anchor="end">${kfmt(i*st)}</text>`;
+  const t0=mi(P[0].month+"-15"),y0=Math.floor(t0/12),ny=Math.ceil(end/12),sy=[1,2,5,10,20].find(k=>ny/k<=W/90)||20;
+  for(let y=Math.ceil((y0+1)/sy)*sy;;y+=sy){const q=y*12-Math.floor(t0);if(q>end)break;g+=`<text x="${Math.min(X(q),W-pr-16)}" y="${H-6}" text-anchor="middle">${y}</text>`}
+  g+=`<polygon fill="var(--acc)" opacity=".16" points="${pts("high",P)} ${pts("low",P.slice().reverse())}"/>`;
+  const dx=X(R.months),right=dx>W*.6;
+  g+=`<line x1="${dx}" x2="${dx}" y1="${pt}" y2="${H-pb}" stroke="var(--mut)" stroke-dasharray="2 3"/>${R.now?"":`<text x="${dx+(right?-6:6)}" y="${pt-8}" text-anchor="${right?"end":"start"}">départ</text>`}
+    <polyline fill="none" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4" points="${pts("crash",P.filter(p=>p.crash!=null))}"/><polyline fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round" points="${pts("mid",P)}"/>`;
+  P.forEach((p,i)=>{const a=i?(X(P[i-1].m)+X(p.m))/2:X(0),b=i<P.length-1?(X(p.m)+X(P[i+1].m))/2:W-pr;g+=`<rect x="${a}" y="${pt}" width="${Math.max(0,b-a)}" height="${H-pt-pb}" fill="transparent"><title>${an(p.month)} : ${eur(p.mid,0)}, entre ${eur(p.low,0)} et ${eur(p.high,0)}${p.crash!=null?`, ${eur(p.crash,0)} après une baisse de 30 % au départ`:""}</title></rect>`});
+  $("#rtChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-size="12.5" fill="var(--mut)" role="img" aria-label="Épargne en euros d'aujourd'hui : ${eur(m.start,0)} au départ, ${eur(P[P.length-1].mid,0)} après ${R.years} ans">${g}</svg>`;
+  $("#rtKey").innerHTML=`<span><i></i>central</span><span><i class="b"></i>fourchette</span><span><i style="border-color:var(--warn);border-top-style:dashed"></i>baisse de 30 % au départ</span>`;
+  const src=R.source=="PER"?"Année de départ : celle saisie sur ton PER. ":R.source=="horizon"?"Année de départ : ton horizon de la page Repères. ":"";
+  $("#rtNote").innerHTML=src+`Dépenses, pension et retraits suivent l'inflation (${fr(S.inflation)} % par an). Impôts : ${pct1(R.tax*100)} de chaque retrait, taux moyen estimé d'après ton barème actuel et les gains de chaque compte au départ, sans l'abattement annuel de l'assurance-vie. Le PER est supposé sorti en capital${num0(S.extra)>0?" ; le versement en plus est imposé comme un compte-titres":""}. Toute ton épargne est comptée, réserve de précaution comprise, mais pas l'immobilier : ajoute tes loyers aux autres revenus. La pension est supposée versée dès le départ. Un rendement constant ignore les krachs : la dernière ligne montre l'effet d'une forte baisse au pire moment.`+
+    (R.late.length?` <span class="warn">Encore bloqué au départ, mais compté : ${E(R.late.join(", "))}.</span>`:"")}
 function projChart(){
   const P=O.projection,pts=P.points,c=$("#cP"),tip=$("#tipP");if(!c.clientWidth)return;
   const dpr=window.devicePixelRatio||1,W=c.clientWidth,Hh=c.clientHeight;c.width=W*dpr;c.height=Hh*dpr;
@@ -2175,7 +2216,7 @@ $("#bAdd").onclick=()=>opDialog("deposit");
 const plain=t=>String(t).toLowerCase().normalize("NFD").replace(/\p{M}/gu,""),wordsOf=t=>plain(t).split(/[^a-z0-9]+/).filter(Boolean);
 const hits=(q,t)=>{const h=wordsOf(t);return q.every(w=>h.some(x=>x.startsWith(w)))};
 const KEYS={over:"accueil patrimoine cairn a traiter",perf:"indice frais revenus dividendes msci",year:"annee versements gains revenus decembre recapitulatif",immo:"biens credits prets maison appartement",alloc:"cible repartir versement",rep:"plafonds garanties concentration precaution reequilibrage horizon faillite",
-  proj:"objectif simulation futur hypotheses",cal:"echeances dates",tax:"impots bareme plafonds taux garanties regles net",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques",set:"sauvegarde restaurer importer export copies parametres preferences"};
+  proj:"objectif simulation futur hypotheses retraite pension rente retraits",cal:"echeances dates",tax:"impots bareme plafonds taux garanties regles net",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques",set:"sauvegarde restaurer importer export copies parametres preferences"};
 const goAcc=id=>{cur=id;tab("acc");selectAcc();scrollTo(0,0)};
 /* « retrait 1 250,50 livret » : verbe, montant, puis un compte (ou un actif pour un cours). Vide si la phrase n'est pas comprise. */
 function phrase(txt){

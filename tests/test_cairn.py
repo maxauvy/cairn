@@ -1623,6 +1623,82 @@ class IndiceMelangeEtSuppressions(unittest.TestCase):
             self.op("deleteprice", asset="monde", date="2026-06-10")
 
 
+class Retraite(unittest.TestCase):
+    """Phase de retraite de la projection, en euros d'aujourd'hui."""
+    def setUp(self):
+        self.c = load_cairn()
+        self.c.DB = os.path.join(tempfile.mkdtemp(), "p.db")
+        self.c.today = lambda: "2026-01-15"
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        self.op("addaccount", name="Livret", kind="Livret", avail="Immédiat")
+        self.op("deposit", account="livret", amount=120000, date="2026-01-15")
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def ret(self, **k):
+        base = dict(inflation=0, spread=0, retire_return=0, retire_year=2026, returns={"Livrets": 0, "Espèces": 0})
+        self.op("settings", key="projection", value=dict(base, **k))
+        return self.c.build(self.conn)["retirement"]
+
+    def test_duration(self):
+        r = self.ret(retire_spend=1500, pension=500, retire_years=10)
+        m = r["scenarios"]["mid"]
+        self.assertTrue(r["now"])
+        self.assertEqual((r["tax"], m["months"], m["until"], m["covers"]), (0, 120, "2036-01", True))
+        self.assertAlmostEqual(m["spend"], 1500)  # 120 000 € sur 120 mois, plus la pension
+        self.assertAlmostEqual(m["needed"], 120000)
+        k = r["scenarios"]["crash"]
+        self.assertEqual((k["start"], k["months"], k["covers"]), (84000, 84, False))
+        self.assertEqual((r["points"][0]["mid"], r["points"][-1]["mid"]), (120000, 0))
+        r = self.ret(retire_spend=1500, pension=1500)
+        self.assertIsNone(r["scenarios"]["crash"]["until"])  # pension suffisante : épargne intacte
+
+    def test_rates_are_real(self):
+        """Un rendement égal à l'inflation revient à un rendement nul ; dépenser la somme possible épuise juste l'épargne."""
+        r = self.ret(retire_spend=1000, retire_years=10, inflation=3, retire_return=3)
+        self.assertEqual(r["scenarios"]["mid"]["months"], 120)
+        r = self.ret(retire_years=25, inflation=2, retire_return=4, spread=1)
+        S = r["scenarios"]
+        self.assertTrue(S["low"]["spend"] < S["mid"]["spend"] < S["high"]["spend"])
+        r = self.ret(retire_years=25, inflation=2, retire_return=4, retire_spend=S["mid"]["spend"])
+        self.assertAlmostEqual(r["points"][-1]["mid"], 0, places=2)
+        self.assertEqual(r["scenarios"]["mid"]["months"], 300)
+
+    def test_departure(self):
+        self.assertIsNone(self.ret(retire_year=None))
+        self.op("settings", key="targets", value={"horizon": 2040, "expenses": 900})
+        r = self.ret(retire_year=None, years=5)  # départ au-delà de l'horizon de la projection
+        self.assertEqual((r["source"], r["start"], r["spend"], r["months"]), ("horizon", "2040-01", 900, 168))
+        self.assertEqual(r["scenarios"]["mid"]["start"], 120000)
+        self.op("addaccount", name="PER", kind="PER", avail="Bloqué", maturity="2050-10-01")
+        r = self.ret(retire_year=None)
+        self.assertEqual((r["source"], r["start"], r["late"]), ("PER", "2050-10", []))
+        self.op("deposit", account="per", amount=100, date="2026-01-15")
+        self.assertEqual(self.ret(retire_year=2045)["late"], ["PER"])
+
+    def test_tax(self):
+        self.op("addasset", name="Parts", cls="Actions", source="manual")
+        self.op("setprice", asset="parts", price=10)
+        self.op("addaccount", name="Titres", kind="CTO", avail="Disponible", opened="2020-01-01")
+        self.op("deposit", account="titres", amount=60000, date="2026-01-15", mode="asset:parts")
+        self.op("setprice", asset="parts", price=20)
+        r = self.ret(retire_spend=1000)
+        P = self.c.tax_rates(self.c.DEFAULTS["tax"])
+        tax = 60000 * (P["pfu_ir"] + P["ps"]) / 240000  # la moitié du CTO est du gain, le livret n'est pas imposé
+        self.assertAlmostEqual(r["tax"], tax)
+        self.assertAlmostEqual(r["gross"], 1000 / (1 - tax))
+        # la part de gains, donc l'impôt, augmente jusqu'au départ
+        self.assertGreater(self.ret(retire_year=2036, returns={"Livrets": 0, "Actions": 7})["tax"], tax)
+
+    def test_invalid_settings(self):
+        for k in (dict(retire_years="abc"), dict(retire_years=0), dict(retire_return=-150, spread=5), dict(retire_year=9999), dict(retire_year=1990), dict(pension=-10)):
+            r = self.ret(retire_spend=1000, **k)
+            json.dumps(r, allow_nan=False)
+            self.assertLessEqual(r["months"], 600)
+
+
 class Restauration(unittest.TestCase):
     """Remplacer la base par une copie automatique ou un export, depuis la page Réglages."""
     def setUp(self):
