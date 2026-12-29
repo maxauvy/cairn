@@ -118,10 +118,10 @@ function forget() {
 }
 
 /* ---------------------------------------------------------------- navigation
-   Écrans : #over, #acc, #obj, #cal. Panneaux par-dessus : #acc/<id>, #obj/alloc, #obj/rep, #obj/tax, #vers, #perf, #alerts.
+   Écrans : #over, #acc, #obj, #cal. Panneaux par-dessus : #acc/<id>, #obj/alloc, #obj/rep, #obj/tax, #obj/ret, #vers, #perf, #bilan, #alerts.
    Un panneau est une adresse : le geste retour du téléphone le ferme. */
 const TABS = ["over", "acc", "obj", "cal"];
-const SHEETS = {vers: ["over", versements], perf: ["over", perfSheet], alerts: ["over", alertSheet], "obj/alloc": ["obj", allocation], "obj/rep": ["obj", reperes], "obj/tax": ["obj", tax]};
+const SHEETS = {vers: ["over", versements], perf: ["over", perfSheet], alerts: ["over", alertSheet], "obj/alloc": ["obj", allocation], "obj/rep": ["obj", reperes], "obj/tax": ["obj", tax], "obj/ret": ["obj", retraite], bilan: ["over", bilan]};
 let BASE = null;       // écran affiché sous un éventuel panneau
 let fromBase = false;  // le panneau a été ouvert depuis un écran : le fermer revient en arrière
 
@@ -134,7 +134,7 @@ function route() {
   if (sh) {
     fromBase = !!BASE && !$("#sheet").open;
     if (!BASE) showBase(sh[0]);
-    accId != null ? openSheet(accountPager(accId), "pages", () => bindPager(accId)) : openSheet(sh[1](), "", {vers: evoCharts, perf: indexChart}[h]);
+    accId != null ? openSheet(accountPager(accId), "pages", () => bindPager(accId)) : openSheet(sh[1](), "", {vers: evoCharts, perf: indexChart, bilan: bindYear, "obj/ret": retChart}[h]);
   } else {
     hideSheet();
     const t = TABS.includes(tab) ? tab : "over";
@@ -395,16 +395,26 @@ function homeState() {
   let hz = +pref("hz", 3); if (!hzs.some(o => o[0] == hz)) hz = hzs.length ? hzs[Math.min(1, hzs.length - 1)][0] : 0;
   return {w, split, hz, hzs, view: pref("view", "cairn") == "courbe" ? "courbe" : "cairn"};
 }
+/* Variation sur 30 jours environ : même phrase que sur le tableau de bord. Absente d'un export plus ancien. */
+function month30() {
+  const M = O.month, P = M && M.split, big = x => Math.abs(x) >= 1;
+  if (!M || !(big(M.delta) || P && (big(P.gain) || big(P.deposits)))) return "";
+  const parts = P ? [big(P.deposits) && `${seur(P.deposits)} ${P.deposits > 0 ? "versés" : "retirés"}`, `${big(P.gain) ? seur(P.gain) : eur(0)} de ${P.gain <= -1 ? "pertes" : "gains"}`,
+    big(P.paid_out) && `${seur(-P.paid_out)} de revenus sortis`, big(P.other) && `${seur(P.other)} sur les livrets et autres comptes`].filter(Boolean).join(", ") : "versements compris";
+  return `<p class="m30">${wealth() ? "Placements : " : ""}${seur(M.delta)} sur 30 jours${P ? " : " : ", "}${parts}</p>`;
+}
 function overview() {
   const S = homeState(), L = alerts(), n1 = L.filter(x => x.lvl == 1).length, T = O.tax, W = O.income, F = O.fees, C = cmp() && cmp().total;
   const st = (href, l, v, c = "") => { const b = `<small class="mut">${l}</small><span class="v ${c}">${v}</span>`; return href ? `<a href="${href}">${b}</a>` : `<div>${b}</div>` };
-  return fig("", "", "", "", "home") + `<div id="stage"></div><div class="opts" id="opts"></div>
+  const Y = yearNow();
+  return fig("", "", "", "", "home") + month30() + `<div id="stage"></div><div class="opts" id="opts"></div>
   ${L.length ? `<a class="strip${n1 ? " todo" : ""}" href="#alerts"><span><b>${pl(L.length, "point")} à traiter</b><small>${n1 ? `${pl(n1, "urgent")} : ` : ""}${E([...new Set(L.map(x => x.cat.toLowerCase()))].slice(0, 2).join(", "))}</small></span>${CHEV}</a>` : ""}
   ${S.w ? realEstate(S.w) : ""}
   <div class="stats">
     ${st(evoPoints().P.length > 1 ? "#vers" : "", "Versé", O.tracked_invested ? eur(O.tracked_invested) : "—")}
     ${st("#obj/alloc", "Épargne programmée", O.monthly ? eur(O.monthly) + " / mois" : "—")}
     ${st("#perf", "Performance annualisée", pct(O.irr), sign(O.irr))}
+    ${Y ? st("#bilan", Y.gain == null ? `Bilan ${Y.year}` : `Gains en ${Y.year}`, Y.gain == null ? "Voir" : seur(Y.gain), sign(Y.gain)) : ""}
     ${T && T.rows ? st("#obj/tax", "Net d'impôts", eur(T.net)) : ""}
     ${C ? st("#perf", "Écart avec l'indice", seur(C.diff), sign(C.diff)) : ""}
     ${F && F.base ? st("#perf", "Frais par an", eur(F.yearly)) : ""}
@@ -730,6 +740,7 @@ function objectives() {
   const no = A && A.out ? A.out.length : 0, R = B ? repChecks() : [], bad = R.filter(r => r.st == "w").length;
   return h + `<nav class="gos" aria-label="Détails">${go("#obj/alloc", "Allocation cible", !A ? "Aucune cible fixée" : no ? `${pl(no, "classe")} hors tolérance` : "Dans la tolérance", no ? "warn" : "mut")}
     ${B ? go("#obj/rep", "Repères", bad ? `${pl(bad, "point")} à voir sur ${R.length}` : "Rien à signaler", bad ? "warn" : "mut") : ""}
+    ${"retirement" in O ? go("#obj/ret", "Retraite", retLine()) : ""}
     ${T && T.rows ? go("#obj/tax", "Fiscalité", `${eur(T.net)} nets d'impôts`) : ""}</nav>`;
 }
 function bindProjection() {
@@ -833,6 +844,71 @@ function tax() {
     [...T.rows].sort((a, b) => b.net - a.net).map(r => fold(`<span class="st">${stone(accStone(r.id), 38)}</span><span class="n">${E(r.name)}<small class="${r.tax ? "neg" : "mut"}">${r.tax ? "−" + eur(r.tax) : "aucun impôt"}</small></span><b>${eur(r.net)}</b>`,
       `<p>${txt(r.rule)}.</p>${r.next ? `<p class="acc-t">${fdate(r.next.date)} : ${txt(r.next.title)}</p>` : ""}${(r.warnings || []).map(w => note(txt(w[0].toUpperCase() + w.slice(1)) + ".")).join("")}`)).join("") + `</div>` +
     note("Estimation simplifiée calculée par Cairn sur l'ordinateur. Ce n'est pas un conseil fiscal.");
+}
+
+/* ---------------------------------------------------------------- bilan annuel */
+let YEAR = null;  // année affichée
+/* L'année en cours, ou celle qui vient de finir si l'export date de janvier. Rien dans un export plus ancien. */
+const yearNow = () => { const Y = O.years || []; return Y.length ? (Y[0].partial && O.today.slice(5, 7) == "01" && Y[1]) || Y[0] : null };
+function bilan() {
+  const Y = O.years || [];
+  if (!Y.length) return fig("Bilan annuel", "—", "years" in O ? "Il se remplit avec tes versements et tes revenus." : "Absent de cet export : refais-en un depuis l'ordinateur.");
+  const y = Y.find(x => x.year == YEAR) || yearNow(), g = y.gain ?? y.since, end = y.partial ? "aujourd'hui" : "au 31 décembre";
+  const cell = (k, v, c = "") => `<div><small>${k}</small><span class="v ${c}">${v}</span></div>`, est = y.est ? ", estimé" : "";
+  const gain = r => r.gain != null ? Math.abs(r.gain) < .5 ? [eur(0), ""] : [seur(r.gain), sign(r.gain)] : r.since != null ? [seur(r.since), sign(r.since)] : ["—", ""];
+  const why = r => [r.deposits ? `${eur(r.deposits)} versés` : "", r.withdrawals ? `${eur(r.withdrawals)} retirés` : "", r.income ? `${eur(r.income)} de revenus` : "", r.gain == null && r.since != null ? "gains depuis l'ouverture" : ""].filter(Boolean).join(", ").replace(/^g/, "G") || "Aucun mouvement";
+  return fig((y.gain != null || g == null ? `Gains de ${y.year}` : `Gains cumulés fin ${y.year}`) + (y.partial ? ", année en cours" : "") + est, g == null ? "—" : seur(g),
+      y.gain != null ? (y.rate == null ? "" : `${pct(y.rate)} du capital moyen placé`) : g != null ? `La valeur au 31 décembre ${y.year - 1} n'est pas connue` : "Valeur des comptes inconnue à cette époque", g == null ? "mut" : sign(g)) +
+    (Y.length > 1 ? seg("year", Y.slice(0, 4).reverse().map(x => [x.year, x.year]), y.year) : "") +
+    `<div class="cells">` + cell(`Début ${y.year}`, eur(y.start)) + cell(`Valeur ${end}`, eur(y.end)) + cell("Versé", eur(y.deposits)) + cell("Retiré", eur(y.withdrawals)) + cell("Revenus perçus", eur(y.income)) + `</div>` +
+    `<h2>Par compte</h2>` + y.accounts.map(r => line(E(r.name), r.end == null ? "—" : eur(r.end), r.tracked ? why(r) + (r.est ? ", estimé" : "") : `${eur(r.income)} de revenus, performance non suivie`, r.tracked ? gain(r)[0] : "", gain(r)[1] || "mut")).join("") +
+    (Y.length > 1 ? `<h2>Toutes les années</h2>` + Y.map(r => `<button type="button" class="go" data-yr="${r.year}"><span><span class="t">${r.year}</span><small class="mut">${why(r)}</small></span><b class="${gain(r)[1]}">${gain(r)[0]}</b></button>`).join("") : "") +
+    note("Comptes dont la performance est suivie ; les livrets ne comptent que pour leurs revenus. Une valeur relevée à moins de 15 jours du 31 décembre en tient lieu.");
+}
+function bindYear() {
+  const b = $("#sheetB"), show = y => { YEAR = +y; const s = b.scrollTop; route(); b.scrollTop = s };
+  b.querySelectorAll('[data-seg="year"]').forEach(x => x.onclick = () => { glide(b, () => show(x.dataset.v)); const n = b.querySelector(`[data-seg="year"][data-v="${YEAR}"]`); if (n) n.focus({preventScroll: true}) });
+  b.querySelectorAll("[data-yr]").forEach(x => x.onclick = () => { show(x.dataset.yr); b.scrollTop = 0 });
+}
+
+/* ---------------------------------------------------------------- retraite : simulation faite par le desktop, en euros d'aujourd'hui */
+const retDur = m => m >= 12 ? pl(Math.floor(m / 12), "an") : `${m} mois`;
+/* Réponse courte : [chiffre, ton]. */
+function retAnswer(R, x) {
+  if (!(R.spend > 0)) return [`${eur(x.spend)} / mois`, ""];
+  if (!R.draw[0] && !R.draw[1]) return ["Couvert", "pos"];
+  return [x.until ? `Jusqu'en ${x.until.slice(0, 4)}` : `Plus de ${R.max_years} ans`, x.covers ? "" : "neg"];
+}
+function retLine() {
+  const R = O.retirement; if (!R) return "Année de départ à saisir sur l'ordinateur";
+  const a = retAnswer(R, R.scenarios.mid)[0];
+  return `Départ en ${R.start.slice(0, 4)} : ${R.spend > 0 ? a[0].toLowerCase() + a.slice(1) : `${a} possibles`}`;
+}
+function retraite() {
+  const R = O.retirement;
+  if (!R) return fig("Retraite", "—", "retirement" in O ? "Saisis une année de départ dans la page Projection, sur l'ordinateur." : "Absente de cet export : refais-en un depuis l'ordinateur.");
+  const C = R.scenarios, m = C.mid, need = R.spend > 0, none = need && !R.draw[0] && !R.draw[1], [v, c] = retAnswer(R, m), S = O.settings.projection, late = R.wait > 0;
+  const cell = (k, v) => `<div><small>${k}</small><span class="v">${v}</span></div>`;
+  return fig(`Départ ${R.now ? "dès maintenant" : "en " + fmonth(R.start)}`, v, !need ? `Dépense possible pendant ${pl(R.years, "an")}` : none ? "Tes revenus suffisent à tes dépenses" : `${m.until ? `${retDur(m.months)}, pour ${pl(R.years, "an")} à couvrir` : `Pour ${pl(R.years, "an")} à couvrir`}`, c || "mut") +
+    `<div class="cells">` + (need ? cell("Dépenses par mois", eur(R.spend)) + cell(`Possible sur ${pl(R.years, "an")}`, eur(m.spend)) : "") + cell("Épargne au départ", eur(m.start)) +
+      (R.pension ? cell(late ? `Pension dès ${R.pension_start.slice(0, 4)}` : "Pension", eur(R.pension)) : "") + (R.income ? cell("Autres revenus", eur(R.income)) : "") + `</div>` +
+    (need && m.stuck >= 1 && !m.covers ? note(`En ${m.until.slice(0, 4)}, ${eur(m.stuck)} seraient encore bloqués.`) : "") +
+    `<h2>Épargne au fil du temps</h2><div id="rtC" class="plot"></div><div class="key"><span><i></i>Central</span><span><i class="x"></i>Baisse de 30 % au départ</span></div>` +
+    `<h2>Selon les rendements</h2>` + [["mid", "Central"], ["low", "Rendements bas"], ["high", "Rendements hauts"], ["crash", "Baisse de 30 % au départ"]].map(([k, l]) => {
+      const x = C[k], a = retAnswer(R, x); return line(l, need ? a[0] : eur(x.spend), `${eur(x.start)} au départ`, need ? `${eur(x.spend)} / mois possibles` : "par mois", "mut", need ? a[1] : "") }).join("") +
+    (R.locked.length ? `<h2>Bloqué au départ</h2>` + R.locked.map(x => line(E(x.name), eur(x.value), `Jusqu'en ${fmonth(x.month)}`)).join("") : "") +
+    (R.undated.length ? note(`Sans date de retraite saisie, donc supposé disponible dès le départ : ${E(R.undated.join(", "))}.`) : "") +
+    note(`Tout est en euros d'aujourd'hui. Inflation ${pct1(+String(S.inflation).replace(",", "."))}, rendement après le départ ${pct1(+String(S.retire_return).replace(",", "."))}, impôts ${pct1(R.tax * 100)} de chaque retrait. Immobilier non compté. Les hypothèses se règlent dans la page Projection, sur l'ordinateur. Ce n'est pas une prévision.`);
+}
+function retChart() {
+  const box = $("#rtC"), R = O.retirement; if (!box || !R) return;
+  const P = R.points, W = box.clientWidth, H = 190, end = P.at(-1).m || 1, hi = Math.max(...P.map(p => Math.max(p.high, p.mid)), 1), X = m => W * m / end, Y = v => 24 + (H - 48) * (1 - v / hi), pts = (k, A = P) => A.map(p => [X(p.m), Y(p[k])]);
+  const mark = (m, l) => { const x = X(m), e = x > W - 70; return `<line x1="${x}" x2="${x}" y1="20" y2="${H - 24}" stroke="var(--mut)" stroke-dasharray="2 3"/><text x="${x + (e ? -5 : 5)}" y="13" text-anchor="${e ? "end" : "start"}">${l}</text>` };
+  const pm = R.months + R.wait, both = R.wait > 0 && pm <= end && X(pm) - X(R.months) > 58;
+  box.innerHTML = `<svg width="${W}" height="${H}" font-size="13" fill="var(--mut)" role="img" aria-label="Épargne : ${eur(R.scenarios.mid.start)} au départ, ${eur(P.at(-1).mid)} à la fin">
+    ${gon([...pts("high"), ...pts("low").reverse()], `fill="var(--acc)" opacity=".18"`)}<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/>
+    ${mark(R.months, "départ")}${both ? mark(pm, "pension") : ""}${poly(pts("crash", P.filter(p => p.crash != null)), `stroke="var(--mut)" stroke-width="2" stroke-dasharray="5 4"`)}${poly(pts("mid"), `stroke="var(--acc)" stroke-width="3"`)}
+    <text x="0" y="${H - 5}">${P[0].month.slice(0, 4)}</text><text x="${W}" y="${H - 5}" text-anchor="end">${P.at(-1).month.slice(0, 4)}</text></svg>`;
 }
 
 /* ---------------------------------------------------------------- calendrier */
