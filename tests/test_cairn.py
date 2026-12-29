@@ -1089,6 +1089,8 @@ class Annulation(unittest.TestCase):
                ("addaccount", dict(name="Neuf", kind="Livret", avail="Immédiat")), ("addasset", dict(name="Truc", cls="Actions")),
                ("editasset", dict(asset=self.asset, name="Autre", ticker="ft:x")),
                ("addrecurring", dict(account=self.pea, amount=5, day=1, next_due="2030-01-01")), ("editrecurring", dict(id=rec, amount=1)),
+               ("editflow", dict(id=flow, amount="-12,5", date="2026-01-05")), ("income", dict(account=self.pea, amount=9)), ("editincome", dict(id=2, amount=8, date="2026-01-05")),
+               ("closeaccount", dict(account=self.pea, amount=100, date=self.c.today())), ("reopenaccount", dict(account=self.pea)),
                ("deleterecurring", dict(id=rec)), ("deleteflow", dict(id=flow)),
                ("saveproperty", dict(name="Maison", usage="principale", value=300000)), ("saveproperty", dict(id=1, name="Maison", usage="autre", value=1)),
                ("saveloan", dict(name="Prêt", rate=2, payment=900, end="2040-01-05", property=1)),
@@ -1358,6 +1360,121 @@ class IndiceEtFrais(unittest.TestCase):
         self.assertEqual(self.c.bourso_fee("<p>Droits d&#039;entrée * 4 %</p><p>Frais courant <i>dont frais de gestion</i></p><p>1,8 %</p><p>1,5 %</p>"), 1.8)
         self.assertEqual(self.c.bourso_fee("<li>Frais d'entrée</li><li>0 %</li><li>Frais de gestion maximum</li><li>0,2 %</li>"), 0.2)
         self.assertIsNone(self.c.bourso_fee("<p>Frais de notaire</p>"))
+
+
+class Cloture(unittest.TestCase):
+    """Clôturer un compte, le rouvrir, et corriger un mouvement ou un revenu déjà enregistré."""
+    def setUp(self):
+        self.c = load_cairn()
+        self.c.DB = os.path.join(tempfile.mkdtemp(), "p.db")
+        self.day = "2025-06-15"
+        self.c.today = lambda: self.day
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        self.op("addasset", name="Parts", cls="Actions", source="manual")
+        self.op("setprice", asset="parts", price=10, date="2024-06-15")
+        for n in ("Ancien", "Actuel"):
+            self.op("addaccount", name=n, kind="PEA", avail="Disponible", opened="2024-06-15")
+            self.op("deposit", account=n.lower(), amount=1000, date="2024-06-15", mode="asset:parts")
+        self.op("addrecurring", account="ancien", amount=50, day=1, next_due="2030-01-01")
+        self.day = "2026-06-15"
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def build(self):
+        return self.c.build(self.conn)
+
+    def close(self, **k):
+        return self.op("closeaccount", **dict(dict(account="ancien", amount="1 200", date="2026-03-01"), **k))
+
+    def test_close_keeps_gain_and_leaves_lists(self):
+        self.close()
+        o = self.build()
+        self.assertEqual([a["id"] for a in o["accounts"]], ["actuel"])
+        z = o["closed"][0]
+        self.assertEqual((z["id"], z["closed"], z["value"], z["gain"], z["positions"], z["monthly"]), ("ancien", "2026-03-01", 0, 200, [], 0))
+        self.assertAlmostEqual(z["irr"], 1.2 ** (365 / 624) - 1, places=2)
+        self.assertEqual((o["total"], o["tracked_gain"], o["monthly"]), (1000, 200, 0))
+        self.assertGreater(o["irr"], 0)
+        self.assertEqual([r["id"] for r in o["tax"]["rows"]], ["actuel"])
+        self.assertEqual(len(o["benchmarks"]["ceilings"]["rows"]), 1)
+        self.assertEqual({m["account_id"] for m in o["milestones"]}, {"actuel"})
+
+    def test_history_goes_to_zero_on_closing_day(self):
+        self.close()  # une photo du 15/06/2025 valait 2 000 € ; la clôture est antérieure à la photo du jour
+        pts = {p["date"]: p for p in self.build()["evolution"]["points"]}
+        self.assertEqual((pts["2025-06-15"]["value"], pts["2025-06-15"]["invested"]), (2000, 2000))
+        self.assertEqual((pts["2026-03-01"]["value"], pts["2026-03-01"]["invested"]), (1000, 800))
+        self.assertEqual(pts["2026-06-15"]["value"], 1000)
+        self.op("reopenaccount", account="ancien")
+        pts = {p["date"]: p["value"] for p in self.build()["evolution"]["points"]}
+        self.assertEqual((pts["2025-06-15"], pts["2026-03-01"], pts["2026-06-15"]), (2000, 1000, 1000))
+
+    def test_benchmark_total_includes_closed(self):
+        self.conn.executemany("INSERT INTO benchmark VALUES(?,?)", [("2024-06-14", 100), ("2026-02-27", 100), ("2026-06-12", 110)])
+        self.close()
+        C = self.build()["compare"]
+        self.assertEqual([r["id"] for r in C["rows"]], ["actuel"])
+        self.assertAlmostEqual(C["total"]["index_value"], (20 - 12) * 110)
+        self.assertAlmostEqual(C["total"]["diff"], 1000 - 880)
+
+    def test_closed_account_refuses_movements(self):
+        self.close()
+        rec = self.conn.execute("SELECT id FROM recurring").fetchone()["id"]
+        before = self.c._db_state(self.conn)
+        for t, k in (("deposit", dict(account="ancien", amount=1)), ("income", dict(account="ancien", amount=1)), ("statement", dict(account="ancien", positions=[], cash=5)),
+                     ("closeaccount", dict(account="ancien", amount=0, date="2026-03-01")), ("editrecurring", dict(id=rec, active=1)),
+                     ("valuations", dict(date=self.day, rows=[dict(kind="cash", account="ancien", value=5)]))):
+            with self.assertRaises(ValueError, msg=t):
+                self.op(t, **k)
+        self.assertEqual(self.c._db_state(self.conn), before)
+
+    def test_close_input_checked(self):
+        before = self.c._db_state(self.conn)
+        for k in (dict(date="2026-07-01"), dict(date="2024-01-01"), dict(date=""), dict(amount="-1"), dict(amount=""), dict(account="absent")):
+            with self.assertRaises(ValueError, msg=k):
+                self.close(**k)
+        self.assertEqual(self.c._db_state(self.conn), before)
+        self.op("deposit", account="ancien", amount=5, date="2026-05-01", mode="cash")
+        with self.assertRaisesRegex(ValueError, "01/05/2026"):
+            self.close()
+        self.close(amount=0, date=self.day)  # compte sans valeur : aucun retrait noté
+        self.assertEqual(len(self.build()["closed"][0]["flows"]), 2)
+
+    def test_short_lived_account_not_annualised(self):
+        self.op("closeaccount", account="ancien", amount=1100, date="2024-08-15")  # tenu deux mois, clôturé depuis bientôt deux ans
+        z = self.build()["closed"][0]
+        self.assertEqual((z["gain"], z["irr"]), (100, None))
+
+    def test_same_name_after_closing(self):
+        self.close()
+        self.op("addaccount", name="Ancien", kind="PEA", avail="Disponible")
+        self.assertEqual({a["id"] for a in self.build()["accounts"]}, {"actuel", "ancien_2"})
+
+    def test_edit_flow_changes_history_only(self):
+        f = self.build()["accounts"][0]["flows"][0]["id"]
+        value = self.build()["total"]
+        self.op("editflow", id=f, amount="800,50", date="2024-07-01", label="versement")
+        o = self.build()
+        self.assertEqual((o["total"], o["tracked_invested"]), (value, 1800.5))
+        self.op("editflow", id=f, amount="-10", date="2024-07-01")
+        self.assertEqual(self.conn.execute("SELECT label FROM flows WHERE id=?", (f,)).fetchone()["label"], "retrait")
+        for k in (dict(amount=0), dict(amount="abc"), dict(date="2026-07-01"), dict(date=""), dict(id=99)):
+            with self.assertRaises(ValueError, msg=k):
+                self.op("editflow", **dict(dict(id=f, amount=5, date="2024-07-01"), **k))
+
+    def test_edit_income(self):
+        self.op("income", account="actuel", amount=30, date="2026-01-01", kind="dividend", dest="cash", asset="parts")
+        self.op("income", account="actuel", amount=30, date="2026-01-01", kind="dividend", dest="in")
+        value = self.build()["total"]
+        self.op("editincome", id=1, amount=20, date="2026-02-01", kind="coupon", asset="")
+        self.assertEqual(tuple(self.conn.execute("SELECT date,amount,kind,dest,asset FROM incomes WHERE id=1").fetchone()), ("2026-02-01", 20, "coupon", "cash", None))
+        self.op("editincome", id=2, amount=30, date="2026-01-01", dest="out")
+        self.assertEqual((self.build()["total"], self.build()["income"]["paid_out"]), (value, 30))
+        for k in (dict(id=1, dest="out"), dict(id=2, dest="cash"), dict(id=2, amount=0), dict(id=2, date="2027-01-01"), dict(id=2, kind="x"), dict(id=9)):
+            with self.assertRaises(ValueError, msg=k):
+                self.op("editincome", **dict(dict(amount=5, date="2026-01-01"), **k))
 
 
 class Revenus(unittest.TestCase):
