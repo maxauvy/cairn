@@ -1842,17 +1842,19 @@ class Actualisation(unittest.TestCase):
     def test_background_job_logs_steps_and_keeps_db_writable(self):
         d = tempfile.mkdtemp(); db = os.path.join(d, "p.db")
         run(db, "init", EX)
-        # cours simulés lents : pendant l'attente du 2e cours, après l'écriture du 1er, une autre connexion doit pouvoir écrire
+        # cours simulés lents : pendant l'attente du 2e cours (0,8 s), après l'écriture du 1er, une autre connexion doit pouvoir
+        # écrire en 0,3 s au plus : assez pour une machine lente, trop peu si la base restait bloquée pendant l'attente
         code = ("import cairn,json,sqlite3,time;"
                 "k=cairn.connect();k.execute(\"INSERT INTO assets(id,name,isin,cls,source) VALUES('zz','ZZ','FR0000000000','Actions','auto')\");"
                 "k.execute(\"INSERT INTO positions VALUES('pea','zz',1,NULL)\");k.commit();k.close();"
                 "assert cairn.start_refresh();second=cairn.start_refresh();"
-                "time.sleep(0.45);c=sqlite3.connect(cairn.DB,timeout=0.05);"
+                "[time.sleep(0.01) for _ in range(1000) if cairn.job_status()['running'] and cairn.job_status()['done']<1];"
+                "assert cairn.job_status()['running'];c=sqlite3.connect(cairn.DB,timeout=0.3);"
                 "c.execute(\"INSERT OR REPLACE INTO meta VALUES('probe','1')\");c.commit();"
                 "[time.sleep(0.05) for _ in range(100) if cairn.job_status()['running']];"
                 "j=cairn.job_status();print(json.dumps([second,j['running'],j['done'],j['total'],j['result']['prices']['ok'],"
                 "[l['msg'] for l in j['log'] if l['level']=='step'],j['log'][-1]['level']]))")
-        e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_MOCK_DELAY="0.3", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
+        e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_MOCK_DELAY="0.8", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
         self.assertEqual(r.returncode, 0, r.stderr)
         second, running, done, total, ok, steps, last = json.loads(r.stdout)
