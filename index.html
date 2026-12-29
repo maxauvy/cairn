@@ -49,6 +49,9 @@ header.top::before{opacity:0}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
 .brand svg{display:block}
 .eye{display:grid;place-items:center;flex:none;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer}.eye:hover{color:var(--ink);background:var(--sunk)}
+.eye[aria-current=page]{color:var(--ink);background:var(--on);box-shadow:var(--psh)}
+.setl{list-style:none;margin:0;padding:0;max-width:760px}.setl li{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 0;border-bottom:1px solid var(--line)}.setl small{display:block;font-size:14px;color:var(--mut)}.setl .btn{flex:none}
+.vs2{border-collapse:collapse;margin:6px 0 16px}.vs2 th,.vs2 td{padding:8px 24px 8px 0;text-align:left;font-weight:400}.vs2 td{font-weight:500}.vs2 th[scope=row]{border-bottom:1px solid var(--line)}.vs2 tr:last-child>*{border-bottom:0}
 .eye .slash{opacity:0}.eye[aria-pressed=true]{color:var(--ink)}.eye[aria-pressed=true] .slash{opacity:1}
 /* montants masqués : les champs de saisie aussi, sauf celui qu'on remplit */
 .masked main input[inputmode=decimal]:not(:focus),.masked main input[type=number]:not(:focus){-webkit-text-security:disc}
@@ -433,7 +436,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   header{position:fixed;inset:0 auto 0 0;width:var(--side);overflow-y:auto;scrollbar-width:thin}
   header::before{display:none}
   .bar{flex-direction:column;align-items:stretch;gap:18px;min-height:100%;padding:22px 16px}
-  .brand{padding:0 12px}.eye{position:absolute;top:12px;right:16px}
+  .brand{padding:0 12px}.eye{position:absolute;top:12px;right:12px}#bHide{right:54px}
   .actions{flex-direction:column;margin:0}.actions .btn{min-height:44px}
   #nav{order:3;flex-direction:column;gap:16px;padding:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
   #nav .grp{display:flex;flex-direction:column;gap:2px}
@@ -450,7 +453,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   #nav{order:3;flex:1 0 100%;min-width:0}.actions{flex-direction:row-reverse}
 }
 @media(max-width:860px){.bar{padding:12px 16px}}
-@media(max-width:560px){#tAcc td.l,#tAcc th.l{display:none}#tAcc .nm{gap:12px}#tAcc .nm>i{flex-basis:44px}#tAcc .nm img{max-width:44px;height:auto!important}#nav svg{display:none}#nav a{font-size:14px;padding:0 12px}.actions .btn{padding:0 15px;font-size:14px;min-height:44px}.brand h1{font-size:20px}}
+@media(max-width:560px){#bSet{display:none}#tAcc td.l,#tAcc th.l{display:none}#tAcc .nm{gap:12px}#tAcc .nm>i{flex-basis:44px}#tAcc .nm img{max-width:44px;height:auto!important}#nav svg{display:none}#nav a{font-size:14px;padding:0 12px}.actions .btn{padding:0 15px;font-size:14px;min-height:44px}.brand h1{font-size:20px}}
 @media(max-width:560px){.its summary{gap:12px}.its summary>i{flex-basis:44px}.its summary img{max-width:44px;height:auto!important}.its summary b{font-size:16px}.its .bd{padding-left:0}.its>li>.btn{display:none}.its .nar{display:block}}
 @media(max-width:480px){.bar{column-gap:8px}.actions{gap:8px}.actions .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 #evStart:not(:empty){text-align:center;padding:26px 16px 20px}
@@ -523,6 +526,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <h1>Cairn</h1>
     </a>
     <button class="eye" id="bHide" type="button" aria-label="Masquer les montants" title="Masquer les montants" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="slash" d="M4 20 20 4"/></svg></button>
+    <a class="eye" id="bSet" href="#set" aria-label="Réglages" title="Réglages"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></a>
     <nav id="nav" aria-label="Pages">
       <div class="grp" role="group" aria-labelledby="ng0"><span id="ng0">Suivre</span>
         <a href="#over" data-t="over"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>Ensemble<span class="nb hide" id="ndTodo"></span></a>
@@ -741,6 +745,14 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   <div class="part"><h2>Versements programmés</h2><ul class="its" id="rList"></ul></div>
   <div class="part"><div class="fiche" style="padding-bottom:28px"><h2 style="margin-bottom:18px">Nouveau versement récurrent</h2><div class="hyp" id="recForm"></div></div></div>
 </section>
+
+<section id="t_set" class="pg hide"><div class="acchead"><div><h2>Réglages</h2>
+  <p class="sub">Tes sauvegardes, et où se règle le reste.</p></div></div>
+  <div><h2>Sauvegarder</h2><p class="sub" id="sLast"></p><div class="acts"><button class="btn p" id="sExp">Exporter</button></div></div>
+  <div class="part"><h2>Restaurer un export</h2><p class="sub">Remplace toutes tes données par celles du fichier. Cairn te montre d'abord ce qu'il contient, et garde une copie des données actuelles.</p>
+    <div class="acts"><button class="btn" id="sPick">Choisir un fichier</button><input type="file" id="sFile" accept=".json,application/json" class="hide" aria-label="Export à restaurer"></div></div>
+  <div class="part"><h2>Copies automatiques</h2><p class="sub" id="sCopy"></p><ul class="setl" id="sList"></ul></div>
+  <div class="part"><h2>Autres réglages</h2><ul class="setl" id="sLinks"></ul></div></section>
 </main>
 <footer id="status"></footer>
 </div>
@@ -861,13 +873,13 @@ function todoList(){
 function render(){
   const lu=O.meta.last_price_update;
   $("#status").innerHTML=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu.slice(0,10))} à ${E(lu.slice(11))}`:", cours jamais actualisés : utilise « Actualiser les cours »")+
-    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <button class="link" onclick="exportDialog()">Exporter</button>${O.meta.last_export?` (dernier export le ${fdate(O.meta.last_export)})`:""}`;
+    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <button class="link" onclick="exportDialog()">Exporter</button>. <button class="link" onclick="tab('set');scrollTo(0,0)">Réglages</button>${O.meta.last_export?`. Dernier export le ${fdate(O.meta.last_export)}`:""}`;
   $("#undo").innerHTML=O.undo?`<button class="link" onclick="undoOp()">Annuler</button> la dernière opération : ${txt(O.undo.label)} (${fdate(O.undo.at.slice(0,10))} à ${E(O.undo.at.slice(11))})`:"";
   todoList();
   const none=!O.accounts.length;$("#over0").classList.toggle("hide",!none);$("#over1").classList.toggle("hide",none);
-  if(none)$("#over0").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
+  if(none)$("#over0").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou <a href="#set" onclick="tab('set');return false" style="color:inherit">restaure un export</a>.</p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
   else{kpis();cairn();tableAcc();prof()}
-  selectAcc();perfTab();yearTab();evoCards();immoTab();releves();assets();rec();allocTab();projTab();netCard();taxTab();
+  selectAcc();perfTab();yearTab();evoCards();immoTab();releves();assets();rec();allocTab();projTab();netCard();taxTab();if(page=="set")setTab();
 }
 function kpis(){
   const g=O.tracked_gain,w=O.wealth,T=cmpOf("mix").total,go=(t,l)=>`<a href="#${t}" onclick="tab('${t}');return false">${l}</a>`;
@@ -1415,7 +1427,7 @@ function download(text,name){const u=URL.createObjectURL(new Blob([text],{type:"
 function exportDialog(){
   const ok=!!(window.crypto&&crypto.subtle);
   $("#opForm").innerHTML=`<h2>Exporter</h2>
-  <p class="sub">L'export est chiffré par une phrase de passe : sans elle, le fichier est illisible, même s'il passe par un cloud ou une messagerie. Il s'ouvre dans la version mobile et sert aussi de sauvegarde : <code>./cairn import</code> le restaure avec la phrase de passe. Note-la (gestionnaire de mots de passe) : elle n'est enregistrée nulle part et ne peut pas être retrouvée.</p>
+  <p class="sub">L'export est chiffré par une phrase de passe : sans elle, le fichier est illisible, même s'il passe par un cloud ou une messagerie. Il s'ouvre dans la version mobile et sert aussi de sauvegarde : la page Réglages le restaure avec la phrase de passe. Note-la (gestionnaire de mots de passe) : elle n'est enregistrée nulle part et ne peut pas être retrouvée.</p>
   ${ok?`<div class="row"><label style="flex:1">Phrase de passe (12 caractères au moins)<input type="password" id="xP" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label>
   <label style="flex:1">Confirmation<input type="password" id="xP2" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label></div>
   <div class="row pwopt"><label class="chk"><input type="checkbox" id="xS"> Afficher les deux saisies</label><button class="link" type="button" id="xG">Proposer une phrase de passe</button></div>`
@@ -1438,6 +1450,50 @@ function exportDialog(){
       $("#dlg").close();toast("Export chiffré téléchargé : ouvre-le dans la version mobile avec ta phrase de passe");done()}
     catch(e){toast("Erreur : "+e.message)}finally{b.disabled=false;b.textContent="Exporter chiffré"}};
 }
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function decryptExport(j,pass){
+  if(!(window.crypto&&crypto.subtle))throw new Error("déchiffrement indisponible dans ce navigateur : ouvre le tableau de bord à l'adresse 127.0.0.1 ou localhost");
+  if(j.version>1||j.kdf!="PBKDF2-SHA256"||j.cipher!="AES-256-GCM"||!(j.iterations>0&&j.iterations<=1e7))throw new Error("chiffrement inconnu de cette version de Cairn : mets-la à jour");
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass.normalize("NFC")),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:unb64(j.salt),iterations:j.iterations},base,{name:"AES-GCM",length:256},false,["decrypt"]);
+  try{return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(j.iv)},key,unb64(j.data)))}catch(e){throw new Error("phrase de passe incorrecte")}
+}
+/* ---------- page Réglages : export, restauration, copies automatiques ---------- */
+let setN=0;
+async function setTab(){
+  const n=++setN,X=O.meta.last_export;
+  $("#sLast").innerHTML=(X?`Dernier export le ${fdate(X)}.`:"Aucun export noté.")+" Un export contient tout : garde-le ailleurs que sur cet ordinateur. Il s'ouvre aussi dans la version mobile.";
+  $("#sExp").onclick=exportDialog;$("#sPick").onclick=()=>$("#sFile").click();
+  $("#sFile").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)restoreFile(f)};
+  const L=[["Cibles par classe","Allocation","alloc"],["Épargne de précaution, horizon, concentration","Repères","rep"],["Rendements supposés, inflation, objectif","Projection","proj"],["Impôts, plafonds et garanties","Fiscalité","tax","xPar"]];
+  $("#sLinks").innerHTML=L.map(([w,p],i)=>`<li><span>${w}</span><button class="btn" data-sl="${i}">${p}</button></li>`).join("");
+  document.querySelectorAll("[data-sl]").forEach(b=>b.onclick=()=>{const[,,t,id]=L[b.dataset.sl];tab(t);if(id){$("#"+id).open=true;$("#"+id).scrollIntoView()}else scrollTo(0,0)});
+  let R;try{R=await api("/api/copies",{})}catch(e){if(n==setN)$("#sCopy").textContent="Copies illisibles : "+e.message;return}
+  if(n!=setN)return;
+  $("#sCopy").innerHTML=`Avant chaque opération, Cairn copie ta base à côté d'elle, sur cet ordinateur ; il garde les ${R.keep} dernières. Pour corriger seulement la dernière opération, « Annuler » suffit.<br>Base : <code style="overflow-wrap:anywhere">${E(R.db)}</code>`;
+  $("#sList").innerHTML=R.copies.map((c,i)=>`<li><span>${fdate(c.at.slice(0,10))} à ${E(c.at.slice(11))}<small>${c.accounts==null?"copie illisible":`${c.accounts} compte${c.accounts>1?"s":""}${c.last?`, après : ${txt(c.last)}`:""}`}</small></span>${c.accounts==null?"":`<button class="btn" data-rc="${i}" aria-label="Restaurer la copie du ${fdate(c.at.slice(0,10))} à ${E(c.at.slice(11))}">Restaurer</button>`}</li>`).join("")||`<li class="mut">Aucune copie pour l'instant.</li>`;
+  document.querySelectorAll("[data-rc]").forEach(b=>b.onclick=()=>{const c=R.copies[b.dataset.rc];restoreAsk({copy:c.name},`la copie du ${fdate(c.at.slice(0,10))} à ${E(c.at.slice(11))}`)})}
+async function restoreFile(f){
+  let j;try{j=JSON.parse(await f.text())}catch(e){toast("Ce fichier n'est pas un export lisible");return}
+  if(!j||j.format!=ENC_FORMAT)return restoreAsk({data:j},E(f.name),j&&j.exported);
+  $("#opForm").innerHTML=`<h2>Export chiffré</h2><div class="row"><label style="flex:1">Phrase de passe<input type="password" id="rP" autocomplete="off" spellcheck="false" autocapitalize="off"></label></div>
+    <div class="row"><button class="btn p" id="rOk" value="ok">Ouvrir</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
+  $("#dlg").showModal();$("#rP").focus();
+  $("#rOk").onclick=async ev=>{ev.preventDefault();const b=$("#rOk");if(b.disabled)return;b.disabled=true;b.textContent="Déchiffrement…";
+    try{const k=JSON.parse(await decryptExport(j,$("#rP").value.trim()));if(!b.isConnected||!$("#dlg").open)return;$("#dlg").close();restoreAsk({data:k},E(f.name),k.exported)}
+    catch(e){toast("Erreur : "+e.message);b.disabled=false;b.textContent="Ouvrir"}}}
+/* Rien n'est remplacé sans avoir comparé les deux bases. */
+async function restoreAsk(d,what,day){
+  let R;try{R=await api("/api/restore",{...d,dry:true})}catch(e){toast("Erreur : "+e.message);return}
+  const row=(l,f)=>`<tr><th scope="row">${l}</th><td>${f(R.current)}</td><td>${f(R.new)}</td></tr>`;
+  $("#opForm").innerHTML=`<h2>Remplacer tes données ?</h2><p class="sub">Par ${what}${day?`, exporté le ${fdate(day)}`:""}.</p>
+    <table class="vs2"><tr><th></th><th>Aujourd'hui</th><th>Après</th></tr>${row("Comptes",x=>x.accounts+(x.closed?` et ${x.closed} clôturé${x.closed>1?"s":""}`:""))}${row("Mouvements",x=>x.flows)}${row("Patrimoine",x=>eur(x.total,0))}${row("Dernière photo",x=>x.last?fdate(x.last):"—")}</table>
+    <p class="note">Ce qui a été enregistré depuis disparaît, cours et photos compris. Tes données actuelles sont copiées avant : tu pourras y revenir par la première ligne des copies automatiques.</p>
+    <div class="row"><button class="btn p" id="rGo" value="ok">Remplacer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
+  $("#dlg").showModal();
+  $("#rGo").onclick=async ev=>{ev.preventDefault();const b=$("#rGo");if(b.disabled)return;b.disabled=true;
+    try{await api("/api/restore",d)}catch(e){toast("Erreur : "+e.message);b.disabled=false;return}
+    $("#dlg").close();toast("Données restaurées");RV={};RVok={};cur=null;try{await load()}catch(e){toast("Restauré : recharge la page pour l'afficher")}}}
 /* Un mois type : les versements actifs, regroupés par jour ; une étiquette qui en toucherait une autre descend d'un rang. */
 function recLine(){
   const on=A.recurring.filter(r=>r.active),by={};on.forEach(r=>(by[r.day]=by[r.day]||[]).push(r));
@@ -2084,7 +2140,7 @@ function opDialog(kind,pre,fill={}){
 }
 /* L'adresse suit la page (#perf) et le compte ouvert (#acc:pea) : recharger, revenir en arrière
    et ouvrir une page dans un nouvel onglet fonctionnent. */
-const PAGES=[...document.querySelectorAll("#nav a")].map(a=>a.dataset.t).concat("assets"); /* « Actifs et cours » : seconde vue de « Relevés et cours » */
+const PAGES=[...document.querySelectorAll("#nav a")].map(a=>a.dataset.t).concat("assets","set"); /* « Actifs et cours » : seconde vue de « Relevés et cours » */
 let page="over";
 const addr=()=>"#"+page+(page=="acc"&&cur?":"+encodeURIComponent(cur):"");
 function tab(t,push=true){
@@ -2094,6 +2150,8 @@ function tab(t,push=true){
   document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hide",s.id!="t_"+t));
   document.querySelectorAll("#nav a").forEach(a=>{const on=a.dataset.t==(t=="assets"?"stmt":t);a.classList.toggle("on",on);on?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current");
     if(on){document.title=t=="over"?"Cairn":({stmt:"Relevés",assets:"Actifs et cours"}[t]||a.textContent.trim())+" · Cairn";if(!SIDE.matches)$("#nav").scrollLeft=a.offsetLeft-$("#nav").offsetLeft-60}});
+  if(t=="set")document.title="Réglages · Cairn";t=="set"?$("#bSet").setAttribute("aria-current","page"):$("#bSet").removeAttribute("aria-current");
+  if(t=="set"&&O)setTab();
   if(t=="over"&&O&&O.accounts.length){prof();cairn()}if(t=="proj"&&O)projChart()}
 /* page et compte lus dans l'adresse : à l'ouverture, et avec Précédent ou Suivant */
 function route(){
@@ -2106,6 +2164,7 @@ document.querySelectorAll(".vues button").forEach(b=>b.onclick=()=>{tab(b.datase
 function hideShow(){document.documentElement.classList.toggle("masked",HIDE);$("#bHide").setAttribute("aria-pressed",HIDE)}
 function hideToggle(){HIDE=!HIDE;try{localStorage.setItem("cairn.hide",HIDE?1:0)}catch(e){}hideShow();if(O&&A){render();renderJob()}toast(HIDE?"Montants masqués":"Montants affichés")}
 $("#bHide").onclick=hideToggle;hideShow();
+$("#bSet").onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();tab("set");scrollTo(0,0)};
 $(".brand").onclick=e=>{e.preventDefault();tab("over");scrollTo(0,0)};
 const navEdge=()=>{const n=$("#nav"),x=n.scrollLeft,m=n.scrollWidth-n.clientWidth;n.classList.toggle("l",!SIDE.matches&&x>4);n.classList.toggle("r",!SIDE.matches&&x<m-4)};
 $("#nav").addEventListener("scroll",navEdge,{passive:true});addEventListener("resize",navEdge);document.fonts.ready.then(navEdge);navEdge();
@@ -2116,7 +2175,7 @@ $("#bAdd").onclick=()=>opDialog("deposit");
 const plain=t=>String(t).toLowerCase().normalize("NFD").replace(/\p{M}/gu,""),wordsOf=t=>plain(t).split(/[^a-z0-9]+/).filter(Boolean);
 const hits=(q,t)=>{const h=wordsOf(t);return q.every(w=>h.some(x=>x.startsWith(w)))};
 const KEYS={over:"accueil patrimoine cairn a traiter",perf:"indice frais revenus dividendes msci",year:"annee versements gains revenus decembre recapitulatif",immo:"biens credits prets maison appartement",alloc:"cible repartir versement",rep:"plafonds garanties concentration precaution reequilibrage horizon faillite",
-  proj:"objectif simulation futur hypotheses",cal:"echeances dates",tax:"impots bareme plafonds taux garanties regles net",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques"};
+  proj:"objectif simulation futur hypotheses",cal:"echeances dates",tax:"impots bareme plafonds taux garanties regles net",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques",set:"sauvegarde restaurer importer export copies parametres preferences"};
 const goAcc=id=>{cur=id;tab("acc");selectAcc();scrollTo(0,0)};
 /* « retrait 1 250,50 livret » : verbe, montant, puis un compte (ou un actif pour un cours). Vide si la phrase n'est pas comprise. */
 function phrase(txt){
@@ -2142,7 +2201,7 @@ function findAll(txt){
     ["Actifs",A.assets.map(a=>{const h=O.accounts.filter(c=>c.positions.some(p=>p.asset==a.id)).map(c=>c.name);
       return[a.name,[a.cls,h.length?"dans "+h.join(", "):"non détenu"].join(", "),a.price==null?"":a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price)+" €",a.isin||"",()=>{AF="all";AQ=a.name;OPEN.add("a"+a.id);tab("assets");assets();scrollTo(0,0)}]})],
     ["Biens et crédits",[...wl.properties,...wl.loans].map(p=>[p.name,"","","immobilier",()=>{tab("immo");scrollTo(0,0)}])],
-    ["Pages",[...document.querySelectorAll("#nav a")].flatMap(a=>a.dataset.t=="stmt"?[["Relevés","stmt"],["Actifs et cours","assets"]]:[[[...a.childNodes].filter(n=>n.nodeType==3).map(n=>n.data).join("").trim(),a.dataset.t]]).map(([l,t])=>[l,"","","page "+KEYS[t],()=>{tab(t);scrollTo(0,0)}])]];
+    ["Pages",[...document.querySelectorAll("#nav a")].flatMap(a=>a.dataset.t=="stmt"?[["Relevés","stmt"],["Actifs et cours","assets"]]:[[[...a.childNodes].filter(n=>n.nodeType==3).map(n=>n.data).join("").trim(),a.dataset.t]]).concat([["Réglages","set"]]).map(([l,t])=>[l,"","","page "+KEYS[t],()=>{tab(t);scrollTo(0,0)}])]];
   /* le nom d'abord, puis le détail et les mots-clés ; les groupes suivent leur meilleur résultat */
   const rank=i=>plain(i[0]).startsWith(plain(txt).trim())?0:hits(q,i[0])?1:2;
   if(!q.length)return[["Actions",G[0][1].slice(0,5)],["Comptes",G[1][1].slice(0,6)]].map(([t,l])=>[t,l.map(([l,s,r,,run])=>({l,s,r,run}))]).filter(g=>g[1].length);
