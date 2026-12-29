@@ -74,7 +74,11 @@ def D(s):
 
 def connect():
     os.makedirs(os.path.dirname(DB), exist_ok=True)
-    conn = sqlite3.connect(DB)
+    return prepare(sqlite3.connect(DB))
+
+
+def prepare(conn):
+    """Crée les tables manquantes et met à niveau une base d'une version précédente."""
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     # bases créées avant l'ajout des échéances, puis des conditions des produits structurés,
@@ -2916,9 +2920,81 @@ def backup_db(conn):
         a.close()
         b.close()
     shutil.copymode(path, dst)
-    mine = sorted(f for f in os.listdir(d) if re.match(re.escape(base) + r"-\d{8}-\d{6}-\d{6}\.db$", f))
-    for f in mine[:-BACKUP_KEEP]:
+    for f in backup_files(path)[:-BACKUP_KEEP]:
         os.remove(os.path.join(d, f))
+
+
+def backup_files(path):
+    """Copies automatiques de la base path, de la plus ancienne à la plus récente."""
+    d, base = os.path.join(os.path.dirname(path), "sauvegardes"), os.path.splitext(os.path.basename(path))[0]
+    return sorted(f for f in (os.listdir(d) if os.path.isdir(d) else []) if re.match(re.escape(base) + r"-\d{8}-\d{6}-\d{6}\.db$", f))
+
+
+def open_copy(name):
+    """Une copie automatique, chargée en mémoire et mise à niveau : le fichier n'est pas modifié."""
+    if name not in backup_files(DB):  # seulement un nom de la liste, jamais un chemin
+        raise ValueError("copie introuvable : elle a peut-être été remplacée par une plus récente")
+    src = sqlite3.connect("file:%s?mode=ro" % urllib.parse.quote(os.path.join(os.path.dirname(DB), "sauvegardes", name)), uri=True)
+    mem = sqlite3.connect(":memory:")
+    try:
+        src.backup(mem)
+    finally:
+        src.close()
+    return prepare(mem)
+
+
+def list_copies():
+    """Copies automatiques, de la plus récente à la plus ancienne, avec la dernière opération que chacune contient."""
+    out = []
+    for f in reversed(backup_files(DB)):
+        row = dict(name=f, at=dt.datetime.strptime(f[-25:-10], "%Y%m%d-%H%M%S").strftime("%Y-%m-%d %H:%M"), last=None, accounts=None)
+        try:
+            c = open_copy(f)
+            try:
+                u = last_undo(c)
+                row.update(last=u and u["label"], accounts=c.execute("SELECT COUNT(*) c FROM accounts WHERE closed IS NULL").fetchone()["c"])
+            finally:
+                c.close()
+        except (sqlite3.Error, ValueError):
+            row["accounts"] = None  # illisible : listée, sans détail
+        out.append(row)
+    return out
+
+
+def summary_of(conn):
+    """De quoi reconnaître une base avant de la restaurer."""
+    o = build(conn)
+    return dict(accounts=len(o["accounts"]), closed=len(o["closed"]), total=o["wealth"]["net"], flows=sum(len(a["flows"]) for a in o["accounts"] + o["closed"]),
+                last=max([h["date"] for h in o["history"]] or [""]) or None)
+
+
+def restore(d):
+    """Remplace toute la base par une copie automatique (d["copy"]) ou par un export déchiffré (d["data"]).
+    La nouvelle base est d'abord construite et vérifiée en mémoire, puis l'actuelle est copiée dans « sauvegardes ».
+    d["dry"] : ne remplace rien, rend seulement les deux résumés à comparer."""
+    if d.get("copy"):
+        mem = open_copy(d["copy"])
+    else:
+        mem = load_file(d.get("data"))
+    conn = connect()
+    try:
+        try:
+            new = summary_of(mem)
+        except Exception as e:
+            raise ValueError("ces données ne peuvent pas être relues (%s) : rien n'a été changé" % e)
+        out = dict(new=new, current=summary_of(conn))
+        if d.get("dry"):
+            return out
+        with JOB_LOCK:  # aucune actualisation ne peut démarrer pendant le remplacement
+            if JOB["running"]:
+                raise ValueError("une actualisation est en cours : attends qu'elle se termine")
+            backup_db(conn)
+            mem.backup(conn)
+        snapshot(conn)
+        return out
+    finally:
+        mem.close()
+        conn.close()
 
 
 def op_label(conn, d):
@@ -3520,6 +3596,23 @@ def _load_full(conn, s):
                          [row[k] for k in ks])
 
 
+def load_file(s):
+    """Base en mémoire construite depuis un export déjà lu, ou un seed. ValueError s'il n'est pas utilisable."""
+    if not isinstance(s, dict) or "accounts" not in s:
+        raise ValueError("Fichier non reconnu : clé 'accounts' absente.")
+    full = s.get("format") in (FORMAT,) + LEGACY_FORMATS
+    if full and s.get("version", 0) > FORMAT_VERSION:
+        raise ValueError("Export créé par une version plus récente de l'outil : mets l'outil à jour.")
+    mem = prepare(sqlite3.connect(":memory:"))
+    try:
+        (_load_full if full else _load_seed)(mem, s)
+        mem.commit()
+    except Exception as e:
+        mem.close()
+        raise ValueError("Fichier abîmé ou incomplet (%s : %s)." % (type(e).__name__, e))
+    return mem
+
+
 def import_json(path, replace=False):
     """Charge un export complet ou un seed. Base non vide : refuse, sauf --replace (sauvegarde .bak d'abord)."""
     try:
@@ -3536,8 +3629,10 @@ def import_json(path, replace=False):
             s = json.loads(decrypt_export(s, ask_passphrase()))
         except ValueError as e:
             sys.exit("Export chiffré : %s." % e)
-    if "accounts" not in s:
-        sys.exit("Fichier non reconnu : clé 'accounts' absente.")
+    try:
+        mem = load_file(s)  # vérifié avant de toucher à la base
+    except ValueError as e:
+        sys.exit(str(e))
     conn = connect()
     if not _db_empty(conn):
         if not replace:
@@ -3549,15 +3644,9 @@ def import_json(path, replace=False):
         print("Copie de sécurité :", bak)
         os.remove(DB)
         conn = connect()
-    if s.get("format") in (FORMAT,) + LEGACY_FORMATS:
-        if s.get("version", 0) > FORMAT_VERSION:
-            sys.exit("Export créé par une version plus récente de l'outil : mets l'outil à jour.")
-        _load_full(conn, s)
-        kind = "export complet"
-    else:
-        _load_seed(conn, s)
-        kind = "seed"
-    conn.commit()
+    mem.backup(conn)
+    mem.close()
+    kind = "export complet" if s.get("format") in (FORMAT,) + LEGACY_FORMATS else "seed"
     snapshot(conn)
     n = {t: conn.execute("SELECT COUNT(*) c FROM %s" % t).fetchone()["c"] for t in ("accounts", "assets", "positions", "flows", "recurring")}
     print("Import (%s) dans %s : %s" % (kind, DB, ", ".join("%d %s" % (v, k) for k, v in n.items())))
@@ -3752,6 +3841,10 @@ class H(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length", 0))
             d = json.loads(self.rfile.read(n) or b"{}")
+            if self.path == "/api/copies":
+                return self._send(200, json.dumps(dict(ok=True, db=DB, keep=BACKUP_KEEP, copies=list_copies())))
+            if self.path == "/api/restore":
+                return self._send(200, json.dumps(dict(restore(d), ok=True)))
             conn = connect()
             try:
                 if self.path == "/api/op":

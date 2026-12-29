@@ -1623,6 +1623,75 @@ class IndiceMelangeEtSuppressions(unittest.TestCase):
             self.op("deleteprice", asset="monde", date="2026-06-10")
 
 
+class Restauration(unittest.TestCase):
+    """Remplacer la base par une copie automatique ou un export, depuis la page Réglages."""
+    def setUp(self):
+        self.c = load_cairn()
+        self.d = tempfile.mkdtemp()
+        self.c.DB = os.path.join(self.d, "p.db")
+        self.c.today = lambda: "2026-06-15"
+        self.add("Un")
+        self.add("Deux")
+
+    def add(self, name):
+        with contextlib.closing(self.c.connect()) as k:
+            self.c.do_op(k, dict(type="addaccount", name=name, kind="Livret", avail="Immédiat"))
+
+    def names(self):
+        with contextlib.closing(self.c.connect()) as k:
+            return sorted(r["name"] for r in k.execute("SELECT name FROM accounts"))
+
+    def test_copy(self):
+        L = self.c.list_copies()
+        self.assertEqual([(x["accounts"], x["last"]) for x in L], [(1, "nouveau compte Un"), (0, None)])
+        r = self.c.restore(dict(copy=L[0]["name"], dry=True))
+        self.assertEqual((r["current"]["accounts"], r["new"]["accounts"]), (2, 1))
+        self.assertEqual((self.names(), len(self.c.list_copies())), (["Deux", "Un"], 2))  # simple comparaison : rien n'a changé
+        self.c.restore(dict(copy=L[0]["name"]))
+        self.assertEqual(self.names(), ["Un"])
+        self.c.restore(dict(copy=self.c.list_copies()[0]["name"]))  # la première ligne permet de revenir en arrière
+        self.assertEqual(self.names(), ["Deux", "Un"])
+
+    def test_oldest_copy_survives_rotation(self):
+        """La copie faite avant de restaurer chasse la plus ancienne : celle qu'on restaure est déjà lue."""
+        self.c.BACKUP_KEEP = 2
+        self.c.restore(dict(copy=self.c.list_copies()[-1]["name"]))
+        self.assertEqual(self.names(), [])
+        self.assertEqual(len(self.c.list_copies()), 2)
+
+    def test_refused(self):
+        before = self.names()
+        os.rename(os.path.join(self.d, "sauvegardes", self.c.list_copies()[0]["name"]), os.path.join(self.d, "autre.db"))
+        for d, msg in ((dict(copy="../autre.db"), "introuvable"), (dict(copy=os.path.join(self.d, "autre.db")), "introuvable"), (dict(data=[]), "non reconnu"),
+                       (dict(), "non reconnu"), (dict(data=dict(format="cairn-export", version=99, accounts=[])), "plus récente"),
+                       (dict(data=dict(format="cairn-export", version=1, accounts=[3])), "abîmé")):
+            with self.assertRaisesRegex(ValueError, msg):
+                self.c.restore(d)
+        self.c.JOB["running"] = True
+        with self.assertRaisesRegex(ValueError, "actualisation est en cours"):
+            self.c.restore(dict(copy=self.c.list_copies()[0]["name"]))
+        self.assertEqual(self.names(), before)
+
+    def test_export_file(self):
+        with contextlib.closing(self.c.connect()) as k:
+            data = json.loads(json.dumps(self.c.export_data(k)))
+        self.add("Trois")
+        self.c.restore(dict(data=data))
+        self.assertEqual(self.names(), ["Deux", "Un"])
+        with contextlib.closing(self.c.connect()) as k:
+            self.assertEqual(self.c.build(k)["meta"]["last_export"], "2026-06-15")
+
+    def test_failed_command_line_import_keeps_database(self):
+        """import --replace vérifie le fichier avant de toucher à la base."""
+        bad = os.path.join(self.d, "bad.json")
+        with open(bad, "w") as f:
+            json.dump(dict(format="cairn-export", version=99, accounts=[]), f)
+        r = run(self.c.DB, "import", bad, "--replace")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("plus récente", r.stderr)
+        self.assertEqual(self.names(), ["Deux", "Un"])
+
+
 class BilanAnnuel(unittest.TestCase):
     def setUp(self):
         self.c = load_cairn()
