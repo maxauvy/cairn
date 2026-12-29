@@ -1194,7 +1194,7 @@ def build(conn):
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, rates=rates_review(cfg["tax"], accounts), allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
-                projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, hist, cfg["projection"]["returns"]),
+                projection=proj, retirement=retirement(conn, by_cls, cfg, accounts, proj, bench["horizon"]), wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, hist, cfg["projection"]["returns"]),
                 fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts + closed), evolution=evolution(conn, accounts + closed), years=yearly(conn, accounts + closed), tax=tax, milestones=ms)
 
 
@@ -1210,6 +1210,9 @@ DEFAULTS = {
                 "line_max": 10.0, "unlisted_max": 10.0},
     "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True, "reinvest": "target",
                    "goal_mode": "amount", "swr": 4.0, "property_growth": 1.0,
+                   # retraite, montants mensuels nets en euros d'aujourd'hui : année de départ (vide : PER, puis horizon), dépenses
+                   # (vide : celles des repères), pension et autres revenus, durée à couvrir en années, rendement après le départ
+                   "retire_year": None, "retire_spend": None, "pension": 0, "retire_years": 30, "retire_return": 3.0,
                    "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
                                "Livrets": 1.7, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0, "Compte à terme": 2.0}},
     "tax": {"ps": 18.6, "ps_av": 17.2, "ps_immo": 17.2, "pfu_ir": 12.8, "av_ir_8y": 7.5, "av_ir_8y_high": 12.8,
@@ -1968,6 +1971,92 @@ def projection(conn, by_cls, cfg, targets_cfg, accounts=()):
                 maturities=sorted(maturities, key=lambda e: e["end"]), reinvest="cash" if to_cash else "target",
                 monthly_contrib=sum(sum(p.values()) for s, e, p in contribs if s <= month_key(t0, 1) and (e is None or month_key(t0, 1) <= e)),
                 final_by_class=end[3], final=end[1], final_real=end[1] / (1 + infl) ** years, contributed=end[2])
+
+
+RETIRE_CRASH = 0.3  # test de résistance : baisse de toute l'épargne au moment du départ
+RETIRE_MAX = 60  # au-delà de ce nombre d'années, l'épargne est dite tenir sans limite utile
+
+
+def retire_tax_rate(conn, accounts, cfg, months):
+    """Taux d'impôt moyen d'un retrait au départ, réparti entre tous les comptes selon leur valeur : chaque compte progresse au
+    rendement de ses classes et reçoit ses versements récurrents. L'abattement annuel de l'assurance-vie n'est pas déduit."""
+    P, t0 = tax_rates(cfg["tax"]), D(today())
+    rets = {c: fnum(v) / 100 for c, v in cfg["projection"]["returns"].items()}
+    end = D(month_key(t0, months) + "-01")
+    rows = []
+    for a in accounts:
+        by = {}
+        for p in a["positions"]:
+            by[p["cls"]] = by.get(p["cls"], 0.0) + p["value"]
+        if a["cash"]:
+            by[cash_class(a["kind"])] = by.get(cash_class(a["kind"]), 0.0) + a["cash"]
+        rec = [(r["next_due"][:7], r["end"][:7] if r["end"] else None, r["amount"])
+               for r in conn.execute("SELECT * FROM recurring WHERE active=1 AND account=?", (a["id"],)).fetchall()]
+        s = sum(by.values())
+        rate = sum(v * rets.get(c, 0.0) for c, v in by.items()) / s if s > 0 else 0.0
+        val, inv, q = a["value"], a["invested"], (1 + max(rate, -0.99)) ** (1 / 12.0)
+        for m in range(1, months + 1):
+            key = month_key(t0, m)
+            put = sum(x for start, stop, x in rec if start <= key and (stop is None or key <= stop))
+            val, inv = val * q + put, inv + put
+        rows.append(dict(kind=a["kind"], track_perf=a["track_perf"], value=val, invested=inv,
+                         age=years_between(D(a["opened"]), end) if a.get("opened") else None))
+    extra = fnum(cfg["projection"].get("extra"))
+    if extra > 0 and months:  # versement en plus, sans compte désigné : imposé comme un compte-titres
+        tg = {c: fnum(v) for c, v in (cfg["targets"].get("targets") or {}).items() if fnum(v) > 0} or {"Actions": 1.0}
+        q = (1 + max(sum(w * rets.get(c, 0.0) for c, w in tg.items()) / sum(tg.values()), -0.99)) ** (1 / 12.0)
+        val = 0.0
+        for m in range(months):
+            val = val * q + extra
+        rows.append(dict(kind="CTO", track_perf=1, value=val, invested=extra * months, age=None))
+    low = av_low_share(P, sum(max(0.0, r["invested"]) for r in rows if r["kind"] == "AV" and (r["age"] or 0) >= 8))
+    total = sum(r["value"] for r in rows if r["value"] > 0)
+    return min(0.95, sum(exit_tax(r, r["value"], r["age"], P, 0.0, low) for r in rows if r["value"] > 0) / total) if total > 0 else 0.0
+
+
+def retirement(conn, by_cls, cfg, accounts, proj, horizon):
+    """Phase de retraite : l'épargne projetée jusqu'au départ, puis entamée chaque mois. Tout est en euros d'aujourd'hui :
+    dépenses et pension suivent l'inflation. Les scénarios bas et haut partent de ceux de la projection et décalent aussi le
+    rendement d'après ; « crash » retire 30 % à l'épargne le jour du départ. None sans année de départ."""
+    c, t0 = cfg["projection"], D(today())
+    pers = sorted(a["maturity"] for a in accounts if a["kind"] == "PER" and a["maturity"] and D(a["maturity"]) > t0)
+    year, source = int(fnum(c.get("retire_year"))), "réglage"
+    if year <= 0:
+        year, source = (D(pers[0]).year, "PER") if pers else (horizon["year"], "horizon") if horizon else (0, None)
+    if not year:
+        return None
+    month = next((D(m).month for m in pers if D(m).year == year), 1)  # au mois de déblocage du PER, sinon en janvier
+    m0 = max(0, min(600, (year - t0.year) * 12 + month - t0.month))
+    years = max(1, min(RETIRE_MAX, int(fnum(c.get("retire_years"), 30))))
+    n = years * 12
+    infl, spread, ret = (max(-0.99, fnum(c.get(k)) / 100) for k in ("inflation", "spread", "retire_return"))
+    if m0 >= len(proj["curve"]):
+        proj = projection(conn, by_cls, dict(c, years=-(-m0 // 12)), cfg["targets"], accounts)
+    curve = proj["curve"]
+    real = lambda m, k: curve[m][k] / (1 + infl) ** (m / 12.0)
+    spend = fnum(c.get("retire_spend")) or fnum(cfg["targets"].get("expenses"))
+    pension = max(0.0, fnum(c.get("pension")))
+    tax = retire_tax_rate(conn, accounts, cfg, m0)
+    need = max(0.0, spend - pension) / (1 - tax)  # à retirer chaque mois, avant impôts
+    scen, paths = {}, {}
+    for name, k, delta, keep in (("mid", 1, 0, 1), ("low", 2, -spread, 1), ("high", 3, spread, 1), ("crash", 1, 0, 1 - RETIRE_CRASH)):
+        q = (max(0.01, 1 + ret + delta) / (1 + infl)) ** (1 / 12.0)
+        start = b = real(m0, k) * keep
+        path, lasts = [b], None
+        for m in range(1, RETIRE_MAX * 12 + 1):  # retrait en début de mois
+            if b < need - 0.005 and lasts is None:
+                lasts = m - 1
+            b = max(0.0, b - need) * q
+            path.append(b)
+        annuity = sum(q ** -i for i in range(n))  # valeur au départ d'un euro retiré chaque mois pendant la durée
+        scen[name] = dict(start=start, months=lasts, until=None if lasts is None else month_key(t0, m0 + lasts), covers=lasts is None or lasts >= n,
+                          spend=start / annuity * (1 - tax) + pension, needed=need * annuity)
+        paths[name] = path
+    before = [dict(m=m, month=month_key(t0, m), mid=real(m, 1), low=real(m, 2), high=real(m, 3), crash=None) for m in range(0, m0, 12)]
+    after = [dict({k: p[m] for k, p in paths.items()}, m=m0 + m, month=month_key(t0, m0 + m)) for m in range(0, n + 1, 12)]
+    late = [a["name"] for a in accounts if a["kind"] in ("PER", "Tontine", "CAT") and a["maturity"] and a["maturity"][:7] > month_key(t0, m0) and a["value"] > 0]
+    return dict(year=year, source=source, start=month_key(t0, m0), now=m0 == 0, months=m0, years=years, spend=spend, pension=pension, tax=tax, gross=need,
+                scenarios=scen, points=before + after, late=late, max_years=RETIRE_MAX)
 
 
 # ---------------------------------------------------------------- fiscalité (sortie totale aujourd'hui)
