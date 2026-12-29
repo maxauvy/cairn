@@ -50,6 +50,7 @@ header.top::before{opacity:0}
 .brand svg{display:block}
 h1{font:600 22px/1 var(--sans);margin:0;letter-spacing:-.01em}
 #nav{display:flex;gap:2px;padding:5px;border-radius:999px;background:var(--glass);box-shadow:var(--float);overflow-x:auto;scrollbar-width:none}
+#nav.l{mask-image:linear-gradient(90deg,transparent,#000 56px)}#nav.r{mask-image:linear-gradient(270deg,transparent,#000 56px)}#nav.l.r{mask-image:linear-gradient(90deg,transparent,#000 56px calc(100% - 56px),transparent)}
 #nav .grp{display:contents}#nav .grp>span{display:none}
 #nav a{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;padding:0 16px;min-height:44px;white-space:nowrap;font:500 15px var(--sans);border-radius:999px}
 #nav a svg{flex:none}
@@ -153,6 +154,7 @@ td select{padding:5px 7px}
 .acchead{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;padding:20px 0 18px}
 .acchead h2{font:500 38px/1.1 var(--serif);letter-spacing:-.03em;margin:0}
 .acchead .sub{margin:6px 0 0;max-width:72ch}
+.acchead.sous{padding-top:0}
 .acchead .acts{display:flex;flex-wrap:wrap;gap:8px}
 /* liste des comptes à gauche, fiche du compte choisi à droite */
 .duo{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:36px;align-items:start}
@@ -248,7 +250,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .voie i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:var(--lift)}
 .voie img{position:absolute;bottom:9px;transform:translateX(-50%);filter:drop-shadow(0 3px 3px rgba(14,30,26,.35))}
 #tCal .nov{margin:12px 0 8px;border-top:1px dashed var(--line)}
-#t_tax .link{font-size:15px}
+#t_cal .link{font-size:15px}
 #tTax td{padding-top:13px;padding-bottom:13px;font-size:15.5px}#tTax th{font-size:14px;font-weight:400}#tTax b{font-weight:500}
 #tTax tr>:first-child{padding-left:0}#tTax td.ru{white-space:normal;text-align:left;min-width:260px;padding-left:28px;font-size:14px}#tTax th.ru{text-align:left;padding-left:28px}
 /* performance : un compte, deux barres, la sienne et celle de l'indice */
@@ -338,7 +340,7 @@ td input.s{width:64px}
 .guide ul{margin:0 0 20px;padding-left:20px;max-width:80ch;font-size:15px}.guide li{margin:5px 0}
 .guide .src{font-size:13px;max-width:100ch;color:var(--mut);margin-top:16px}.guide .src a{color:inherit}
 
-/* ---------- repères usuels (onglet Allocation) ---------- */
+/* ---------- repères usuels (page Repères) ---------- */
 .reps details{border-top:1px solid var(--line)}.reps details:last-child{border-bottom:1px solid var(--line)}
 .reps summary{display:grid;grid-template-columns:10px minmax(150px,250px) minmax(0,1fr) auto 12px;gap:16px;align-items:center;min-height:62px;padding:10px 4px;cursor:pointer;list-style:none;font-size:16px}.reps summary b{font-weight:500}
 .reps summary::-webkit-details-marker{display:none}.reps summary:hover{background:var(--sunk)}
@@ -361,7 +363,7 @@ td input.s{width:64px}
 .meter>b span{position:absolute;top:15px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:400;color:var(--mut);white-space:nowrap}
 .meter>em{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:5px}
 /* ---------- bandeaux, dialogue, toast ---------- */
-#aRep{scroll-margin-top:24px}
+.reps details,#xPar{scroll-margin-top:24px}
 .todo{margin-top:44px;padding:20px 24px 10px;border-radius:24px;background:var(--glass);box-shadow:var(--psh)}
 .todo .tdh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}.todo h2{margin:0;font-size:20px;font-weight:500;outline:none}.todo .tdh span{color:var(--mut);font-size:14.5px}
 .todo ul{list-style:none;margin:8px 0 0;padding:0}.todo li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:12px 0;border-top:1px solid var(--line)}
@@ -436,7 +438,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   .undo{padding-top:16px}main{padding-top:24px}#accPick,.piles{top:24px}#accPick{max-height:calc(100vh - 48px)}.fiche{scroll-margin-top:24px}
 }
 /* fenêtre basse : le menu tient sans défiler */
-@media(min-width:1181px) and (max-height:760px){.bar{gap:12px;padding-top:16px}#nav{gap:8px}#nav a{min-height:36px}.actions{gap:6px}.actions .btn{min-height:40px}}
+@media(min-width:1181px) and (max-height:760px){.bar{gap:12px;padding-top:16px}#nav{gap:6px}#nav a{min-height:34px}.actions{gap:6px}.actions .btn{min-height:40px}}
 /* fenêtre étroite : la navigation passe dessous et défile */
 @media(max-width:1180px){
   header{position:static}.bar{flex-wrap:wrap}
@@ -524,12 +526,13 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       </div>
       <div class="grp" role="group" aria-labelledby="ng1"><span id="ng1">Prévoir</span>
         <a href="#alloc" data-t="alloc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/></svg>Allocation</a>
+        <a href="#rep" data-t="rep"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.3-7 9.5-4.1-2.2-7-5.3-7-9.5V6zM9 11.5l2.2 2.2 3.8-4"/></svg>Repères</a>
         <a href="#proj" data-t="proj"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c5 0 6-9 11-9h6M17 5l3 3-3 3"/></svg>Projection</a>
-        <a href="#tax" data-t="tax"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3zM3.5 10h17M8 3v4M16 3v4"/></svg>Calendrier</a>
+        <a href="#cal" data-t="cal"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3zM3.5 10h17M8 3v4M16 3v4"/></svg>Calendrier</a>
+        <a href="#tax" data-t="tax"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M8 5.5a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4M16 14.1a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4"/></svg>Fiscalité</a>
       </div>
       <div class="grp" role="group" aria-labelledby="ng2"><span id="ng2">Entretenir</span>
-        <a href="#stmt" data-t="stmt"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Relevés</a>
-        <a href="#assets" data-t="assets"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h5"/></svg>Actifs et cours</a>
+        <a href="#stmt" data-t="stmt"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Relevés et cours</a>
         <a href="#rec" data-t="rec"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"/></svg>Versements récurrents</a>
       </div>
     </nav>
@@ -603,14 +606,17 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <div class="much"><label for="aAmt">Montant à répartir</label><span class="fld"><input id="aAmt" inputmode="decimal" placeholder="0">€</span><input type="range" id="aRng" min="0" step="100" aria-label="Montant à répartir"></div><div id="aPlan"></div></div>
     <div id="aSched"></div>
   </div>
-  <div class="part" id="aRep"><h2>Repères</h2><p class="sub">Des règles de bon sens couramment citées, pas des conseils adaptés à ta situation. Ouvre une ligne pour le détail et les réglages.</p><div class="reps">
+</section>
+
+<section id="t_rep" class="pg hide"><div class="acchead"><div><h2>Repères</h2>
+  <p class="sub">Des règles de bon sens couramment citées, pas des conseils adaptés à ta situation. Ouvre une ligne pour le détail et les réglages.</p></div></div>
+  <div class="reps">
     <details><summary><span class="st"></span><b>Épargne de précaution</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aCush"></div></details>
     <details><summary><span class="st"></span><b>Part d'actions</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aHz"></div></details>
     <details><summary><span class="st"></span><b>Rééquilibrage</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aBand"></div></details>
     <details><summary><span class="st"></span><b>Concentration</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aConc"></div></details>
     <details><summary><span class="st"></span><b>Plafonds des comptes</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aCeil"></div></details>
     <details><summary><span class="st"></span><b>Garanties en cas de faillite</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aGar"></div></details></div>
-  </div>
 </section>
 
 <section id="t_proj" class="pg hide"><div class="acchead"><div><h2>Projection</h2>
@@ -632,9 +638,13 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <table id="tMat"></table></div>
 </section>
 
-<section id="t_tax" class="pg hide"><div class="acchead"><div><h2>Calendrier</h2><p class="sub" id="calSub"></p></div></div>
+<section id="t_cal" class="pg hide"><div class="acchead"><div><h2>Calendrier</h2><p class="sub" id="calSub"></p></div></div>
   <ol id="tCal"></ol><p class="note" id="calNote"></p>
-  <div class="part"><div class="head" style="align-items:end"><div><h2>Si tu retirais tout aujourd'hui</h2>
+</section>
+
+<section id="t_tax" class="pg hide"><div class="acchead"><div><h2>Fiscalité</h2>
+  <p class="sub">Ce que l'impôt prendrait aujourd'hui, le barème utilisé et les règles de chaque placement.</p></div></div>
+  <div><div class="head" style="align-items:end"><div><h2>Si tu retirais tout aujourd'hui</h2>
       <p class="sub" style="margin-bottom:0">Ce que rapporterait la clôture de chaque compte, impôts déduits.</p></div><div class="net" id="xNet"></div></div>
     <div class="scroll"><table id="tTax"></table></div>
     <p class="note">Estimation simplifiée, d'après le barème réglé ci-dessous, sans report de moins-values ni situation personnelle détaillée. Ce n'est pas un conseil fiscal.</p>
@@ -694,14 +704,14 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   </div>
 </section>
 
-<section id="t_stmt" class="pg hide"><div class="acchead"><div><h2>Relevés</h2>
+<section id="t_stmt" class="pg hide"><div class="acchead"><h2>Relevés et cours</h2><div class="seg2 vues" role="group" aria-label="Vue"><button type="button" data-v="stmt" class="on" aria-pressed="true">Relevés</button><button type="button" data-v="assets" class="" aria-pressed="false">Actifs et cours</button></div></div><div class="acchead sous"><div>
   <p class="sub">Les valeurs que Cairn ne trouve pas seul. Laisse vide ce que tu n'as pas reçu.</p></div>
   <label class="rvd">Relevés datés du<input type="date" id="rvDate"></label></div>
   <form id="rvForm" novalidate><div class="rvh" aria-hidden="true"><span>Support</span><span>Dernier relevé</span><span>Nouvelle valeur</span><span>Écart</span><span>Tu détiens</span></div>
   <ul class="rv" id="rvList"></ul>
   <div class="rvs" id="rvSum"><div aria-live="polite"><b id="rvT"></b><span id="rvN"></span></div><button class="btn p" id="rvSave">Enregistrer</button></div></form>
   <p class="sub" id="rvAuto"></p></section>
-<section id="t_assets" class="pg hide"><div class="acchead"><div><h2>Actifs et cours</h2>
+<section id="t_assets" class="pg hide"><div class="acchead"><h2>Relevés et cours</h2><div class="seg2 vues" role="group" aria-label="Vue"><button type="button" data-v="stmt" class="" aria-pressed="false">Relevés</button><button type="button" data-v="assets" class="on" aria-pressed="true">Actifs et cours</button></div></div><div class="acchead sous"><div>
   <p class="sub">Source « auto » : le cours est cherché par ISIN à chaque actualisation. Source « manuel » : tu saisis le cours quand tu reçois un relevé (structurés, fonds euros, SCPI, livrets).</p></div><div class="acts"><button class="btn" id="bNewAsset">+ Nouvel actif</button></div></div>
   <div class="tools"><div class="fchips" id="aFilt" role="group" aria-label="Filtrer les actifs"></div>
     <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="aQ" type="search" placeholder="Nom ou ISIN" aria-label="Rechercher un actif"></label></div>
@@ -770,7 +780,7 @@ async function sendDlg(b,d,msg){
   try{await load()}catch(e){toast("Enregistré, mais l'affichage n'a pas pu être mis à jour : recharge la page")}}
 
 /* À traiter : une ligne par point, trié par urgence (1 : à faire, 2 : bientôt, 3 : repères dépassés), avec un bouton qui
-   mène là où le régler. go : page, puis compte à ouvrir. id : stable tant que le point est le même, pour « Plus tard ». */
+   mène là où le régler. go : page, puis compte à ouvrir, puis volet à déplier. id : stable tant que le point est le même, pour « Plus tard ». */
 const OLD_STMT=90; /* jours au-delà desquels une valeur saisie à la main est ancienne */
 const names=(l,n=3)=>l.slice(0,n).map(E).join(", ")+(l.length>n?` et ${l.length-n} autre${l.length-n>1?"s":""}`:"");
 function todos(){
@@ -783,22 +793,22 @@ function todos(){
   if(stale.length)add(2,"stale",stale.length>1?`${stale.length} cours automatiques à vérifier`:"Un cours automatique à vérifier",`${names(stale)} : aucun cours reçu depuis plus de 7 jours. Actualise, ou regarde pourquoi.`,stale.length>1?"Voir les actifs":"Voir l'actif","assets");
   (O.milestones||[]).filter(m=>(m.overdue||m.days<=183)&&(m.kind!="observation"||m.likely)).forEach(m=>
     m.overdue?add(1,`ms:${m.account_id||m.account}:${m.kind}:${m.date}`,`Échéance dépassée : ${m.title}`,`${E(m.account)}, le ${fdate(m.date)}. Mets à jour le compte d'après ton dernier relevé.`,"Ouvrir le compte","acc",m.account_id):
-      add(2,`ms:${m.account_id||m.account}:${m.kind}:${m.date}`,`${m.kind=="observation"?m.title.replace(/^Observation/,"Rappel probable"):m.title}, le ${fdate(m.date)}`,`${E(m.account)}. ${E(m.kind=="observation"?m.detail.replace(/^Rappel probable : (.)/,(_,c)=>c.toUpperCase()):m.detail)}`,"Voir le calendrier","tax"));
+      add(2,`ms:${m.account_id||m.account}:${m.kind}:${m.date}`,`${m.kind=="observation"?m.title.replace(/^Observation/,"Rappel probable"):m.title}, le ${fdate(m.date)}`,`${E(m.account)}. ${E(m.kind=="observation"?m.detail.replace(/^Rappel probable : (.)/,(_,c)=>c.toUpperCase()):m.detail)}`,"Voir le calendrier","cal"));
   const RA=O.rates;
-  if(RA.due)add(2,"rates:"+RA.change,RA.due=="year"?`Barème à vérifier pour ${RA.change.slice(0,4)}`:"Livrets réglementés : taux et plafonds à vérifier",RA.due=="year"?`Impôts, plafonds et garanties ont été vérifiés le ${fdate(RA.checked)}. Contrôle-les, puis confirme.`:`Ils ont pu changer le ${fdate(RA.change)}.`,"Voir le barème","tax");
+  if(RA.due)add(2,"rates:"+RA.change,RA.due=="year"?`Barème à vérifier pour ${RA.change.slice(0,4)}`:"Livrets réglementés : taux et plafonds à vérifier",RA.due=="year"?`Impôts, plafonds et garanties ont été vérifiés le ${fdate(RA.checked)}. Contrôle-les, puis confirme.`:`Ils ont pu changer le ${fdate(RA.change)}.`,"Voir le barème","tax",null,"xPar");
   const old=O.wealth.properties.filter(p=>p.stale).map(p=>p.name);
   if(old.length)add(3,"immo:"+old.join(),old.length>1?`${old.length} biens à réestimer`:`${old[0]} : valeur à réestimer`,`${old.length>1?names(old)+" : dernière":"Dernière"} estimation il y a plus d'un an.`,old.length>1?"Voir les biens":"Voir le bien","immo");
   const CE=O.benchmarks.ceilings;
   CE.rows.filter(r=>r.monthly>0&&(r.full||r.when&&(new Date(r.when)-new Date(O.today))/864e5<=183)).forEach(r=>
     add(r.full?1:2,"cap:"+r.name,r.full?`${r.name} est plein, mais reçoit encore des versements`:`${r.name} sera plein vers ${mois(r.when)}`,
       `${E(r.label)}, ${eur(r.cap,0)}. ${r.full?`Réoriente les ${eur(r.monthly,0)} par mois.`:`Il reçoit ${eur(r.monthly,0)} par mois.`}`,"Voir les versements","rec"));
-  if(CE.pea_combined&&CE.pea_combined.full)add(2,"pea","PEA et PEA-PME : plafond commun atteint",`Tes versements atteignent ${eur(CE.pea_combined.cap,0)}.`,"Voir les repères","alloc");
+  if(CE.pea_combined&&CE.pea_combined.full)add(2,"pea","PEA et PEA-PME : plafond commun atteint",`Tes versements atteignent ${eur(CE.pea_combined.cap,0)}.`,"Voir les repères","rep",null,"aCeil");
   const GA=O.benchmarks.guarantees;
-  if(GA.over.length)add(1,"gar:"+GA.over.map(x=>x.institution+x.label).join(),"Au-delà de la garantie en cas de faillite",GA.over.map(x=>`${E(x.institution)} : ${eur(x.excess,0)} non couverts (${E(x.label)})`).join(", ")+".","Voir les repères","alloc");
+  if(GA.over.length)add(1,"gar:"+GA.over.map(x=>x.institution+x.label).join(),"Au-delà de la garantie en cas de faillite",GA.over.map(x=>`${E(x.institution)} : ${eur(x.excess,0)} non couverts (${E(x.label)})`).join(", ")+".","Voir les repères","rep",null,"aGar");
   const CO=O.benchmarks.concentration;
   if(CO.lines.length)add(3,"conc:"+CO.lines.map(x=>x.name).sort().join(),CO.lines.length>1?`${CO.lines.length} lignes pèsent lourd dans tes placements`:`Une ligne pèse ${pc0(CO.lines[0].pct)} des placements`,
-    `${CO.lines.length>1?CO.lines.map(x=>`${E(x.name)} (${pc0(x.pct)})`).join(", "):E(CO.lines[0].name)}, pour un repère de ${pc0(CO.line_max)} au plus par ligne.`,"Voir les repères","alloc");
-  if(CO.unlisted_over)add(3,"unl",`Le non coté pèse ${pc0(CO.unlisted)} des placements`,`Repère : ${pc0(CO.unlisted_max)} au plus.`,"Voir les repères","alloc");
+    `${CO.lines.length>1?CO.lines.map(x=>`${E(x.name)} (${pc0(x.pct)})`).join(", "):E(CO.lines[0].name)}, pour un repère de ${pc0(CO.line_max)} au plus par ligne.`,"Voir les repères","rep",null,"aConc");
+  if(CO.unlisted_over)add(3,"unl",`Le non coté pèse ${pc0(CO.unlisted)} des placements`,`Repère : ${pc0(CO.unlisted_max)} au plus.`,"Voir les repères","rep",null,"aConc");
   const AL=O.allocation;
   if(AL&&AL.out.length)add(3,"alloc","Allocation hors tolérance",`${AL.rows.filter(r=>r.out).map(r=>`${E(r.cls)} ${pc0(r.pct)} pour ${pc0(r.target)} visés`).join(", ")}. Oriente tes prochains versements vers les classes en retard.`,"Voir l'allocation","alloc");
   return L.sort((a,b)=>a.lvl-b.lvl||a.i-b.i)}
@@ -819,7 +829,7 @@ function todoList(){
     setSnooze(n);todoList();$("#todo h2").focus({preventScroll:true})});
   box.querySelectorAll("[data-g]").forEach(k=>k.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();
     const x=all.find(y=>y.i==k.dataset.g);if(x.go[1])cur=x.go[1];if(x.id=="stale"){AF="check";AQ="";assets()}
-    tab(x.go[0]);if(x.go[0]=="acc")selectAcc();if(x.act=="Voir le barème"){$("#xPar").open=true;$("#xPar").scrollIntoView()}else x.act=="Voir les repères"?$("#aRep").scrollIntoView():scrollTo(0,0)});
+    tab(x.go[0]);if(x.go[0]=="acc")selectAcc();if(x.go[2]){const d=$("#"+x.go[2]).closest("details");d.open=true;d.scrollIntoView()}else scrollTo(0,0)});
   const h=$("#tdH");if(h)h.onclick=()=>{tdLater=!tdLater;todoList();$("#tdH").focus()}}
 
 function render(){
@@ -1547,7 +1557,7 @@ function repTab(){
   const ba=S.band_abs??5,br=S.band_rel??25,nout=al?al.out.length:0;
   rep("aBand",!al?"":nout?"w":"ok",!al?"Fixe d'abord tes cibles":nout?"Hors tolérance : "+al.out.join(", "):"Toutes les classes sont dans la tolérance",al?`${nout} sur ${al.rows.filter(r=>r.target!=null).length}`:"—",
     `<div class="row"><label>Écart en points<input id="aBA" value="${fr(ba)}" inputmode="decimal"></label><label>Écart relatif (%)<input id="aBR" value="${fr(br)}" inputmode="decimal"></label></div>`,
-    `<p class="mut">Règle « 5/25 » : on rééquilibre quand une classe s'écarte de sa cible de plus de 5 points, ou de plus de 25 % de sa cible si c'est moins (±2,5 points pour une cible de 10 %). Entre deux, laisser faire évite des arbitrages inutiles.${nout?" Un versement ponctuel, réparti ci-dessus, remplit d'abord les classes en retard.":""}</p>`);
+    `<p class="mut">Règle « 5/25 » : on rééquilibre quand une classe s'écarte de sa cible de plus de 5 points, ou de plus de 25 % de sa cible si c'est moins (±2,5 points pour une cible de 10 %). Entre deux, laisser faire évite des arbitrages inutiles.${nout?" Un versement ponctuel, réparti dans Allocation, remplit d'abord les classes en retard.":""}</p>`);
   const CO=B.concentration,CE=B.ceilings,lm=S.line_max??10,um=S.unlisted_max??10,nl=CO.lines.length;
   const cv=[nl?`${nl>1?pl(nl,"ligne"):CO.lines[0].name} au-delà de ${pc0(CO.line_max)}`:"",CO.unlisted_over?`non coté à ${pc0(CO.unlisted)}`:""].filter(Boolean).join(" ; ");
   rep("aConc",cv?"w":"ok",cv?cv[0].toUpperCase()+cv.slice(1):CO.top?`Plus grosse ligne : ${CO.top.name}`:"Aucune ligne isolée",nl?pc0(CO.lines[0].pct):CO.top?pc0(CO.top.pct):"—",
@@ -1563,7 +1573,7 @@ function repTab(){
       ${CE.pea_combined?`<li><span>PEA + PEA-PME<small>plafond commun de ${eur(CE.pea_combined.cap,0)} de versements</small></span><b class="${CE.pea_combined.full?"neg":""}">${CE.pea_combined.full?"plein":"reste "+eur(CE.pea_combined.left,0)}</b></li>`:""}</ul>`:
       `<p class="mut">Aucun compte plafonné repéré. Le plafond se devine d'après le type et le nom du compte (Livret A, Livret Bleu, LDDS, LEP, Livret Enfant, PEA, PEA-PME) ; sinon, choisis-le dans la fiche du compte.</p>`}`,
     `${CE.unknown.length?`<p class="mut"><b>Plafond non reconnu, donc non vérifié : ${E(CE.unknown.join(", "))}.</b> Choisis le plafond, ou « aucun plafond », dans la fiche du compte.</p>`:""}
-    <p class="mut">${["livretA","ldds","lep","enfant"].map(k=>LIMITS[k]+" "+lim(k)).join(", ")} : plafonds de versement, les intérêts capitalisés peuvent les dépasser. PEA : ${lim("pea")} de versements ; PEA-PME : ${lim("peapme")}, ensemble avec le PEA. Ces montants se règlent dans Calendrier, « Barème et paramètres ».</p>`);
+    <p class="mut">${["livretA","ldds","lep","enfant"].map(k=>LIMITS[k]+" "+lim(k)).join(", ")} : plafonds de versement, les intérêts capitalisés peuvent les dépasser. PEA : ${lim("pea")} de versements ; PEA-PME : ${lim("peapme")}, ensemble avec le PEA. Ces montants se règlent dans Fiscalité, « Barème et paramètres ».</p>`);
   const GA=B.guarantees,nov=GA.over.length;
   rep("aGar",!GA.rows.length?"":nov?"w":"ok",!GA.rows.length?"Aucun compte concerné":nov?"Au-delà de la garantie : "+GA.over.map(x=>x.institution).join(", "):"Tout est couvert",
     nov?eur(GA.over.reduce((s,x)=>s+x.excess,0),0):"",
@@ -1681,7 +1691,7 @@ let calAll=false;
 /* « Observation » d'un produit structuré que le niveau du jour rappellerait : le titre le dit */
 const calTitle=m=>m.kind=="observation"&&m.likely?m.title.replace(/^Observation/,"Rappel probable"):m.title;
 function calTab(){
-  const ms=O.milestones||[],L=calAll?ms:ms.slice(0,6),nx=ms.find(m=>!m.overdue),late=ms.filter(m=>m.overdue).length,j=n=>n+" jour"+(n>1?"s":"");
+  const ms=O.milestones||[],L=calAll?ms:ms.slice(0,12),nx=ms.find(m=>!m.overdue),late=ms.filter(m=>m.overdue).length,j=n=>n+" jour"+(n>1?"s":"");
   const dans=m=>{const mo=Math.round(m.days/30.44),y=Math.floor(m.days/365.25);return m.overdue?"dépassée":m.days<60?"dans "+j(m.days):mo<24?`dans ${mo} mois`:`dans ${y} ans`};
   $("#calSub").textContent=(nx?`Prochaine date ${dans(nx)}`:ms.length?"Aucune date à venir":"Les dates où la fiscalité de tes comptes s'adoucit, et les échéances à prévoir")+(late?`, ${late} échéance${late>1?"s":""} dépassée${late>1?"s":""}`:"")+".";
   $("#tCal").innerHTML=L.map(m=>{
@@ -1691,7 +1701,7 @@ function calTab(){
       ${p==null?`<div class="nov"></div>`:`<div class="voie" title="depuis le ${fdate(m.start)}"><i style="width:${(p*100).toFixed(1)}%"></i>${st.replace('style="',`style="left:clamp(27px,${(p*100).toFixed(1)}%,calc(100% - 27px));`)}</div>`}
       <div class="ln dt"><span>${fdate(m.date)}</span><span>${m.overdue||m.days<=183?`<b>${dans(m)}</b>`:dans(m)}</span></div><p>${E(m.detail)}</p></li>`}).join("");
   $("#calNote").innerHTML=!ms.length?"Aucune date à venir. Les seuils se calculent depuis la date d'ouverture des PEA, assurances-vie et SCPI ; ajoute les échéances dans « Actifs et cours » ou dans la fiche d'un compte.":
-    (ms.length>6?`<button class="link" id="bCal">${calAll?"Afficher les 6 premières":`Voir les ${ms.length} dates`}</button><br>`:"")+"La jauge part de l'ouverture du compte, ou du début du produit ou du crédit.";
+    (ms.length>12?`<button class="link" id="bCal">${calAll?"Afficher les 12 premières":`Voir les ${ms.length} dates`}</button><br>`:"")+"La jauge part de l'ouverture du compte, ou du début du produit ou du crédit. Les règles de chaque placement sont dans <a href=\"#tax\" onclick=\"tab('tax');scrollTo(0,0);return false\" style=\"color:inherit\">Fiscalité</a>.";
   if($("#bCal"))$("#bCal").onclick=()=>{calAll=!calAll;calTab();$("#bCal").focus()};
 }
 function taxTab(){
@@ -1979,7 +1989,7 @@ function opDialog(kind,pre,fill={}){
 }
 /* L'adresse suit la page (#perf) et le compte ouvert (#acc:pea) : recharger, revenir en arrière
    et ouvrir une page dans un nouvel onglet fonctionnent. */
-const PAGES=[...document.querySelectorAll("#nav a")].map(a=>a.dataset.t);
+const PAGES=[...document.querySelectorAll("#nav a")].map(a=>a.dataset.t).concat("assets"); /* « Actifs et cours » : seconde vue de « Relevés et cours » */
 let page="over";
 const addr=()=>"#"+page+(page=="acc"&&cur?":"+encodeURIComponent(cur):"");
 function tab(t,push=true){
@@ -1987,8 +1997,8 @@ function tab(t,push=true){
   const moved=t!=page;page=t;
   if(push&&moved)history.pushState(null,"",addr());
   document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hide",s.id!="t_"+t));
-  document.querySelectorAll("#nav a").forEach(a=>{const on=a.dataset.t==t;a.classList.toggle("on",on);on?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current");
-    if(on){document.title=t=="over"?"Cairn":a.textContent.trim()+" · Cairn";if(!SIDE.matches)$("#nav").scrollLeft=a.offsetLeft-$("#nav").offsetLeft-60}});
+  document.querySelectorAll("#nav a").forEach(a=>{const on=a.dataset.t==(t=="assets"?"stmt":t);a.classList.toggle("on",on);on?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current");
+    if(on){document.title=t=="over"?"Cairn":({stmt:"Relevés",assets:"Actifs et cours"}[t]||a.textContent.trim())+" · Cairn";if(!SIDE.matches)$("#nav").scrollLeft=a.offsetLeft-$("#nav").offsetLeft-60}});
   if(t=="over"&&O&&O.accounts.length){prof();cairn()}if(t=="proj"&&O)projChart()}
 /* page et compte lus dans l'adresse : à l'ouverture, et avec Précédent ou Suivant */
 function route(){
@@ -1997,15 +2007,18 @@ function route(){
   tab(t||"over",false);if(O)selectAcc()}
 addEventListener("popstate",route);
 document.querySelectorAll("#nav a").forEach(a=>a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();tab(a.dataset.t);scrollTo(0,0)});
+document.querySelectorAll(".vues button").forEach(b=>b.onclick=()=>{tab(b.dataset.v);$(`#t_${b.dataset.v} .vues .on`).focus({preventScroll:true})});
 $(".brand").onclick=e=>{e.preventDefault();tab("over");scrollTo(0,0)};
+const navEdge=()=>{const n=$("#nav"),x=n.scrollLeft,m=n.scrollWidth-n.clientWidth;n.classList.toggle("l",!SIDE.matches&&x>4);n.classList.toggle("r",!SIDE.matches&&x<m-4)};
+$("#nav").addEventListener("scroll",navEdge,{passive:true});addEventListener("resize",navEdge);document.fonts.ready.then(navEdge);navEdge();
 const topbar=()=>$("header").classList.toggle("top",scrollY<8);addEventListener("scroll",topbar,{passive:true});topbar();
 route();
 $("#bAdd").onclick=()=>opDialog("deposit");
 /* ---------- recherche (⌘K) : pages, comptes, actifs, biens, actions, et phrases comme « versement 200 pea » ---------- */
 const plain=t=>String(t).toLowerCase().normalize("NFD").replace(/\p{M}/gu,""),wordsOf=t=>plain(t).split(/[^a-z0-9]+/).filter(Boolean);
 const hits=(q,t)=>{const h=wordsOf(t);return q.every(w=>h.some(x=>x.startsWith(w)))};
-const KEYS={over:"accueil patrimoine cairn a traiter",perf:"indice frais revenus dividendes msci",immo:"biens credits prets maison appartement",alloc:"cible reperes plafonds garanties concentration precaution",
-  proj:"objectif simulation futur hypotheses",tax:"fiscalite impots echeances dates bareme plafonds taux garanties",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques"};
+const KEYS={over:"accueil patrimoine cairn a traiter",perf:"indice frais revenus dividendes msci",immo:"biens credits prets maison appartement",alloc:"cible repartir versement",rep:"plafonds garanties concentration precaution reequilibrage horizon faillite",
+  proj:"objectif simulation futur hypotheses",cal:"echeances dates",tax:"impots bareme plafonds taux garanties regles net",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques"};
 const goAcc=id=>{cur=id;tab("acc");selectAcc();scrollTo(0,0)};
 /* « retrait 1 250,50 livret » : verbe, montant, puis un compte (ou un actif pour un cours). Vide si la phrase n'est pas comprise. */
 function phrase(txt){
@@ -2031,7 +2044,7 @@ function findAll(txt){
     ["Actifs",A.assets.map(a=>{const h=O.accounts.filter(c=>c.positions.some(p=>p.asset==a.id)).map(c=>c.name);
       return[a.name,[a.cls,h.length?"dans "+h.join(", "):"non détenu"].join(", "),a.price==null?"":a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price)+" €",a.isin||"",()=>{AF="all";AQ=a.name;OPEN.add("a"+a.id);tab("assets");assets();scrollTo(0,0)}]})],
     ["Biens et crédits",[...wl.properties,...wl.loans].map(p=>[p.name,"","","immobilier",()=>{tab("immo");scrollTo(0,0)}])],
-    ["Pages",[...document.querySelectorAll("#nav a")].map(a=>[[...a.childNodes].filter(n=>n.nodeType==3).map(n=>n.data).join("").trim(),"","","page "+KEYS[a.dataset.t],()=>{tab(a.dataset.t);scrollTo(0,0)}])]];
+    ["Pages",[...document.querySelectorAll("#nav a")].flatMap(a=>a.dataset.t=="stmt"?[["Relevés","stmt"],["Actifs et cours","assets"]]:[[[...a.childNodes].filter(n=>n.nodeType==3).map(n=>n.data).join("").trim(),a.dataset.t]]).map(([l,t])=>[l,"","","page "+KEYS[t],()=>{tab(t);scrollTo(0,0)}])]];
   /* le nom d'abord, puis le détail et les mots-clés ; les groupes suivent leur meilleur résultat */
   const rank=i=>plain(i[0]).startsWith(plain(txt).trim())?0:hits(q,i[0])?1:2;
   if(!q.length)return[["Actions",G[0][1].slice(0,5)],["Comptes",G[1][1].slice(0,6)]].map(([t,l])=>[t,l.map(([l,s,r,,run])=>({l,s,r,run}))]).filter(g=>g[1].length);

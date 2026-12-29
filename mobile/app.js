@@ -362,7 +362,7 @@ function alerts() {
   });
   const RA = O.rates;
   if (RA && RA.due) add(2, "Barème à vérifier", RA.due == "year" ? `Barème à vérifier pour ${RA.change.slice(0, 4)}` : "Livrets réglementés : taux et plafonds à vérifier",
-    (RA.due == "year" ? `Impôts, plafonds et garanties ont été vérifiés le ${fdate(RA.checked)}.` : `Ils ont pu changer le ${fdate(RA.change)}.`) + " À contrôler sur l'ordinateur, page Calendrier.");
+    (RA.due == "year" ? `Impôts, plafonds et garanties ont été vérifiés le ${fdate(RA.checked)}.` : `Ils ont pu changer le ${fdate(RA.change)}.`) + " À contrôler sur l'ordinateur, page Fiscalité.");
   const old = ((O.wealth && O.wealth.properties) || []).filter(p => p.stale).map(p => p.name);
   if (old.length) add(3, "Immobilier", old.length > 1 ? `${old.length} biens à réestimer` : `${old[0]} : valeur à réestimer`, `${old.length > 1 ? names(old) + " : dernière" : "Dernière"} estimation il y a plus d'un an.`);
   const B = O.benchmarks;
@@ -754,7 +754,7 @@ function bindProjection() {
 /* Repères usuels : mêmes verdicts que repTab() dans index.html, en lecture seule. Les réglages (dépenses, année du
    besoin, seuils) se font sur l'ordinateur. st : "ok" dans le repère, "w" à voir, "" non évalué. */
 function repChecks() {
-  const B = O.benchmarks, S = (O.settings && O.settings.targets) || {}, AL = O.allocation, here = note("Se règle dans l'onglet Allocation, sur l'ordinateur."), R = [];
+  const B = O.benchmarks, S = (O.settings && O.settings.targets) || {}, AL = O.allocation, here = note("Se règle dans la page Repères, sur l'ordinateur."), R = [];
   const add = (st, t, verdict, key, body) => R.push({st, t, verdict, key, body});
   /* épargne de précaution */
   const C = B.cushion, mo = C.months, miss = mo == null ? 0 : C.keep - C.value, nm = nf(0).format(C.keep_months), w = x => Math.min(100, x / 12 * 100), bad = miss > 0.5;
@@ -810,7 +810,7 @@ function allocation() {
   let h;
   if (!A) {
     const e = entries(O.by_class), tot = e.reduce((s, [, v]) => s + v, 0) || 1;
-    h = fig("Allocation", pl(e.length, "classe"), "Aucune cible fixée") + note("Les cibles se règlent dans l'onglet Allocation, sur l'ordinateur.") + e.map(([k, v]) => row(k, v / tot, null, Math.max(e[0][1] / tot, .01), eur(v))).join("");
+    h = fig("Allocation", pl(e.length, "classe"), "Aucune cible fixée") + note("Les cibles se règlent dans la page Allocation, sur l'ordinateur.") + e.map(([k, v]) => row(k, v / tot, null, Math.max(e[0][1] / tot, .01), eur(v))).join("");
   } else {
     const rows = A.rows.filter(r => r.target != null), free = A.rows.filter(r => r.target == null), no = A.out ? A.out.length : 0, max = Math.max(...rows.flatMap(r => [r.pct, r.target]), .01) * 1.08, S = (O.settings && O.settings.targets) || {};
     h = fig("Allocation cible", no ? `${no} sur ${rows.length}` : "Dans la cible", no ? (no > 1 ? "classes hors tolérance" : "classe hors tolérance") : `${pl(rows.length, "classe")} dans la tolérance`, no ? "warn" : "pos") +
