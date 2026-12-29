@@ -1233,12 +1233,12 @@ function stmtMode(a){
 function addPosition(a){
   const opts=A.assets.map(x=>`<option value="${E(x.id)}">${E(x.name)} ${x.isin?"("+E(x.isin)+")":""}</option>`).join("");
   $("#opForm").innerHTML=`<h2>Ajouter un actif à ${E(a.name)}</h2><div class="row"><label>Actif<select id="fA">${opts}</select></label>
-  <label>Parts<input id="fQ" inputmode="decimal"></label><label>Cours<input id="fP" inputmode="decimal"></label><label>PRU<input id="fC" inputmode="decimal"></label></div>
+  <label>Parts<input id="fQt" inputmode="decimal"></label><label>Cours<input id="fP" inputmode="decimal"></label><label>PRU<input id="fC" inputmode="decimal"></label></div>
   <p class="sub">L'actif n'existe pas encore ? Crée-le d'abord avec « + Opération », type « Nouvel actif ».</p>
   <div class="row"><button class="btn p" id="fOk" value="ok">Ajouter l'actif</button><button class="btn" value="cancel">Annuler</button></div>`;
   $("#dlg").showModal();
   $("#fOk").onclick=async ev=>{ev.preventDefault();const cur=a.positions.map(p=>({asset:p.asset,qty:p.qty,price:"",avg_cost:p.avg_cost}));
-    cur.push({asset:$("#fA").value,qty:$("#fQ").value,price:$("#fP").value,avg_cost:$("#fC").value});
+    cur.push({asset:$("#fA").value,qty:$("#fQt").value,price:$("#fP").value,avg_cost:$("#fC").value});
     await sendDlg($("#fOk"),{type:"statement",account:a.id,date:O.today,positions:cur},"Actif ajouté")};
 }
 /* État du dernier cours : « ok AAAA-MM-JJ source » ou « échec AAAA-MM-JJ : raisons ». Court ici, complet au survol ou au clic. */
@@ -1436,7 +1436,7 @@ function exportDialog(){
   <label style="flex:1">Confirmation<input type="password" id="xP2" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label></div>
   <div class="row pwopt"><label class="chk"><input type="checkbox" id="xS"> Afficher les deux saisies</label><button class="link" type="button" id="xG">Proposer une phrase de passe</button></div>`
   :`<p class="hint">Chiffrement indisponible dans ce navigateur : ouvre le tableau de bord à l'adresse 127.0.0.1 ou localhost.</p>`}
-  <div class="row">${ok?`<button class="btn p" id="xOk" value="ok">Exporter chiffré</button>`:""}<button class="btn" value="cancel">Annuler</button></div>
+  <div class="row">${ok?`<button class="btn p" id="xEnc" value="ok">Exporter chiffré</button>`:""}<button class="btn" value="cancel">Annuler</button></div>
   <p class="note">Au besoin : <a class="link" href="/api/export" download id="xRaw">export sans chiffrement</a>, en JSON lisible. Garde-le hors des clouds non chiffrés.</p>`;
   $("#dlg").showModal();
   const done=()=>api("/api/exported",{}).then(load).catch(()=>toast("Export fait, mais sa date n'a pas pu être notée"));
@@ -1445,7 +1445,7 @@ function exportDialog(){
   const show=v=>{$("#xP").type=$("#xP2").type=v?"text":"password";$("#xS").checked=v};
   $("#xS").onchange=e=>show(e.target.checked);
   $("#xG").onclick=()=>{$("#xP").value=$("#xP2").value=genPass();show(true);$("#xP").select()};
-  $("#xOk").onclick=async ev=>{ev.preventDefault();const p=$("#xP").value.trim(),b=ev.target;
+  $("#xEnc").onclick=async ev=>{ev.preventDefault();const p=$("#xP").value.trim(),b=ev.target;
     if(p.length<12){toast("Phrase de passe trop courte : 12 caractères au moins");return}
     if(p!=$("#xP2").value.trim()){toast("Les deux saisies diffèrent");return}
     b.disabled=true;b.textContent="Chiffrement…";
@@ -1493,9 +1493,9 @@ async function restoreAsk(d,what,day){
   $("#opForm").innerHTML=`<h2>Remplacer tes données ?</h2><p class="sub">Par ${what}${day?`, exporté le ${fdate(day)}`:""}.</p>
     <table class="vs2"><tr><th></th><th>Aujourd'hui</th><th>Après</th></tr>${row("Comptes",x=>x.accounts+(x.closed?` et ${x.closed} clôturé${x.closed>1?"s":""}`:""))}${row("Mouvements",x=>x.flows)}${row("Patrimoine",x=>eur(x.total,0))}${row("Dernière photo",x=>x.last?fdate(x.last):"—")}</table>
     <p class="note">Ce qui a été enregistré depuis disparaît, cours et photos compris. Tes données actuelles sont copiées avant : tu pourras y revenir par la première ligne des copies automatiques.</p>
-    <div class="row"><button class="btn p" id="rGo" value="ok">Remplacer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
+    <div class="row"><button class="btn p" id="rsGo" value="ok">Remplacer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
   $("#dlg").showModal();
-  $("#rGo").onclick=async ev=>{ev.preventDefault();const b=$("#rGo");if(b.disabled)return;b.disabled=true;
+  $("#rsGo").onclick=async ev=>{ev.preventDefault();const b=$("#rsGo");if(b.disabled)return;b.disabled=true;
     try{await api("/api/restore",d)}catch(e){toast("Erreur : "+e.message);b.disabled=false;return}
     $("#dlg").close();toast("Données restaurées");RV={};RVok={};cur=null;try{await load()}catch(e){toast("Restauré : recharge la page pour l'afficher")}}}
 /* Un mois type : les versements actifs, regroupés par jour ; une étiquette qui en toucherait une autre descend d'un rang. */

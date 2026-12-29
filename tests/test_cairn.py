@@ -180,6 +180,15 @@ class T(unittest.TestCase):
         "settings.projection.retire_return",
     )
 
+    def test_ids_are_unique(self):
+        """Un identifiant en double attache l'action d'un bouton à un autre. Seules exceptions : les formulaires de #opForm
+        ou de #oBody, qui se remplacent et ne sont jamais présents ensemble."""
+        import re, collections
+        with open(os.path.join(ROOT, "index.html"), encoding="utf-8") as f:
+            ids = collections.Counter(re.findall(r'\bid="([\w-]+)"', f.read()))
+        exclusive = {"iD", "iM", "iK", "iS", "iN", "iB", "oA", "oM", "oD", "oAs"}
+        self.assertEqual(sorted(k for k, n in ids.items() if n > 1 and k not in exclusive and not k.endswith("-")), [])
+
     def test_mobile_reads_fields_present_in_export(self):
         """Contrat export ↔ version mobile : chaque champ que mobile/app.js lit existe dans 'view'."""
         import re
