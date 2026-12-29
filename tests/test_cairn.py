@@ -170,6 +170,14 @@ class T(unittest.TestCase):
         "wealth.properties[].share", "wealth.properties[].stale", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
         "wealth.properties[].debt", "wealth.loans[].id", "wealth.loans[].first", "wealth.loans[].name", "wealth.loans[].rate", "wealth.loans[].share", "wealth.loans[].end",
         "wealth.loans[].balance", "wealth.loans[].monthly",
+        "month.date", "month.delta", "month.split.deposits", "month.split.gain", "month.split.paid_out", "month.split.other",
+        *("years[]." + k for k in "year partial est deposits withdrawals income start end gain since rate".split()),
+        *("years[].accounts[]." + k for k in "name tracked est deposits withdrawals income start end gain since".split()),
+        *("retirement." + k for k in "start now months years spend pension income pension_start wait tax draw max_years undated".split()),
+        *("retirement.points[]." + k for k in "m month mid low high crash".split()),
+        *("retirement.locked[]." + k for k in "name month value".split()),
+        *("retirement.scenarios.%s.%s" % (s, k) for s in ("mid", "low", "high", "crash") for k in "start months until covers stuck spend".split()),
+        "settings.projection.retire_return",
     )
 
     def test_mobile_reads_fields_present_in_export(self):
@@ -179,7 +187,9 @@ class T(unittest.TestCase):
         code = ("import cairn;c=cairn.connect();cairn.update_benchmark(c);"
                 "cairn.do_op(c,{'type':'settings','key':'targets','value':{'targets':{'Actions':50,'Fonds euros':30,'Immobilier':20},"
                 "'expenses':2000,'horizon':2040}});"
-                "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':100000}});"
+                "cairn.do_op(c,{'type':'settings','key':'projection','value':{'goal':100000,'retire_year':2035,'pension':500}});"
+                "cairn.do_op(c,{'type':'editaccount','account':'per','maturity':'2050-06-01'});"
+                "c.execute(\"INSERT OR REPLACE INTO snapshots(date,total,tracked_value,tracked_invested) VALUES('2026-05-10',100,90,80)\");c.commit();"
                 "cairn.do_op(c,{'type':'income','account':'scpi','date':'2026-03-01','amount':20,'kind':'scpi','dest':'out'});"
                 "cairn.do_op(c,{'type':'valuations','date':'2026-06-15','rows':[{'kind':'cash','account':'livret','value':5000}]});"
                 "cairn.do_op(c,{'type':'saveproperty','name':'Maison','usage':'principale','value':300000});"

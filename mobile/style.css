@@ -74,6 +74,9 @@ main{max-width:560px;margin:0 auto;outline:none;transition:transform .24s ease-o
 .big{font-size:50px;line-height:1.15;font-weight:500;letter-spacing:-.035em;white-space:nowrap}
 .big.long{font-size:38px;line-height:1.5}
 .fs{min-height:21px}
+.m30{margin:4px 0 10px;font-size:14px;color:var(--mut)}
+button.go{width:100%;text-align:left}button.go>b{font-weight:500}
+#sheetB .fig+.cap{margin-top:18px}
 #home .fs,#proj .fs{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .head h1{font-size:34px;line-height:1.15;font-weight:500;letter-spacing:-.025em}
 .head{margin-bottom:12px}
