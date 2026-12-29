@@ -360,6 +360,9 @@ function alerts() {
       : add(2, obs ? "Rappel probable" : "Échéance proche", `${obs ? m.title.replace(/^Observation/, "Rappel probable") : m.title}, le ${fdate(m.date)}`,
         `${E(m.account)}, ${delay(m.date)}. ${txt(obs ? m.detail.replace(/^Rappel probable : (.)/, (_, c) => c.toUpperCase()) : m.detail)}`, cal);
   });
+  const RA = O.rates;
+  if (RA && RA.due) add(2, "Barème à vérifier", RA.due == "year" ? `Barème à vérifier pour ${RA.change.slice(0, 4)}` : "Livrets réglementés : taux et plafonds à vérifier",
+    (RA.due == "year" ? `Impôts, plafonds et garanties ont été vérifiés le ${fdate(RA.checked)}.` : `Ils ont pu changer le ${fdate(RA.change)}.`) + " À contrôler sur l'ordinateur, page Calendrier.");
   const old = ((O.wealth && O.wealth.properties) || []).filter(p => p.stale).map(p => p.name);
   if (old.length) add(3, "Immobilier", old.length > 1 ? `${old.length} biens à réestimer` : `${old[0]} : valeur à réestimer`, `${old.length > 1 ? names(old) + " : dernière" : "Dernière"} estimation il y a plus d'un an.`);
   const B = O.benchmarks;
@@ -785,11 +788,11 @@ function repChecks() {
     (pc ? line("PEA et PEA-PME", pc.full ? "plein" : "reste " + eur(pc.left), `Plafond commun de ${eur(pc.cap)} de versements`, "", "", pc.full ? "neg" : "") : "") +
     note(nu ? `Plafond non reconnu, donc non vérifié : ${E(CE.unknown.join(", "))}. Il se choisit dans la fiche du compte, sur l'ordinateur.` : ""));
   /* garanties */
-  const GA = B.guarantees, nov = GA.over.length;
+  const GA = B.guarantees, nov = GA.over.length, G = (O.settings && O.settings.limits) || {g_depots: 1e5, g_livrets: 1e5, g_titres: 7e4, g_fgap: 7e4};  // absents d'un export plus ancien
   add(!GA.rows.length ? "" : nov ? "w" : "ok", "Garantie en cas de faillite", !GA.rows.length ? "Aucun compte concerné" : nov ? "Au-delà : " + GA.over.map(x => x.institution).join(", ") : "Tout est couvert", nov ? eur(GA.over.reduce((t, x) => t + x.excess, 0)) : "",
     GA.rows.map(x => line(E(x.institution), x.excess > 0.5 ? eur(x.excess) : eur(x.value), `${E(x.label)} : ${eur(x.cap)}${x.people.length > 1 ? " par personne" : ""}, ${E(x.accounts.join(", "))}` + (x.known ? "" : ". Établissement à saisir") +
       (x.people.length > 1 || x.people[0].who != "me" ? ". " + x.people.map(q => `${E(q.label)} ${eur(q.value)}${q.excess > 0.5 ? ` (${eur(q.excess)} non couverts)` : ""}`).join(", ") : ""), x.excess > 0.5 ? "non couverts" : "", "neg", x.excess > 0.5 ? "neg" : "")).join("") +
-    note("Par personne et par établissement : 100 000 € pour les dépôts, 100 000 € de plus pour Livret A, LDDS et LEP ensemble, 70 000 € pour les titres d'une banque, 70 000 € pour les contrats d'un même assureur.") +
+    note(`Par personne et par établissement : ${eur(G.g_depots)} pour les dépôts, ${eur(G.g_livrets)} de plus pour Livret A, LDDS et LEP ensemble, ${eur(G.g_titres)} pour les titres d'une banque, ${eur(G.g_fgap)} pour les contrats d'un même assureur.`) +
     note(GA.missing.length ? `Sans établissement saisi, chaque compte est compté seul (${E(GA.missing.join(", "))}) : il se renseigne dans la fiche du compte, sur l'ordinateur.` : ""));
   return R;
 }

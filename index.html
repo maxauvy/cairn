@@ -303,6 +303,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .biens .lk{display:flex;gap:18px}
 #t_immo .key{font-size:14px;margin-top:20px}.key i.sw.r{background:var(--ref)}
 .net{text-align:right}.net b{display:block;font-size:clamp(32px,4vw,44px);line-height:1.1;font-weight:500;letter-spacing:-.035em}.net span{font-size:14px;color:var(--mut)}
+#xPar h3{margin:0 0 4px;font-size:17px;font-weight:500}#xPar .sub{margin:0 0 14px}#xPar .duo2{padding-bottom:28px}#xChk{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}#xChk p{flex:1 1 300px;margin:0;font-size:14px}#xChk a{color:inherit;text-underline-offset:3px}
 #xPar{margin-top:20px;border-bottom:1px solid var(--line)}
 .tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 .fchips{display:flex;flex-wrap:wrap;gap:8px}
@@ -636,9 +637,11 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   <div class="part"><div class="head" style="align-items:end"><div><h2>Si tu retirais tout aujourd'hui</h2>
       <p class="sub" style="margin-bottom:0">Ce que rapporterait la clôture de chaque compte, impôts déduits.</p></div><div class="net" id="xNet"></div></div>
     <div class="scroll"><table id="tTax"></table></div>
-    <p class="note">Estimation simplifiée, fiscalité 2026 (loi de finances et LFSS 2026), sans report de moins-values ni situation personnelle détaillée. Ce n'est pas un conseil fiscal.</p>
-    <details class="fold" id="xPar"><summary>Paramètres fiscaux<span id="xSum"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary>
-      <div class="duo2"><div><div class="hyp" id="xForm"></div></div><div class="hyp" id="xRates"></div></div></details></div>
+    <p class="note">Estimation simplifiée, d'après le barème réglé ci-dessous, sans report de moins-values ni situation personnelle détaillée. Ce n'est pas un conseil fiscal.</p>
+    <details class="fold" id="xPar"><summary>Barème et paramètres<span id="xSum"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary>
+      <div class="duo2"><div><div class="hyp" id="xForm"></div></div><div class="hyp" id="xRates"></div></div>
+      <div><h3>Plafonds et garanties (€)</h3><p class="sub">Les garanties s'entendent par personne et par établissement. Un champ vidé reprend la valeur fournie avec Cairn.</p><div class="hyp" id="xLim"></div></div>
+      <div id="xChk"></div></details></div>
   <div class="part guide" id="guide"><h2>Les règles par placement</h2>
     <p class="sub">En vigueur en 2026, pour un particulier résidant en France. Elles sont simplifiées : pour une décision importante, vérifie ta situation sur les sources citées en bas.</p>
     <details><summary>PEA (plan d'épargne en actions)<span>5 ans</span></summary><ul>
@@ -664,6 +667,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <li>Des parts de SCPI logées dans une assurance-vie suivent la fiscalité de l'assurance-vie.</li></ul></details>
     <details><summary>Livrets<span>exonérés</span></summary><ul>
       <li>Livret A (plafond de 22 950 €), LDDS (12 000 €) et LEP (10 000 €) : intérêts exonérés d'impôt et de prélèvements sociaux. Le taux du Livret A et du LDDS est de 1,7 % depuis le 1<sup>er</sup> août 2026.</li>
+      <li>Le gouvernement a annoncé un plafond du Livret A relevé au 1<sup>er</sup> février 2027, entre 25 000 et 30 000 €. Le montant n'était pas fixé fin décembre 2026 : corrige-le dans « Barème et paramètres » une fois publié.</li>
       <li>Les livrets bancaires ordinaires ne sont pas exonérés : leurs intérêts sont imposés à la flat tax de 31,4 %. C'est aussi le cas du Livret Enfant du Crédit Mutuel (jusqu'à 11 ans, plafond de 1 600 €).</li></ul></details>
     <details><summary>Compte à terme<span>flat tax</span></summary><ul>
       <li>Le capital est bloqué pour une durée et à un taux fixés à l'ouverture. Les intérêts sont en général versés à l'échéance.</li>
@@ -780,6 +784,8 @@ function todos(){
   (O.milestones||[]).filter(m=>(m.overdue||m.days<=183)&&(m.kind!="observation"||m.likely)).forEach(m=>
     m.overdue?add(1,`ms:${m.account_id||m.account}:${m.kind}:${m.date}`,`Échéance dépassée : ${m.title}`,`${E(m.account)}, le ${fdate(m.date)}. Mets à jour le compte d'après ton dernier relevé.`,"Ouvrir le compte","acc",m.account_id):
       add(2,`ms:${m.account_id||m.account}:${m.kind}:${m.date}`,`${m.kind=="observation"?m.title.replace(/^Observation/,"Rappel probable"):m.title}, le ${fdate(m.date)}`,`${E(m.account)}. ${E(m.kind=="observation"?m.detail.replace(/^Rappel probable : (.)/,(_,c)=>c.toUpperCase()):m.detail)}`,"Voir le calendrier","tax"));
+  const RA=O.rates;
+  if(RA.due)add(2,"rates:"+RA.change,RA.due=="year"?`Barème à vérifier pour ${RA.change.slice(0,4)}`:"Livrets réglementés : taux et plafonds à vérifier",RA.due=="year"?`Impôts, plafonds et garanties ont été vérifiés le ${fdate(RA.checked)}. Contrôle-les, puis confirme.`:`Ils ont pu changer le ${fdate(RA.change)}.`,"Voir le barème","tax");
   const old=O.wealth.properties.filter(p=>p.stale).map(p=>p.name);
   if(old.length)add(3,"immo:"+old.join(),old.length>1?`${old.length} biens à réestimer`:`${old[0]} : valeur à réestimer`,`${old.length>1?names(old)+" : dernière":"Dernière"} estimation il y a plus d'un an.`,old.length>1?"Voir les biens":"Voir le bien","immo");
   const CE=O.benchmarks.ceilings;
@@ -813,7 +819,7 @@ function todoList(){
     setSnooze(n);todoList();$("#todo h2").focus({preventScroll:true})});
   box.querySelectorAll("[data-g]").forEach(k=>k.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();
     const x=all.find(y=>y.i==k.dataset.g);if(x.go[1])cur=x.go[1];if(x.id=="stale"){AF="check";AQ="";assets()}
-    tab(x.go[0]);if(x.go[0]=="acc")selectAcc();x.act=="Voir les repères"?$("#aRep").scrollIntoView():scrollTo(0,0)});
+    tab(x.go[0]);if(x.go[0]=="acc")selectAcc();if(x.act=="Voir le barème"){$("#xPar").open=true;$("#xPar").scrollIntoView()}else x.act=="Voir les repères"?$("#aRep").scrollIntoView():scrollTo(0,0)});
   const h=$("#tdH");if(h)h.onclick=()=>{tdLater=!tdLater;todoList();$("#tdH").focus()}}
 
 function render(){
@@ -1122,7 +1128,7 @@ function accDetail(){
     <label>${a.kind=="PER"?"Départ à la retraite prévu":"Échéance du compte"}<input type="date" id="selMat" value="${a.maturity||""}" title="${a.kind=="Tontine"?"date de dénouement":a.kind=="CAT"?"date d'échéance du compte à terme":"laisser vide si le compte n'a pas d'échéance"}"></label>
     ${a.kind=="CAT"?`<label>Retrait sans pénalité à chaque anniversaire<select id="selAn" title="contrat renouvelé chaque année, dont on peut sortir à chaque date anniversaire"><option value="0" ${!a.anniv_exit?"selected":""}>non</option><option value="1" ${a.anniv_exit?"selected":""}>oui</option></select></label>`:""}
     ${["Livret","PEA"].includes(a.kind)?(()=>{const g=(O.benchmarks.ceilings.rows.find(r=>r.id==a.id&&r.guessed)||{}).label,
-      o=a.kind=="PEA"?[["pea","PEA (150 000 € de versements)"],["peapme","PEA-PME (225 000 €, avec le PEA)"]]:[["livretA","Livret A (22 950 €)"],["ldds","LDDS (12 000 €)"],["lep","LEP (10 000 €)"],["enfant","Livret Enfant (1 600 €)"]];
+      o=a.kind=="PEA"?[["pea",`PEA (${lim("pea")} de versements)`],["peapme",`PEA-PME (${lim("peapme")}, avec le PEA)`]]:["livretA","ldds","lep","enfant"].map(k=>[k,`${LIMITS[k]} (${lim(k)})`]);
       return `<label>Plafond réglementaire<select id="selCe"><option value="" ${!a.ceiling?"selected":""}>automatique (${g?"deviné : "+E(g):"aucun deviné"})</option>${o.map(([v,l])=>`<option value="${v}" ${a.ceiling==v?"selected":""}>${l}</option>`).join("")}<option value="none" ${a.ceiling=="none"?"selected":""}>aucun plafond</option></select></label>`})():""}
     ${a.kind=="Livret"?`<label>Taux annuel brut (%)<input id="selRa" value="${a.rate==null?"":fr(a.rate)}" placeholder="celui de la projection" inputmode="decimal" title="utilisé par la projection jusqu'à l'échéance du compte ; vide : rendement supposé de la classe Livrets">${a.rate!=null&&a.rate_net<a.rate?`<small>${fr(Math.round(a.rate_net*100)/100)} % après flat tax</small>`:""}</label>`:""}
     <label>Établissement<input id="selIn" value="${E(a.institution||"")}" list="instList" placeholder="banque ou assureur" title="les comptes d'un même établissement partagent la même garantie en cas de faillite"></label>
@@ -1557,12 +1563,12 @@ function repTab(){
       ${CE.pea_combined?`<li><span>PEA + PEA-PME<small>plafond commun de ${eur(CE.pea_combined.cap,0)} de versements</small></span><b class="${CE.pea_combined.full?"neg":""}">${CE.pea_combined.full?"plein":"reste "+eur(CE.pea_combined.left,0)}</b></li>`:""}</ul>`:
       `<p class="mut">Aucun compte plafonné repéré. Le plafond se devine d'après le type et le nom du compte (Livret A, Livret Bleu, LDDS, LEP, Livret Enfant, PEA, PEA-PME) ; sinon, choisis-le dans la fiche du compte.</p>`}`,
     `${CE.unknown.length?`<p class="mut"><b>Plafond non reconnu, donc non vérifié : ${E(CE.unknown.join(", "))}.</b> Choisis le plafond, ou « aucun plafond », dans la fiche du compte.</p>`:""}
-    <p class="mut">Livret A 22 950 €, LDDS 12 000 €, LEP 10 000 €, Livret Enfant 1 600 € : plafonds de versement, les intérêts capitalisés peuvent les dépasser. PEA : 150 000 € de versements ; PEA-PME : 225 000 €, ensemble avec le PEA.</p>`);
+    <p class="mut">${["livretA","ldds","lep","enfant"].map(k=>LIMITS[k]+" "+lim(k)).join(", ")} : plafonds de versement, les intérêts capitalisés peuvent les dépasser. PEA : ${lim("pea")} de versements ; PEA-PME : ${lim("peapme")}, ensemble avec le PEA. Ces montants se règlent dans Calendrier, « Barème et paramètres ».</p>`);
   const GA=B.guarantees,nov=GA.over.length;
   rep("aGar",!GA.rows.length?"":nov?"w":"ok",!GA.rows.length?"Aucun compte concerné":nov?"Au-delà de la garantie : "+GA.over.map(x=>x.institution).join(", "):"Tout est couvert",
     nov?eur(GA.over.reduce((s,x)=>s+x.excess,0),0):"",
     `${GA.rows.length?`<ul class="lst">${GA.rows.map(x=>`<li><span>${E(x.institution)}${x.known?"":' <span class="tag w">établissement à saisir</span>'}<small>${E(x.label)} : ${eur(x.cap,0)}${x.people.length>1?" par personne":""} · ${E(x.accounts.join(", "))}${x.people.length>1||x.people[0].who!="me"?"<br>"+x.people.map(p=>`${p.label} ${eur(p.value,0)}${p.excess>0.5?` (${eur(p.excess,0)} au-delà)`:""}`).join(" · "):""}</small></span><b class="${x.excess>0.5&&x.scheme!="titres"?"neg":""}">${eur(x.value,0)}${x.excess>0.5?`<small>${eur(x.excess,0)} au-delà</small>`:""}</b></li>`).join("")}</ul>`:""}`,
-    `<p class="mut">Par personne et par établissement : 100 000 € pour les dépôts (comptes, livrets, comptes à terme, espèces d'un PEA ou d'un compte-titres tenu par une banque), 100 000 € de plus pour Livret A, LDDS et LEP ensemble, 70 000 € pour les contrats d'un même assureur (assurance-vie, PER assurantiel, tontine). Un compte joint ou un contrat co-souscrit se partage à parts égales, sauf autre répartition saisie dans la fiche du compte : chaque moitié s'ajoute aux autres comptes de chacun chez le même établissement, et chacun a son propre plafond. Les titres (70 000 €) ne sont garantis que s'ils ne peuvent pas être restitués : ils restent normalement à leur propriétaire. SCPI et non coté ne sont pas couverts.</p>
+    `<p class="mut">Par personne et par établissement : ${lim("g_depots")} pour les dépôts (comptes, livrets, comptes à terme, espèces d'un PEA ou d'un compte-titres tenu par une banque), ${lim("g_livrets")} de plus pour Livret A, LDDS et LEP ensemble, ${lim("g_fgap")} pour les contrats d'un même assureur (assurance-vie, PER assurantiel, tontine). Un compte joint ou un contrat co-souscrit se partage à parts égales, sauf autre répartition saisie dans la fiche du compte : chaque moitié s'ajoute aux autres comptes de chacun chez le même établissement, et chacun a son propre plafond. Les titres (${lim("g_titres")}) ne sont garantis que s'ils ne peuvent pas être restitués : ils restent normalement à leur propriétaire. SCPI et non coté ne sont pas couverts.</p>
     ${GA.missing.length?`<p class="mut">Sans établissement saisi, chaque compte est compté seul : renseigne-le dans la fiche du compte pour additionner les comptes d'une même banque ou d'un même assureur (${E(GA.missing.join(", "))}).</p>`:""}`);
   const keep=v=>{v=v.trim();return v===""?null:v};
   $("#aLM").onchange=e=>saveSetting("targets",{line_max:keep(e.target.value)??0},"Repère enregistré");
@@ -1689,7 +1695,7 @@ function calTab(){
   if($("#bCal"))$("#bCal").onclick=()=>{calAll=!calAll;calTab();$("#bCal").focus()};
 }
 function taxTab(){
-  const T=O.tax,S=O.settings.tax,was=document.activeElement&&document.activeElement.dataset.x;
+  const T=O.tax,S=O.settings.tax,act=document.activeElement&&document.activeElement.dataset||{},was=act.x,wasL=act.lim;
   calTab();
   $("#xNet").innerHTML=`<b>${eur(T.net,0)}</b><span>${T.tax>.5?`${eur(T.tax,0)} d'impôts sur ${eur(T.gross,0)} (${pc0(T.gross?T.tax/T.gross:0)})`:"aucun impôt estimé"}</span>`;
   const age=r=>r.years==null?"":`, ${r.years<1?"moins d'un an":r.years+" an"+(r.years>1?"s":"")}`;
@@ -1704,12 +1710,19 @@ function taxTab(){
   $("#xForm").innerHTML=`<label class="w">Tranche marginale d'imposition (%)<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
   <label class="w">Versements PER déduits du revenu<select id="xD"><option value="1" ${S.per_deducted?"selected":""}>oui</option><option value="0" ${S.per_deducted?"":"selected"}>non</option></select></label>
   <label class="chk w"><input type="checkbox" id="xC" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>`;
-  const rates={ps:"Prélèvements sociaux (%)",ps_av:"… sur assurance-vie (%)",ps_immo:"… sur immobilier (%)",pfu_ir:"Impôt flat tax (%)",av_ir_8y:"Impôt assurance-vie > 8 ans (%)",av_abatt:"Abattement assurance-vie (€)",immo_ir:"Impôt plus-value immobilière (%)"};
+  const rates={ps:"Prélèvements sociaux (%)",ps_av:"… sur assurance-vie (%)",ps_immo:"… sur immobilier (%)",pfu_ir:"Impôt flat tax (%)",av_ir_8y:"Impôt assurance-vie > 8 ans (%)",av_premium_cap:"Assurance-vie : seuil du taux réduit (€ versés)",av_ir_8y_high:"Assurance-vie : impôt au-delà du seuil (%)",av_abatt:"Abattement assurance-vie (€)",immo_ir:"Impôt plus-value immobilière (%)"};
   $("#xRates").innerHTML=Object.entries(rates).map(([k,l])=>`<label>${l}<input data-x="${k}" value="${fr(S[k])}" inputmode="decimal"></label>`).join("");
   $("#xC").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
   $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"});
   document.querySelectorAll("[data-x]").forEach(i=>{i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value});if(i.dataset.x==was)i.focus({preventScroll:true})});
+  $("#xLim").innerHTML=Object.entries(LIMITS).map(([k,l])=>`<label>${l}<input data-lim="${k}" value="${fr(O.settings.limits[k])}" inputmode="decimal"></label>`).join("");
+  document.querySelectorAll("[data-lim]").forEach(i=>{i.onchange=async()=>{await saveSetting("limits",{[i.dataset.lim]:i.value.trim()});if(i.isConnected)i.value=fr(O.settings.limits[i.dataset.lim])};if(i.dataset.lim==wasL)i.focus({preventScroll:true})});
+  const R=O.rates;
+  $("#xChk").innerHTML=`<p class="${R.due?"warn":"mut"}">Barème vérifié le ${fdate(R.checked)}. ${R.due=="year"?`L'année a changé : compare ces valeurs aux <a href="#guide">sources du guide</a>, corrige-les si besoin, puis confirme.`:R.due?`Taux et plafonds des livrets réglementés ont pu changer le ${fdate(R.change)}.`:"Cairn te le rappellera au 1<sup>er</sup> janvier, et aux révisions du Livret A (1<sup>er</sup> février et 1<sup>er</sup> août) si tu en as un."} Le rendement des livrets se règle dans <a href="#proj" onclick="tab('proj');scrollTo(0,0);return false">Projection</a>.</p><button class="btn ${R.due?"p":""}" id="xOk">C'est vérifié</button>`;
+  const ga=$('#xChk [href="#guide"]');if(ga)ga.onclick=e=>{e.preventDefault();$("#guide").scrollIntoView({behavior:calm()?"auto":"smooth"})};
+  $("#xOk").onclick=()=>saveSetting("tax",{checked:O.today},"Barème confirmé");
 }
+const LIMITS={livretA:"Livret A",ldds:"LDDS",lep:"LEP",enfant:"Livret Enfant",pea:"PEA (versements)",peapme:"PEA + PEA-PME",g_depots:"Garantie des dépôts",g_livrets:"Garantie Livret A, LDDS, LEP",g_titres:"Garantie des titres",g_fgap:"Garantie des assurances"},lim=k=>eur(O.settings.limits[k],0);
 
 /* ---------- performance face à l'indice, et frais ---------- */
 const sEur=x=>(x>0?"+":x<0?"−":"")+eur(Math.abs(x),0),pc2f=x=>x.toLocaleString("fr-FR",{maximumFractionDigits:2})+" %";
@@ -1992,7 +2005,7 @@ $("#bAdd").onclick=()=>opDialog("deposit");
 const plain=t=>String(t).toLowerCase().normalize("NFD").replace(/\p{M}/gu,""),wordsOf=t=>plain(t).split(/[^a-z0-9]+/).filter(Boolean);
 const hits=(q,t)=>{const h=wordsOf(t);return q.every(w=>h.some(x=>x.startsWith(w)))};
 const KEYS={over:"accueil patrimoine cairn a traiter",perf:"indice frais revenus dividendes msci",immo:"biens credits prets maison appartement",alloc:"cible reperes plafonds garanties concentration precaution",
-  proj:"objectif simulation futur hypotheses",tax:"fiscalite impots echeances dates",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques"};
+  proj:"objectif simulation futur hypotheses",tax:"fiscalite impots echeances dates bareme plafonds taux garanties",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques"};
 const goAcc=id=>{cur=id;tab("acc");selectAcc();scrollTo(0,0)};
 /* « retrait 1 250,50 livret » : verbe, montant, puis un compte (ou un actif pour un cours). Vide si la phrase n'est pas comprise. */
 function phrase(txt){
