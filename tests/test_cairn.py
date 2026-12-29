@@ -162,7 +162,7 @@ class T(unittest.TestCase):
         "benchmarks.guarantees.rows[].people[].excess",
         "evolution.soft", "evolution.info.missing", "evolution.points[].date", "evolution.points[].est", "evolution.points[].value",
         "evolution.points[].invested", "evolution.points[].paid", "evolution.points[].kinds",
-        "income.total", "income.last12", "accounts[].paid_out", "compare.name", "compare.etf", "compare.curve", "compare.missing", "compare.total.diff",
+        "income.total", "income.last12", "accounts[].paid_out", "compare.name", "compare.etf", "compare.curve", "compare.missing", "compare.total.diff", "compare.mix.total.diff", "compare.mix.curve",
         "compare.total.value", "compare.total.irr", "compare.total.index_value", "compare.total.index_irr", "compare.rows[].id",
         "compare.rows[].diff", "fees.base", "fees.yearly", "fees.contract", "fees.support", "fees.impact", "fees.years", "fees.missing",
         "income.labels", "income.years[].year", "income.years[].total", "income.years[].kinds", "income.accounts[].name",
@@ -1544,6 +1544,83 @@ class Cloture(unittest.TestCase):
         for k in (dict(id=1, dest="out"), dict(id=2, dest="cash"), dict(id=2, amount=0), dict(id=2, date="2027-01-01"), dict(id=2, kind="x"), dict(id=9)):
             with self.assertRaises(ValueError, msg=k):
                 self.op("editincome", **dict(dict(amount=5, date="2026-01-01"), **k))
+
+
+class IndiceMelangeEtSuppressions(unittest.TestCase):
+    """Indice à la répartition du compte ; suppression d'un compte, d'un actif et d'un cours saisis par erreur."""
+    def setUp(self):
+        self.c = load_cairn()
+        self.c.DB = os.path.join(tempfile.mkdtemp(), "p.db")
+        self.c.today = lambda: "2026-06-15"
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        for n, cls in (("Monde", "Actions"), ("Euro", "Fonds euros")):
+            self.op("addasset", name=n, cls=cls, source="manual")
+            self.op("setprice", asset=n.lower(), price=10, date="2025-06-15")
+        self.op("addaccount", name="AV", kind="AV", avail="Disponible", opened="2025-06-15")
+        self.conn.executemany("INSERT INTO benchmark VALUES(?,?)", [("2025-06-15", 100), ("2026-06-15", 120)])
+        self.conn.commit()
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def test_blended_index(self):
+        for a, amt in (("monde", 250), ("euro", 750)):
+            self.op("deposit", account="av", amount=amt, date="2025-06-15", mode="asset:" + a)
+        x = self.c.build(self.conn)["compare"]
+        self.assertAlmostEqual(x["total"]["index_value"], 1200)  # l'indice seul ne change pas
+        r = self.c.settings(self.conn)["projection"]["returns"]["Fonds euros"] / 100
+        self.assertAlmostEqual(x["mix"]["share"], 0.25)
+        self.assertAlmostEqual(x["mix"]["total"]["index_value"], 250 * 1.2 + 750 * (1 + r), 0)
+        self.assertAlmostEqual(x["mix"]["rows"][0]["diff"], x["mix"]["total"]["diff"])
+        # tout en actions : les deux comparaisons se rejoignent
+        self.op("statement", account="av", positions=[dict(asset="monde", qty=100), dict(asset="euro", qty=0)])
+        x = self.c.build(self.conn)["compare"]
+        self.assertAlmostEqual(x["mix"]["total"]["index_value"], x["total"]["index_value"])
+
+    def test_closed_account_takes_whole_mix(self):
+        self.op("addaccount", name="Vieux", kind="PEA", avail="Disponible", opened="2025-06-15")
+        self.op("deposit", account="vieux", amount=100, date="2025-06-15", mode="asset:monde")
+        self.op("deposit", account="av", amount=1000, date="2025-06-15", mode="asset:euro")
+        self.op("closeaccount", account="vieux", amount="100", date="2026-06-15")
+        x = self.c.build(self.conn)["compare"]["mix"]
+        self.assertEqual([r["id"] for r in x["rows"]], ["av"])
+        self.assertAlmostEqual(x["share"], 0)
+
+    def test_delete_account(self):
+        self.op("addrecurring", account="av", amount=50, day=1, next_due="2030-01-01")
+        self.op("deposit", account="av", amount=100, date="2026-06-01", mode="asset:monde")
+        with self.assertRaisesRegex(ValueError, "versements ou retraits, des supports, un versement récurrent"):
+            self.op("deleteaccount", account="av")
+        self.op("addaccount", name="Doublon", kind="Livret", avail="Immédiat")
+        self.op("deleteaccount", account="doublon")
+        self.assertEqual([a["id"] for a in self.c.build(self.conn)["accounts"]], ["av"])
+        self.op("undo", id=self.c.last_undo(self.conn)["id"])
+        self.assertIn("doublon", [a["id"] for a in self.c.build(self.conn)["accounts"]])
+
+    def test_delete_asset(self):
+        self.op("addrecurring", account="av", amount=50, day=1, next_due="2030-01-01", alloc=json.dumps([dict(asset="euro", pct=100)]))
+        with self.assertRaisesRegex(ValueError, "versement récurrent de AV"):
+            self.op("deleteasset", asset="euro")
+        self.op("deposit", account="av", amount=100, date="2026-06-01", mode="asset:monde")
+        with self.assertRaisesRegex(ValueError, "détenu dans AV"):
+            self.op("deleteasset", asset="monde")
+        self.op("addasset", name="Faux", cls="Actions", source="manual")
+        self.op("setprice", asset="faux", price=3)
+        self.op("deleteasset", asset="faux")
+        self.assertIsNone(self.c.latest_price(self.conn, "faux"))
+        self.op("undo", id=self.c.last_undo(self.conn)["id"])
+        self.assertEqual(self.c.latest_price(self.conn, "faux")[0], 3)
+
+    def test_delete_price(self):
+        self.op("deposit", account="av", amount=100, date="2025-06-15", mode="asset:monde")
+        with self.assertRaisesRegex(ValueError, "seul cours"):
+            self.op("deleteprice", asset="monde", date="2025-06-15")
+        self.op("setprice", asset="monde", price=1000, date="2026-06-10")
+        self.op("deleteprice", asset="monde", date="2026-06-10")
+        self.assertEqual(self.c.latest_price(self.conn, "monde")[0], 10)
+        with self.assertRaisesRegex(ValueError, "introuvable"):
+            self.op("deleteprice", asset="monde", date="2026-06-10")
 
 
 class VariationEtExport(unittest.TestCase):
