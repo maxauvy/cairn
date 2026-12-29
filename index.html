@@ -260,7 +260,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 #tTax tr>:first-child,#tWd tr>:first-child{padding-left:0}#tTax td.ru,#tWd td.ru{white-space:normal;text-align:left;min-width:260px;padding-left:28px;font-size:14px}#tTax th.ru,#tWd th.ru{text-align:left;padding-left:28px}
 /* performance : un compte, deux barres, la sienne et celle de l'indice */
 #t_perf .head{align-items:end}#t_perf .head .sub{font-size:15px;margin-top:6px}#t_perf .key{font-size:14px;margin-top:12px}
-#t_perf .stats{margin:0}
+#t_perf .stats,#t_year .stats{margin:0}.ytab td small{display:block;font-size:12px;color:var(--mut)}.ytab td{padding-top:12px;padding-bottom:12px;font-size:15.5px}.ytab b{font-weight:500}.ytab th{font-size:14px;font-weight:400}.ytab tr>:first-child{padding-left:0;white-space:normal;min-width:150px}
 .vs{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 64px}
 .vs .ln{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px}.vs .ln>:last-child{white-space:nowrap;text-align:right}
 .vs h3{font:500 17px/1.3 var(--sans);margin:0;min-width:0;overflow-wrap:break-word}.vs .ln b{font-weight:500}
@@ -443,7 +443,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   .undo{padding-top:16px}main{padding-top:24px}#accPick,.piles{top:24px}#accPick{max-height:calc(100vh - 48px)}.fiche{scroll-margin-top:24px}
 }
 /* fenêtre basse : le menu tient sans défiler */
-@media(min-width:1181px) and (max-height:760px){.bar{gap:12px;padding-top:16px}.eye{top:6px}#nav{gap:6px}#nav a{min-height:34px}.actions{gap:6px}.actions .btn{min-height:40px}}
+@media(min-width:1181px) and (max-height:760px){.bar{gap:12px;padding-top:16px}.eye{top:6px}#nav{gap:6px}#nav a{min-height:31px}.actions{gap:6px}.actions .btn{min-height:40px}}
 /* fenêtre étroite : la navigation passe dessous et défile */
 @media(max-width:1180px){
   header{position:static}.bar{flex-wrap:wrap}
@@ -528,6 +528,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
         <a href="#over" data-t="over"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>Ensemble<span class="nb hide" id="ndTodo"></span></a>
         <a href="#acc" data-t="acc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM3 10h18"/></svg>Comptes</a>
         <a href="#perf" data-t="perf"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Performance</a>
+        <a href="#year" data-t="year"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Bilan annuel</a>
         <a href="#immo" data-t="immo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/></svg>Immobilier</a>
       </div>
       <div class="grp" role="group" aria-labelledby="ng1"><span id="ng1">Prévoir</span>
@@ -589,6 +590,13 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <div class="scroll"><table id="tFeeC"></table><p class="note">Frais de gestion annuels de l'enveloppe, à lire dans tes conditions générales. Souvent prélevés en parts, donc visibles seulement après un relevé.</p></div></div>
     <p class="note" id="fNote"></p></div>
 </section>
+
+<section id="t_year" class="pg hide"><div class="acchead"><div><h2>Bilan annuel</h2>
+  <p class="sub">Ce que tu as versé, ce que tes placements ont gagné ou perdu, et leur valeur au 31 décembre.</p></div><div class="seg2" id="yBy" role="group" aria-label="Année"></div></div>
+  <div class="duo2 pjh"><div class="total" id="yTot"></div><dl class="stats" id="yStats"></dl></div>
+  <div class="part" id="yAccW"><h2>Compte par compte</h2><div class="scroll"><table class="ytab" id="tYear"></table></div></div>
+  <div class="part" id="yAllW"><h2>Toutes les années</h2><div class="scroll"><table class="ytab" id="tYears"></table></div></div>
+  <p class="note" id="yNote"></p></section>
 
 <section id="t_immo" class="pg hide"><div class="acchead"><div><h2>Immobilier et crédits</h2>
   <p class="sub">Tes biens et ce qu'il te reste à rembourser, pour connaître ton patrimoine net. Ils restent hors des placements : l'allocation, les repères et l'objectif ne portent que sur tes comptes.</p></div></div>
@@ -859,7 +867,7 @@ function render(){
   const none=!O.accounts.length;$("#over0").classList.toggle("hide",!none);$("#over1").classList.toggle("hide",none);
   if(none)$("#over0").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
   else{kpis();cairn();tableAcc();prof()}
-  selectAcc();perfTab();evoCards();immoTab();releves();assets();rec();allocTab();projTab();netCard();taxTab();
+  selectAcc();perfTab();yearTab();evoCards();immoTab();releves();assets();rec();allocTab();projTab();netCard();taxTab();
 }
 function kpis(){
   const g=O.tracked_gain,w=O.wealth,T=cmpOf("mix").total,go=(t,l)=>`<a href="#${t}" onclick="tab('${t}');return false">${l}</a>`;
@@ -1820,6 +1828,34 @@ function perfTab(){
   $("#fNote").innerHTML=(F.missing.length?`<span class="warn">Frais inconnus, comptés pour 0 : ${E(F.missing.join(", "))}.</span> `:"")+
     `Le coût sur ${F.years} ans compare la projection de tes placements et versements actuels avec et sans ces frais, en prenant les rendements de l'onglet Projection comme des rendements avant frais. Fonds euros (rendement annoncé net), actions en direct et produits structurés sont comptés sans frais de support ; les frais d'entrée, de courtage et d'arbitrage ne sont pas suivis.`;
 }
+/* Bilan par année civile, calculé par le serveur (yearly). En janvier, on ouvre sur l'année qui vient de finir. */
+let YR=null;
+function yearTab(){
+  const Y=O.years,has=Y.length>0;["yBy","yAccW","yAllW"].forEach(k=>$("#"+k).classList.toggle("hide",!has));
+  if(!has){$("#yTot").innerHTML=`<div class="parts">Le bilan se remplit avec tes versements et tes revenus.</div>`;$("#yStats").innerHTML=$("#yNote").innerHTML="";return}
+  if(!Y.some(y=>y.year==YR))YR=(Y[0].partial&&O.today.slice(5,7)=="01"&&Y[1]||Y[0]).year;
+  const y=Y.find(x=>x.year==YR),bar=Y.slice(0,5).reverse(),dash='<span class="mut">—</span>',est='<span class="evb">estimé</span>',end=y.partial?"aujourd'hui":"au 31 décembre";
+  $("#yBy").innerHTML=bar.map(x=>`<button type="button" data-y="${x.year}" class="${x.year==YR?"on":""}" aria-pressed="${x.year==YR}">${x.year}</button>`).join("");
+  const pick=v=>{YR=+v;yearTab()};
+  $("#yBy").querySelectorAll("button").forEach(b=>b.onclick=()=>{pick(b.dataset.y);$(`#yBy [data-y="${YR}"]`).focus({preventScroll:true})});
+  const g=y.gain??y.since,net=y.deposits-y.withdrawals;
+  $("#yTot").innerHTML=`<div class="l">${y.gain!=null||g==null?`Gains de ${y.year}`:`Gains cumulés fin ${y.year}`}${y.partial?", année en cours":""}${y.est?" "+est:""}</div><div class="v ${g==null?"":sg(g)}"${g==null?' style="font-size:34px;line-height:1.4"':""}>${g==null?"inconnus":sEur(g)}</div>
+    <div class="parts">${y.gain!=null?`${eur(y.start,0)} au départ, ${sEur(net)} ${net<0?"retirés":"versés"} et ${sEur(y.gain)} de ${y.gain<0?"pertes":"gains"}${Math.abs(y.start+net+y.gain-y.end)>=1?`, moins ${eur(y.start+net+y.gain-y.end,0)} de revenus sortis des comptes`:""} : ${eur(y.end,0)} ${end}.`:
+      g!=null?`Depuis l'ouverture des comptes : leur valeur au 31 décembre ${y.year-1} n'est pas connue.`:"La valeur de tes comptes à cette époque n'est pas connue."}</div>`;
+  const st=(l,v,n="",c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}<span>${n}</span></dd></div>`;
+  $("#yStats").innerHTML=st("Versé",eur(y.deposits,0),y.withdrawals?`et ${eur(y.withdrawals,0)} retirés`:"aucun retrait")+st("Performance",y.rate==null?"—":pct(y.rate),"gains rapportés au capital moyen placé",y.rate==null?"":sg(y.rate))+
+    st("Revenus perçus",eur(y.income,0),"tous comptes, livrets compris")+st(y.partial?"Valeur aujourd'hui":"Valeur au 31 décembre",y.end==null?"—":eur(y.end,0),y.start==null?"":`${eur(y.start,0)} un an plus tôt`.replace("un an plus tôt",`fin ${y.year-1}`));
+  const gn=r=>r.gain!=null?Math.abs(r.gain)<.5?`<span class="mut">${eur(0,0)}</span>`:`<span class="${sg(r.gain)}">${sEur(r.gain)}</span>`:r.since!=null?`<span class="${sg(r.since)}">${sEur(r.since)}</span><small>depuis l'ouverture</small>`:dash,m=v=>v==null?dash:eur(v,0),z=v=>v?eur(v,0):dash;
+  const head=l=>`<thead><tr><th>${l}</th><th>Début</th><th>Versé</th><th>Retiré</th><th>Gains</th><th>Revenus perçus</th><th>Fin</th></tr></thead>`;
+  const cells=r=>`<td class="mut">${m(r.start)}</td><td>${z(r.deposits)}</td><td>${z(r.withdrawals)}</td><td>${gn(r)}</td><td>${z(r.income)}</td><td><b>${m(r.end)}</b></td>`;
+  $("#tYear").innerHTML=head("Compte")+`<tbody>${y.accounts.map(r=>`<tr><td><b>${E(r.name)}</b>${r.est?`<small>${est}</small>`:r.tracked?"":"<small>performance non suivie</small>"}</td>${cells(r)}</tr>`).join("")}</tbody>`;
+  $("#tYears").innerHTML=head("Année")+`<tbody>${Y.map(r=>`<tr><td><button type="button" class="link" data-yr="${r.year}">${r.year}</button>${r.partial?"<small>en cours</small>":r.est?`<small>${est}</small>`:""}</td>${cells(r)}</tr>`).join("")}</tbody>`;
+  document.querySelectorAll("[data-yr]").forEach(b=>b.onclick=()=>{pick(b.dataset.yr);scrollTo(0,0)});
+  const bad=O.accounts.filter(a=>a.status!="ok"&&a.track_perf).map(a=>a.name),un=Y.some(x=>x.gain==null);
+  $("#yNote").innerHTML=`Comptes dont la performance est suivie : livrets, comptes à terme et tontines n'y figurent que pour leurs revenus perçus. Les revenus d'un compte suivi sont déjà compris dans ses gains.`+
+    (bad.length?` <span class="warn">À compléter, donc non comptés : ${E(bad.join(", "))}.</span>`:"")+
+    (un?` Cairn ne connaît la valeur d'un compte que depuis sa première photo ; ${O.evolution.info?"certaines années restent inconnues.":`tu peux <a href="#perf" style="color:inherit" onclick="tab('perf');$('#evStart').scrollIntoView();return false">reconstituer les valeurs passées</a>.`}`:"")+
+    ` Une valeur relevée à moins de 15 jours du 31 décembre en tient lieu.`}
 let incAll=false;
 const DEST={cash:"resté sur le compte",out:"versé hors du compte","in":"déjà dans la valeur"};
 function incCard(){
@@ -2079,7 +2115,7 @@ $("#bAdd").onclick=()=>opDialog("deposit");
 /* ---------- recherche (⌘K) : pages, comptes, actifs, biens, actions, et phrases comme « versement 200 pea » ---------- */
 const plain=t=>String(t).toLowerCase().normalize("NFD").replace(/\p{M}/gu,""),wordsOf=t=>plain(t).split(/[^a-z0-9]+/).filter(Boolean);
 const hits=(q,t)=>{const h=wordsOf(t);return q.every(w=>h.some(x=>x.startsWith(w)))};
-const KEYS={over:"accueil patrimoine cairn a traiter",perf:"indice frais revenus dividendes msci",immo:"biens credits prets maison appartement",alloc:"cible repartir versement",rep:"plafonds garanties concentration precaution reequilibrage horizon faillite",
+const KEYS={over:"accueil patrimoine cairn a traiter",perf:"indice frais revenus dividendes msci",year:"annee versements gains revenus decembre recapitulatif",immo:"biens credits prets maison appartement",alloc:"cible repartir versement",rep:"plafonds garanties concentration precaution reequilibrage horizon faillite",
   proj:"objectif simulation futur hypotheses",cal:"echeances dates",tax:"impots bareme plafonds taux garanties regles net",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques"};
 const goAcc=id=>{cur=id;tab("acc");selectAcc();scrollTo(0,0)};
 /* « retrait 1 250,50 livret » : verbe, montant, puis un compte (ou un actif pour un cours). Vide si la phrase n'est pas comprise. */

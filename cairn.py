@@ -1191,7 +1191,7 @@ def build(conn):
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, rates=rates_review(cfg["tax"], accounts), allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
                 projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, hist, cfg["projection"]["returns"]),
-                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts + closed), evolution=evolution(conn, accounts + closed), tax=tax, milestones=ms)
+                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts + closed), evolution=evolution(conn, accounts + closed), years=yearly(conn, accounts + closed), tax=tax, milestones=ms)
 
 
 # ---------------------------------------------------------------- objectifs : réglages
@@ -2685,6 +2685,74 @@ def month_change(hist, t, total, tv, ti, flows, paid):
     if abs(ti - old["tracked_invested"] - put) < 1:
         gone, dv = sum(a for d, a in paid if d > since), tv - old["tracked_value"]
         out["split"] = dict(deposits=put, gain=dv + gone - put, paid_out=gone, other=out["delta"] - dv)
+    return out
+
+
+YEAR_END_DAYS = 15  # une valeur relevée à moins de 15 jours du 31 décembre en tient lieu, mouvements entre les deux corrigés
+
+
+def yearly(conn, accounts):
+    """Bilan par année civile, de la plus récente à la plus ancienne, sur les comptes dont la performance est suivie.
+    gain = valeur de fin - valeur de début - versements nets + revenus sortis du compte ; None si l'une des valeurs est inconnue.
+    since : gain cumulé depuis l'ouverture, donné quand seule la valeur de début manque. rate : gain rapporté au capital moyen placé.
+    est : une des valeurs est reconstituée. Les revenus comptent tous les comptes, suivis ou non."""
+    t = D(today())
+    hist = {}
+    for r in conn.execute("SELECT date, account, value, est FROM account_history ORDER BY date").fetchall():
+        hist.setdefault(r["account"], []).append(r)
+    tracked = {a["id"] for a in accounts if a["track_perf"] and a["gain"] is not None and a["kind"] not in CASH_KINDS and a["flows"]}
+
+    def value(a, day):
+        """(valeur, estimée) à la fin de day, None si elle est inconnue."""
+        iso = day.isoformat()
+        if min(f["date"][:10] for f in a["flows"]) > iso or (a["closed"] and a["closed"] <= iso):
+            return 0.0, False
+        if day >= t:
+            return a["value"], False
+        near = [r for r in hist.get(a["id"], []) if abs((D(r["date"]) - day).days) <= YEAR_END_DAYS and not (a["closed"] and r["date"] >= a["closed"])]
+        r = next((r for r in reversed(near) if r["date"] <= iso), None) or next((r for r in near if r["date"] > iso), None)
+        if not r:
+            return None
+        lo, hi = sorted((r["date"], iso))
+        moved = sum(f["amount"] for f in a["flows"] if lo < f["date"][:10] <= hi)
+        return r["value"] + (moved if r["date"] <= iso else -moved), bool(r["est"])
+
+    dates = [f["date"][:10] for a in accounts if a["id"] in tracked for f in a["flows"]] + [r["date"] for a in accounts for r in a["incomes"]]
+    out = []
+    for y in range(t.year, int(min(dates)[:4]) - 1 if dates else t.year, -1):
+        start, end = dt.date(y - 1, 12, 31), min(dt.date(y, 12, 31), t)
+        days, rows = (end - start).days, []
+        for a in accounts:
+            here = [r for r in a["incomes"] if start.isoformat() < r["date"] <= end.isoformat()]
+            row = dict(id=a["id"], name=a["name"], tracked=a["id"] in tracked, income=sum(r["amount"] for r in here), deposits=0.0, withdrawals=0.0,
+                       start=None, end=None, gain=None, since=None, est=False)
+            if row["tracked"]:
+                fl = [(D(f["date"]), f["amount"]) for f in a["flows"]]
+                now = [(d, x) for d, x in fl if start < d <= end]
+                v0, v1 = value(a, start), value(a, end)
+                paid = sum(r["amount"] for r in here if r["dest"] == "out")
+                row.update(deposits=sum(x for d, x in now if x > 0), withdrawals=-sum(x for d, x in now if x < 0),
+                           start=v0 and v0[0], end=v1 and v1[0], est=bool((v0 and v0[1]) or (v1 and v1[1])),
+                           base=v0 and v0[0] + sum(x * (end - d).days / days for d, x in now))
+                if v0 and v1:
+                    row["gain"] = v1[0] - v0[0] - sum(x for d, x in now) + paid
+                elif v1:
+                    row["since"] = v1[0] - sum(x for d, x in fl if d <= end) + sum(r["amount"] for r in a["incomes"] if r["dest"] == "out" and D(r["date"]) <= end)
+                if not (now or here or row["start"] or row["end"] or min(d for d, x in fl) <= end and not (a["closed"] and D(a["closed"]) <= start)):
+                    continue
+            elif not here:
+                continue
+            rows.append(row)
+        if not any(r[k] for r in rows for k in ("deposits", "withdrawals", "income", "start", "end")):
+            continue  # rien de connu cette année-là
+        mine = [r for r in rows if r["tracked"]]
+        full = lambda k: sum(r[k] for r in mine) if mine and all(r[k] is not None for r in mine) else None
+        gain, base = full("gain"), full("base")
+        out.append(dict(year=y, partial=end < dt.date(y, 12, 31), deposits=sum(r["deposits"] for r in mine), withdrawals=sum(r["withdrawals"] for r in mine),
+                        income=sum(r["income"] for r in rows), start=full("start"), end=full("end"), gain=gain,
+                        since=sum(r["gain"] if r["since"] is None and r["start"] == 0 else r["since"] or 0.0 for r in mine) if gain is None and full("end") is not None else None,
+                        rate=gain / base if gain is not None and base and base > 1 else None, est=any(r["est"] for r in mine),
+                        accounts=[{k: v for k, v in r.items() if k != "base"} for r in sorted(rows, key=lambda r: -(r["end"] or 0))]))
     return out
 
 

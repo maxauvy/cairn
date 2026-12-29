@@ -1623,6 +1623,69 @@ class IndiceMelangeEtSuppressions(unittest.TestCase):
             self.op("deleteprice", asset="monde", date="2026-06-10")
 
 
+class BilanAnnuel(unittest.TestCase):
+    def setUp(self):
+        self.c = load_cairn()
+        self.c.DB = os.path.join(tempfile.mkdtemp(), "p.db")
+        self.day = "2024-03-01"
+        self.c.today = lambda: self.day
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        self.op("addasset", name="Parts", cls="Actions", source="manual")
+        self.op("setprice", asset="parts", price=10)
+        self.op("addaccount", name="Titres", kind="CTO", avail="Disponible", opened="2024-03-01")
+        self.op("deposit", account="titres", amount=1000, date="2024-03-01", mode="asset:parts")
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def years(self):
+        return {y["year"]: y for y in self.c.build(self.conn)["years"]}
+
+    def test_years(self):
+        self.day = "2024-12-28"  # photo trois jours avant la fin de l'année
+        self.op("setprice", asset="parts", price=12)
+        self.day = "2025-06-30"
+        self.op("deposit", account="titres", amount=120, date="2024-12-30", mode="asset:parts")  # versé après la photo
+        self.op("income", account="titres", amount=50, date="2025-05-01", kind="dividend", dest="out")
+        self.op("setprice", asset="parts", price=15)
+        self.op("withdrawal", account="titres", amount=150, date="2025-06-30", mode="prorata")
+        Y = self.years()
+        a, b = Y[2024], Y[2025]
+        self.assertEqual((a["partial"], b["partial"]), (False, True))
+        self.assertEqual((a["start"], a["deposits"]), (0, 1120))
+        self.assertAlmostEqual(a["end"], 1320)
+        self.assertAlmostEqual(a["gain"], 200)
+        self.assertAlmostEqual(b["start"], 1320)
+        self.assertEqual((b["deposits"], b["withdrawals"], b["income"]), (0, 150, 50))
+        self.assertAlmostEqual(b["gain"], b["end"] - 1320 + 150 + 50)
+        self.assertAlmostEqual(b["rate"], b["gain"] / 1320)
+        # les gains des années s'additionnent jusqu'à la plus-value totale
+        self.assertAlmostEqual(a["gain"] + b["gain"], self.c.build(self.conn)["tracked_gain"])
+
+    def test_unknown_values(self):
+        self.day = "2026-02-01"  # aucune photo fin 2024 ni fin 2025
+        Y = self.years()
+        self.assertIsNone(Y[2024]["end"])
+        self.assertEqual((Y[2024]["deposits"], Y[2024]["gain"], Y[2024]["since"]), (1000, None, None))
+        self.assertNotIn(2025, Y)  # ni valeur connue ni mouvement : rien à montrer
+        self.assertIsNone(Y[2026]["gain"])
+        self.assertAlmostEqual(Y[2026]["since"], self.c.build(self.conn)["tracked_gain"])
+
+    def test_closed_and_estimated(self):
+        self.conn.execute("INSERT INTO account_history VALUES('2024-12-31','titres',1100,1,NULL)")
+        self.conn.commit()
+        self.day = "2025-04-01"
+        self.op("closeaccount", account="titres", amount="1300", date="2025-04-01")
+        Y = self.years()
+        self.assertTrue(Y[2024]["est"])
+        self.assertAlmostEqual(Y[2024]["gain"], 100)
+        self.assertEqual(Y[2025]["end"], 0)
+        self.assertAlmostEqual(Y[2025]["gain"], 200)
+        self.day = "2026-04-01"
+        self.assertNotIn(2026, self.years())  # compte clôturé : plus rien à dire
+
+
 class VariationEtExport(unittest.TestCase):
     """Variation sur 30 jours (versé, gains, reste) et date du dernier export."""
     def setUp(self):
