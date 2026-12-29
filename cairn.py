@@ -1954,12 +1954,45 @@ def immo_abatt(n):
     return ir, ps
 
 
+def tax_rates(cfg):
+    """Réglages de fiscalité, taux en fractions."""
+    return {k: (fnum(v) / 100 if k in ("ps", "ps_av", "ps_immo", "pfu_ir", "av_ir_8y", "av_ir_8y_high", "immo_ir", "tmi") else v)
+            for k, v in cfg.items()}
+
+
+def av_low_share(P, premiums):
+    """Part des gains d'assurances-vie de plus de 8 ans au taux réduit, d'après le total versé."""
+    return min(1.0, fnum(P["av_premium_cap"]) * (2 if P["couple"] else 1) / premiums) if premiums else 1.0
+
+
+def exit_tax(a, gross, n, P, abatt=0.0, low=1.0):
+    """Impôt sur un retrait de gross euros d'un compte ouvert depuis n ans : la part de gains du retrait est celle du compte.
+    abatt : abattement assurance-vie disponible pour ce retrait ; low : part au taux réduit (av_low_share)."""
+    val, kind = a["value"], a["kind"]
+    if not a["track_perf"] or kind in ("CAT", "Livret", "Espèces", "Tontine") or val <= 0:
+        return 0.0
+    part = gross / val
+    g = max(val - a["invested"], 0.0) * part
+    if kind == "PEA":
+        return g * (P["ps"] if n is not None and n >= 5 else P["pfu_ir"] + P["ps"])
+    if kind == "AV":
+        if n is None or n < 8:
+            return g * (P["pfu_ir"] + P["ps_av"])
+        return max(0.0, g - abatt) * (P["av_ir_8y"] * low + P["av_ir_8y_high"] * (1 - low)) + g * P["ps_av"]
+    if kind == "PER":
+        cap = min(max(a["invested"], 0.0), val) * part if P["per_deducted"] else 0.0
+        return cap * P["tmi"] + g * (P["pfu_ir"] + P["ps"])
+    if kind == "SCPI":
+        ab_ir, ab_ps = immo_abatt(n or 0)
+        return g * P["immo_ir"] * (1 - ab_ir) + g * P["ps_immo"] * (1 - ab_ps)
+    return g * (P["pfu_ir"] + P["ps"])
+
+
 def tax_estimate(accounts, cfg):
     """Ce que rapporterait la clôture de chaque compte aujourd'hui, impôts et prélèvements sociaux déduits.
 
     Estimation simplifiée : gain = valeur - versements nets ; pas de report de moins-values."""
-    P = {k: (fnum(v) / 100 if k in ("ps", "ps_av", "ps_immo", "pfu_ir", "av_ir_8y", "av_ir_8y_high", "immo_ir", "tmi") else v)
-         for k, v in cfg.items()}
+    P = tax_rates(cfg)
     t = D(today())
     mult = 2 if P["couple"] else 1
     def age(a):
@@ -1968,13 +2001,14 @@ def tax_estimate(accounts, cfg):
     av8_gain = sum(max(0.0, a["value"] - a["invested"]) for a in av8)
     av8_prem = sum(max(0.0, a["invested"]) for a in av8)
     abatt = fnum(P["av_abatt"]) * mult
-    low_share = min(1.0, fnum(P["av_premium_cap"]) * mult / av8_prem) if av8_prem else 1.0
+    low_share = av_low_share(P, av8_prem)
     rows = []
     for a in accounts:
         val, inv, kind, n = a["value"], a["invested"], a["kind"], age(a)
         gain = val - inv if a["track_perf"] else 0.0
         g = max(gain, 0.0)
-        tax, rule, warn = 0.0, "", []
+        share = abatt * g / av8_gain if av8_gain else 0.0
+        tax, rule, warn = exit_tax(a, val, n, P, share, low_share), "", []
         if kind == "CAT":
             rule = "Compte à terme : intérêts imposés à la flat tax (%.1f %%) quand la banque les verse, en général à l'échéance" % (
                 (P["pfu_ir"] + P["ps"]) * 100)
@@ -1983,30 +2017,24 @@ def tax_estimate(accounts, cfg):
             rule = "Livret ou espèces : exonéré, ou intérêts déjà imposés chaque année"
         elif kind == "PEA":
             if n is not None and n >= 5:
-                tax, rule = g * P["ps"], "PEA de plus de 5 ans : prélèvements sociaux seuls (%.1f %%)" % (P["ps"] * 100)
+                rule = "PEA de plus de 5 ans : prélèvements sociaux seuls (%.1f %%)" % (P["ps"] * 100)
             else:
-                tax, rule = g * (P["pfu_ir"] + P["ps"]), "PEA de moins de 5 ans : flat tax (%.1f %%), le retrait clôture le plan" % ((P["pfu_ir"] + P["ps"]) * 100)
+                rule = "PEA de moins de 5 ans : flat tax (%.1f %%), le retrait clôture le plan" % ((P["pfu_ir"] + P["ps"]) * 100)
         elif kind == "AV":
             if n is not None and n >= 8:
-                share = abatt * g / av8_gain if av8_gain else 0.0
                 rate = P["av_ir_8y"] * low_share + P["av_ir_8y_high"] * (1 - low_share)
-                tax = max(0.0, g - share) * rate + g * P["ps_av"]
                 rule = "Assurance-vie de plus de 8 ans : abattement %s € (part de ce contrat : %s €), puis %.1f %% d'impôt + %.1f %% de prélèvements sociaux" % (
                     "{:,.0f}".format(abatt).replace(",", " "), "{:,.0f}".format(share).replace(",", " "), rate * 100, P["ps_av"] * 100)
             else:
-                tax = g * (P["pfu_ir"] + P["ps_av"])
                 rule = "Assurance-vie de moins de 8 ans : %.1f %% d'impôt + %.1f %% de prélèvements sociaux" % (P["pfu_ir"] * 100, P["ps_av"] * 100)
             if any(p["cls"] == "Fonds euros" for p in a.get("positions", [])):
                 warn.append("prélèvements sociaux déjà retenus chaque année sur le fonds euros non déduits : impôt légèrement surestimé")
         elif kind == "PER":
-            cap = min(max(inv, 0.0), val) if P["per_deducted"] else 0.0
-            tax = cap * P["tmi"] + g * (P["pfu_ir"] + P["ps"])
             rule = "PER, sortie en capital à la retraite : %sgains à la flat tax (%.1f %%)" % (
                 "versements déduits imposés à ta tranche (%.0f %%), " % (P["tmi"] * 100) if P["per_deducted"] else "", (P["pfu_ir"] + P["ps"]) * 100)
             warn.append("déblocage avant la retraite limité à quelques cas (achat de la résidence principale, accidents de la vie)")
         elif kind == "SCPI":
             ab_ir, ab_ps = immo_abatt(n or 0)
-            tax = g * P["immo_ir"] * (1 - ab_ir) + g * P["ps_immo"] * (1 - ab_ps)
             rule = "SCPI en direct : plus-value immobilière (%.0f %% + %.1f %%), abattements pour %d an%s de détention : %.0f %% / %.0f %%" % (
                 P["immo_ir"] * 100, P["ps_immo"] * 100, n or 0, "s" if (n or 0) > 1 else "", ab_ir * 100, ab_ps * 100)
             warn.append("durée calculée depuis l'ouverture du compte, pas part par part ; surtaxe au-delà de 50 000 € de plus-value non comptée")
@@ -2014,7 +2042,6 @@ def tax_estimate(accounts, cfg):
             rule = "Tontine : fiscalité non modélisée, aucun impôt déduit"
             warn.append("non estimé")
         else:
-            tax = g * (P["pfu_ir"] + P["ps"])
             rule = "Compte-titres ou autre : flat tax (%.1f %%)" % ((P["pfu_ir"] + P["ps"]) * 100)
         if n is None and kind in ("PEA", "AV", "SCPI"):
             warn.append("date d'ouverture manquante : durée de détention inconnue")
@@ -2026,6 +2053,79 @@ def tax_estimate(accounts, cfg):
     gross = sum(r["value"] for r in rows)
     tax = sum(r["tax"] for r in rows)
     return dict(gross=gross, tax=tax, net=gross - tax, rows=rows)
+
+
+TAX_STEPS = {"PEA": (5,), "AV": (8,), "SCPI": (6, 22, 30)}  # anniversaires où la fiscalité d'un retrait s'adoucit
+
+
+def withdrawal(o, amount):
+    """Pour obtenir amount euros nets aujourd'hui : ce que chaque compte demanderait. o : résultat de build.
+    gross : à retirer ; tax : impôt, None s'il n'est pas estimé ; missing : ce qu'il manque si le compte ne suffit pas ;
+    locked : épargne qu'on ne peut en principe pas retirer ; wait : impôt pour le même montant net au prochain seuil fiscal."""
+    P, t, year = tax_rates(o["settings"]["tax"]), D(today()), today()[:4]
+    abatt, cushion = fnum(P["av_abatt"]) * (2 if P["couple"] else 1), o["benchmarks"]["cushion"]
+    age = lambda a: years_between(D(a["opened"]), t) if a.get("opened") else None
+    av8 = [a for a in o["accounts"] if a["kind"] == "AV" and a["track_perf"] and (age(a) or 0) >= 8]
+    av_used = any(f["amount"] < 0 and f["date"][:4] == year for a in av8 for f in a["flows"])
+    rows = []
+    for a in o["accounts"]:
+        val, kind, n = a["value"], a["kind"], age(a)
+        if val < 0.01:
+            continue
+        low = av_low_share(P, sum(max(0.0, x["invested"]) for x in av8 if x is not a) + max(0.0, a["invested"]))
+        def solve(n):
+            """(retrait, impôt) pour obtenir amount net ; tout le compte s'il ne suffit pas."""
+            tax = lambda w: exit_tax(a, w, n, P, abatt, low)
+            if val - tax(val) <= amount:
+                return val, tax(val)
+            lo, hi = 0.0, val  # le net croît avec le retrait : dichotomie
+            for _ in range(60):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if mid - tax(mid) < amount else (lo, mid)
+            return hi, tax(hi)
+        closes = kind == "PEA" and (n is None or n < 5)
+        gross, tax = (val, exit_tax(a, val, n, P, abatt, low)) if closes else solve(n)
+        net = gross - tax
+        ripe = bool(a["maturity"]) and D(a["maturity"]) <= t
+        locked = not ripe and (kind in ("PER", "Tontine", "CAT") or a["avail"] == "Bloqué")
+        known = kind in ("Livret", "Espèces") or (a["track_perf"] and kind not in ("CAT", "Tontine"))
+        notes, wait = [], None
+        if closes:
+            notes.append("un retrait avant 5 ans ferme le plan, sauf exceptions : tu recevrais tout, %s nets" % euros(net))
+        elif kind == "PEA":
+            notes.append("le plan reste ouvert, mais un retrait ne libère pas de place sous le plafond de versement")
+        if kind == "AV" and n is not None and n >= 8:
+            notes.append("abattement annuel de %s compté en entier%s" % (euros(abatt), " ; tu as déjà fait un retrait cette année, il est peut-être entamé" if av_used else ""))
+        if kind == "PER":
+            notes.append("déblocage avant la retraite limité à quelques cas (résidence principale, accidents de la vie)" if locked else "imposé à ta tranche : un gros retrait peut te faire changer de tranche")
+        elif kind == "CAT":
+            notes.append("intérêts non estimés" + (" ; une sortie avant l'échéance les réduit ou les supprime" if locked else ""))
+        elif kind == "Tontine":
+            notes.append("fiscalité non estimée" + (" ; bloquée jusqu'au dénouement" if locked else ""))
+        elif kind == "SCPI":
+            notes.append("se vend par parts entières, et la vente peut prendre du temps")
+        elif not known:
+            notes.append("plus-value non suivie : impôt non estimé")
+        elif kind not in ("PEA", "AV", "Livret", "Espèces"):
+            notes.append("part de gains prise sur tout le compte : elle dépend en réalité des titres vendus")
+        if locked and kind not in ("PER", "CAT", "Tontine"):
+            notes.append("compte indiqué comme bloqué")
+        if any(p["cls"] == "Produits structurés" for p in a["positions"]):
+            notes.append("un produit structuré revendu avant son échéance peut valoir moins que le cours affiché")
+        if a["avail"] == "Immédiat" and cushion["keep"] and cushion["value"] - gross < cushion["keep"] - 0.5:
+            left = max(0.0, cushion["value"] - gross) / cushion["expenses"]
+            notes.append("ta réserve descendrait à %s mois de dépenses, pour %s visés" % tuple(("%.1f" % x).replace(".0", "").replace(".", ",") for x in (left, cushion["keep_months"])))
+        if a["status"] != "ok":
+            notes.append("compte à compléter : estimation peu fiable")
+        step = next((s for s in TAX_STEPS.get(kind, ()) if n is not None and n < s), None)
+        if step and a["track_perf"] and not locked:
+            g2, t2 = solve(step)
+            if tax - t2 >= 1 and g2 - t2 >= min(amount, net) - 0.01:
+                wait = dict(date=add_years(D(a["opened"]), step).isoformat(), years=step, tax=t2)
+        rows.append(dict(id=a["id"], name=a["name"], kind=kind, gross=gross, tax=tax if known else None, net=net, left=val - gross,
+                         missing=max(0.0, amount - net) if amount - net >= 0.01 else 0.0, closes=closes, locked=locked, notes=notes, wait=wait))
+    rows.sort(key=lambda r: (r["locked"], r["missing"] > 0, r["closes"], r["tax"] is None, round(r["tax"] or 0), -r["left"]))
+    return dict(amount=amount, rows=rows)
 
 
 # ---------------------------------------------------------------- calendrier : échéances et seuils fiscaux
@@ -3508,6 +3608,8 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, json.dumps({"ok": True, "note": note}))
                 if self.path == "/api/preview":
                     return self._send(200, json.dumps(dict(preview_op(conn, d), ok=True)))
+                if self.path == "/api/withdrawal":  # simulation : rien n'est enregistré
+                    return self._send(200, json.dumps(dict(withdrawal(build(conn), _pos(d, "amount", "montant", True)), ok=True)))
                 if self.path == "/api/exported":  # envoyé par la page une fois le fichier téléchargé
                     note_export(conn)
                     return self._send(200, json.dumps({"ok": True}))

@@ -510,6 +510,64 @@ class Objectifs(unittest.TestCase):
         r = self._tax(self._acct("AV", 30000, 20000, "2022-01-01"))["AV"]
         self.assertAlmostEqual(r["tax"], 10000 * (0.128 + 0.172))
 
+    def _out(self, amount, *accts, **cfg):
+        """Simulation de retrait, par type de compte."""
+        accts = [dict(dict(avail="Disponible", maturity=None, flows=[], positions=[]), **a) for a in accts]
+        cushion = dict(value=sum(a["value"] for a in accts if a["avail"] == "Immédiat"), expenses=1000, keep_months=6, keep=6000)
+        o = dict(accounts=accts, settings=dict(tax=dict(self.c.DEFAULTS["tax"], **cfg)), benchmarks=dict(cushion=cushion))
+        rows = self.c.withdrawal(o, amount)["rows"]
+        for r in rows:
+            self.assertAlmostEqual(r["gross"] - (r["tax"] or 0), r["net"])
+        return {r["kind"]: r for r in rows}, [r["kind"] for r in rows]
+
+    def test_withdrawal_rates(self):
+        r = self._out(1000, self._acct("PEA", 15000, 10000, "2020-01-01"))[0]["PEA"]
+        self.assertAlmostEqual(r["gross"], 1000 / (1 - 0.186 / 3), 4)
+        self.assertAlmostEqual(r["left"], 15000 - r["gross"])
+        self.assertIsNone(r["wait"])
+        # moins de 5 ans : tout sort, et attendre coûte moins
+        r = self._out(1000, self._acct("PEA", 15000, 10000, "2023-01-01"))[0]["PEA"]
+        self.assertTrue(r["closes"])
+        self.assertAlmostEqual(r["tax"], 5000 * 0.314)
+        self.assertEqual((r["left"], r["missing"]), (0, 0))
+        self.assertEqual(r["wait"]["date"], "2028-01-01")
+        self.assertAlmostEqual(r["wait"]["tax"], 1000 / (1 - 0.186 / 3) - 1000, 4)
+
+    def test_withdrawal_av(self):
+        old = self._acct("AV", 30000, 20000, "2015-01-01")
+        r = self._out(9000, old)[0]["AV"]  # 3 000 € de gains environ : sous l'abattement
+        self.assertAlmostEqual(r["tax"], r["gross"] / 3 * 0.172, 4)
+        r = self._out(21000, old)[0]["AV"]
+        self.assertAlmostEqual(r["tax"], (r["gross"] / 3 - 4600) * 0.075 + r["gross"] / 3 * 0.172, 4)
+        self.assertAlmostEqual(r["net"], 21000, 4)
+        r = self._out(9000, dict(old, flows=[dict(date="2026-02-01", amount=-500)]))[0]["AV"]
+        self.assertIn("entamé", " ".join(r["notes"]))
+        r = self._out(9000, self._acct("AV", 30000, 20000, "2019-01-01"))[0]["AV"]
+        self.assertAlmostEqual(r["tax"], r["gross"] / 3 * 0.3, 4)
+        self.assertEqual(r["wait"]["years"], 8)
+        self.assertLess(r["wait"]["tax"], r["tax"])
+
+    def test_withdrawal_order_and_limits(self):
+        r, order = self._out(2000, self._acct("PER", 12000, 10000, "2024-01-01", avail="Bloqué"), self._acct("CTO", 9000, 6000, "2020-01-01"),
+                             self._acct("PEA", 15000, 10000, "2023-01-01"), self._acct("SCPI", 1500, 1500, "2020-01-01"),
+                             self._acct("Livret", 7000, 7000, "2010-01-01", track_perf=0, avail="Immédiat"),
+                             self._acct("CAT", 5000, 5000, "2025-01-01", track_perf=0, maturity="2030-01-01"))
+        self.assertEqual(order[:4], ["Livret", "CTO", "PEA", "SCPI"])  # suffisants, puis fermeture du plan, puis insuffisant
+        self.assertEqual(set(order[4:]), {"PER", "CAT"})
+        self.assertAlmostEqual(r["SCPI"]["missing"], 500)
+        self.assertEqual((r["Livret"]["gross"], r["Livret"]["tax"]), (2000, 0))
+        self.assertIn("5 mois", " ".join(r["Livret"]["notes"]))  # réserve : 7 mois, puis 5 pour 6 visés
+        self.assertIsNone(r["CAT"]["tax"])
+        self.assertTrue(r["PER"]["locked"])
+
+    def test_withdrawal_of_everything_matches_estimate(self):
+        """Vider un compte coûte l'impôt affiché dans le tableau « Si tu retirais tout »."""
+        for a in (self._acct("PEA", 15000, 10000, "2020-01-01"), self._acct("AV", 30000, 20000, "2015-01-01"), self._acct("AV", 400000, 300000, "2010-01-01"),
+                  self._acct("PER", 12000, 10000, "2024-01-01"), self._acct("SCPI", 13000, 10000, "2004-01-01"), self._acct("CTO", 9000, 6000, "2020-01-01")):
+            r, t = self._out(10 ** 7, a)[0][a["kind"]], self._tax(a)[a["kind"]]
+            self.assertAlmostEqual(r["tax"], t["tax"])
+            self.assertAlmostEqual(r["left"], 0)
+
     def test_tax_per_scpi_livret_loss(self):
         t = self._tax(self._acct("PER", 12000, 10000, "2024-01-01"), self._acct("SCPI", 13000, 10000, "2004-01-01"),
                       self._acct("Livret", 5000, 5000, "2010-01-01", track_perf=0), self._acct("CTO", 8000, 10000, "2020-01-01"))
