@@ -255,7 +255,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .voie img{position:absolute;bottom:9px;transform:translateX(-50%);filter:drop-shadow(0 3px 3px rgba(14,30,26,.35))}
 #tCal .nov{margin:12px 0 8px;border-top:1px dashed var(--line)}
 #t_cal .link{font-size:15px}
-#wd .much{max-width:460px}#wdR tr.lk td{color:var(--mut)}#wdR th[scope=colgroup]{text-align:left;padding-top:26px}
+.ph input{width:120px;text-align:right}.ph td,.ph th{padding:6px 10px 6px 0;text-align:left}#wd .much{max-width:460px}#wdR tr.lk td{color:var(--mut)}#wdR th[scope=colgroup]{text-align:left;padding-top:26px}
 #tTax td,#tWd td{padding-top:13px;padding-bottom:13px;font-size:15.5px}#tTax th,#tWd th{font-size:14px;font-weight:400}#tTax b,#tWd b{font-weight:500}
 #tTax tr>:first-child,#tWd tr>:first-child{padding-left:0}#tTax td.ru,#tWd td.ru{white-space:normal;text-align:left;min-width:260px;padding-left:28px;font-size:14px}#tTax th.ru,#tWd th.ru{text-align:left;padding-left:28px}
 /* performance : un compte, deux barres, la sienne et celle de l'indice */
@@ -577,9 +577,9 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 <section id="t_perf" class="pg hide"><div class="acchead"><div><h2>Performance</h2>
   <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, combien t'ont-ils versé, et combien te coûtent-ils chaque année ?</p></div></div>
   <div class="duo2 pjh"><div class="total" id="cTot"></div><dl class="stats" id="cStats"></dl></div>
-  <div class="part"><div class="head"><div><h2>Face à l'indice</h2><div class="sub" id="cSub"></div></div></div>
+  <div class="part"><div class="head"><div><h2>Face à l'indice</h2><div class="sub" id="cSub"></div></div><div class="seg2" id="cmpBy" role="group" aria-label="Indice de comparaison"><button type="button" data-c="mix">À ta répartition</button><button type="button" data-c="pure">100 % actions</button></div></div>
     <div class="bleed" id="cChart"></div><div class="key" id="cKey"></div><ul class="vs" id="cVs"></ul><p class="note hide" id="cMiss"></p>
-    <p class="note" style="margin-top:28px">L'indice est composé à 100 % d'actions : un compte prudent (fonds euros, obligations) varie moins, et il est normal qu'il rapporte moins quand les marchés montent. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait. Un revenu versé hors d'un compte est aussi retiré de l'indice, à la même date.</p></div>
+    <p class="note" style="margin-top:28px">« À ta répartition » dit si tes supports sont bien choisis ; « 100 % actions » dit ce que ta prudence a coûté ou évité, car un compte prudent rapporte moins quand les marchés montent et baisse moins quand ils chutent. La répartition prise en compte est celle d'aujourd'hui, même pour les anciens versements. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait. Un revenu versé hors d'un compte est aussi retiré de l'indice, à la même date.</p></div>
   <div class="part"><div class="head"><div><h2>Valeur et versements</h2><div class="sub" id="evSub"></div></div><div class="seg2 evhz" role="group" aria-label="Période"></div></div>
     <div class="bleed" id="evChart"></div><div class="key" id="evKey"></div><div id="evGain"></div><div id="evStart"></div><div class="note" id="evNote"></div></div>
   <div class="part" id="kindCard"><h2>Par enveloppe</h2><ul class="kinds" id="kList"></ul><div id="evKind"></div></div>
@@ -862,7 +862,7 @@ function render(){
   selectAcc();perfTab();evoCards();immoTab();releves();assets();rec();allocTab();projTab();netCard();taxTab();
 }
 function kpis(){
-  const g=O.tracked_gain,w=O.wealth,T=O.compare.total,go=(t,l)=>`<a href="#${t}" onclick="tab('${t}');return false">${l}</a>`;
+  const g=O.tracked_gain,w=O.wealth,T=cmpOf("mix").total,go=(t,l)=>`<a href="#${t}" onclick="tab('${t}');return false">${l}</a>`;
   /* variation sur ~30 jours, d'après les photos du patrimoine : versements et gains séparés quand c'est possible */
   const M=O.month,d=M&&M.delta,P=M&&M.split,big=x=>Math.abs(x)>=1;
   const parts=P?[big(P.deposits)&&`${sEur(P.deposits)} ${P.deposits>0?"versés":"retirés"}`,`${sEur(big(P.gain)?P.gain:0)} de ${P.gain<=-1?"pertes":"gains"}`,
@@ -876,7 +876,7 @@ function kpis(){
     fig("Versé",eur(O.tracked_invested,0),`et ${eur(O.monthly,0)} programmés par mois`,"","sur les comptes d'investissement, hors tontines dont la valeur n'est connue qu'au dénouement")+
     fig(w.any?"Placements nets d'impôts":"Net d'impôts",O.tax?eur(O.tax.net,0):"—",O.tax?`${eur(O.tax.tax,0)} d'${go("tax","impôts estimés")}`:"","","si tout était retiré aujourd'hui"+(w.any?", hors immobilier et crédits":""))+
     fig("Performance annualisée",O.irr==null?"—":pct(O.irr),O.irr==null?"affichée quand la moitié du capital a plus d'un an":"depuis l'ouverture des comptes",O.irr==null?"":sg(O.irr))+
-    fig("Écart avec l'indice",T?sEur(T.diff):"—",T?`mêmes versements sur ${go("perf",E(O.compare.name))}`:"calculé après « Actualiser les cours »",T?sg(T.diff):"")+`</dl>`;
+    fig("Écart avec l'indice",T?sEur(T.diff):"—",T?`mêmes versements, ${go("perf","indice à ta répartition")}`:"calculé après « Actualiser les cours »",T?sg(T.diff):"")+`</dl>`;
 }
 const share=(v,t)=>(v/t*100).toFixed(1).replace(".",",")+" %";
 const entries=obj=>{const e=Object.entries(obj).filter(([k,v])=>v>0.5).sort((a,b)=>b[1]-a[1]);return[e,e.reduce((s,[k,v])=>s+v,0)]};
@@ -1045,7 +1045,7 @@ function prof(){
     if(near>=0)return draw(null,near);let bi=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.abs(X(p.t)-mp);if(d<bd){bd=d;bi=i}});draw(bi)};
   c.onmouseleave=()=>draw();
 }
-addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length){prof();cairn()}if(O&&O.projection)projChart();if(O){evoCards();cmpChart(O.compare.curve);recLine()}},120)});
+addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length){prof();cairn()}if(O&&O.projection)projChart();if(O){evoCards();cmpChart(cmpOf().curve);recLine()}},120)});
 function selectAcc(){
   const s=$("#accPick"),L=byValue(),Z=O.closed,none=!L.length&&!Z.length;$("#accDetail").classList.toggle("hide",none);
   $("#accSum").textContent=none?"Aucun compte pour l'instant.":`${L.length} compte${L.length>1?"s":""}, ${eur(O.total,0)}${Z.length?`, et ${Z.length} clôturé${Z.length>1?"s":""}`:""}`;
@@ -1110,6 +1110,8 @@ function incomeDialog(r){
     ${r.dest=="cash"?"":`<label>Où est l'argent ?<select id="iDe">${opt({out:"versé hors du compte (compte courant)","in":"déjà compris dans la valeur du compte"},r.dest)}</select></label>`}</div>
     <p class="note">${E(a.name)}. ${r.dest=="cash"&&!a.closed?"Ce revenu avait été ajouté aux liquidités du compte : elles ne changent pas. Si elles sont fausses, saisis un relevé.":"La valeur du compte ne change pas."}</p>`,
     ()=>({type:"editincome",id:r.id,amount:$("#iM").value,date:$("#iD").value,kind:$("#iK").value,asset:$("#iS").value,dest:$("#iDe")?$("#iDe").value:r.dest}),"Revenu modifié")}
+/* Rien n'y a été enregistré : le compte peut être supprimé au lieu d'être clôturé. */
+const blank=a=>!a.flows.length&&!a.incomes.length&&!a.positions.length&&!a.cash&&!A.recurring.some(r=>r.account==a.id);
 function closeDialog(a){
   const R=A.recurring.filter(r=>r.account==a.id&&r.active).length;
   formDialog("Clôturer "+E(a.name),`<div class="row">${inp("iM","Montant retiré, avant impôts (€)",Math.round(a.value*100)/100,190)}<label>Date de clôture<input type="date" id="iD" value="${O.today}" max="${O.today}"></label></div>
@@ -1166,9 +1168,10 @@ function accDetail(){
     <label>Titulaire<select id="selHo" title="un compte joint ou un contrat co-souscrit est partagé à parts égales pour les garanties en cas de faillite"><option value="" ${!a.holder?"selected":""}>toi</option><option value="partner" ${a.holder=="partner"?"selected":""}>ton conjoint</option><option value="joint" ${a.holder=="joint"?"selected":""}>vous deux (compte joint, co-souscription)</option></select></label>
     ${a.holder=="joint"?`<label>Ta part du compte joint (%)<input id="selJs" value="${a.joint_share==null?"":fr(a.joint_share)}" placeholder="50" inputmode="decimal" style="width:90px" title="vide : parts égales ; sinon la répartition prévue par la convention du compte ou du contrat"></label>`:""}
     <label>Suivi de performance<select id="selTp"><option value="1" ${a.track_perf?"selected":""}>oui</option><option value="0" ${!a.track_perf?"selected":""}>non (livret, espèces)</option></select></label>
-    <p class="note">Compte fermé à la banque ? <button class="link" type="button" id="bClose">Clôturer ce compte</button></p></div></details>`;
+    <p class="note">Compte fermé à la banque ? <button class="link" type="button" id="bClose">Clôturer ce compte</button></p>${blank(a)?`<p class="note">Compte créé par erreur ? <button class="link" type="button" id="bDelAcc">Supprimer ce compte</button></p>`:""}</div></details>`;
   $("#accDetail").innerHTML=h;bindFold(a);
   $("#bClose").onclick=()=>closeDialog(a);
+  if($("#bDelAcc"))$("#bDelAcc").onclick=()=>{if(confirm(`Supprimer le compte « ${a.name} » ? Il est vide et sans historique.`))op({type:"deleteaccount",account:a.id},"Compte supprimé")};
   onEdit($("#selNa"),()=>{const v=$("#selNa").value.trim();if(!v){$("#selNa").value=a.name;toast("Le nom ne peut pas être vide");return}
     op({type:"editaccount",account:a.id,name:v},"Compte renommé")});
   $("#selKi").onchange=e=>op({type:"editaccount",account:a.id,kind:e.target.value},"Type enregistré : vérifie la disponibilité et le suivi de performance");
@@ -1252,15 +1255,30 @@ function assets(){
       <div class="bd"><div class="hyp"><label>Classe<select data-ea="${E(a.id)}" data-k="cls" aria-label="Classe de ${E(a.name)}">${cl.map(c=>`<option ${c==a.cls?"selected":""}>${c}</option>`).join("")}</select></label>
         <label>Source du cours<select data-ea="${E(a.id)}" data-k="source" aria-label="Source du cours de ${E(a.name)}"><option ${auto?"selected":""}>auto</option><option value="manual" ${auto?"":"selected"}>manuel</option></select></label>
         <label>Échéance (facultatif)<input type="date" data-ea="${E(a.id)}" data-k="maturity" value="${a.maturity||""}" aria-label="Échéance de ${E(a.name)}" title="date d'échéance maximale (produit structuré…)"></label></div>
-        <p>${auto?"Dernière actualisation : ":""}${assetState(a)}</p>${a.cls=="Produits structurés"?`<p>${structLine(a)}</p>`:""}<p class="nar"><button class="btn" data-sp="${E(a.id)}">Saisir un cours</button></p></div></details>
+        <p>${auto?"Dernière actualisation : ":""}${assetState(a)}</p>${a.cls=="Produits structurés"?`<p>${structLine(a)}</p>`:""}<p class="nar"><button class="btn" data-sp="${E(a.id)}">Saisir un cours</button></p><p class="note">${a.price==null?"":`<button class="link" type="button" data-ph="${E(a.id)}">Cours enregistrés</button>`}${O.accounts.some(c=>c.positions.some(p=>p.asset==a.id))?"":`${a.price==null?"":" · "}<button class="link" type="button" data-da="${E(a.id)}">Supprimer cet actif</button>`}</p></div></details>
       <button class="btn" data-sp="${E(a.id)}" title="Saisir un cours" aria-label="Saisir un cours pour ${E(a.name)}">Saisir</button></li>`}).join("")||
     `<li class="mut">${all.length?"Aucun actif ne correspond à ce filtre.":"Aucun actif. Ajoute le premier avec « + Nouvel actif »."}</li>`;
   keepOpen();
   document.querySelectorAll("[data-ea]").forEach(s=>onEdit(s,()=>op({type:"editasset",asset:s.dataset.ea,[s.dataset.k]:s.value})));
   document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>opDialog("setprice",b.dataset.sp));
   document.querySelectorAll("[data-terms]").forEach(b=>b.onclick=()=>termsDialog(A.assets.find(a=>a.id==b.dataset.terms)));
+  document.querySelectorAll("[data-ph]").forEach(b=>b.onclick=()=>pricesDialog(A.assets.find(a=>a.id==b.dataset.ph)));
+  document.querySelectorAll("[data-da]").forEach(b=>b.onclick=()=>{const a=A.assets.find(x=>x.id==b.dataset.da);if(confirm(`Supprimer « ${a.name} » et ses cours enregistrés ?`))op({type:"deleteasset",asset:a.id},"Actif supprimé")});
   $("#bNewAsset").onclick=()=>opDialog("addasset");
 }
+/* Cours enregistrés d'un actif : une valeur fausse se corrige sur place ou se supprime. */
+async function pricesDialog(a,all=false){
+  let R;try{R=(await api("/api/prices",{asset:a.id})).rows}catch(e){toast("Erreur : "+e.message);return}
+  const L=all?R:R.slice(0,30),unit=a.cls=="Indice"?"pts":a.cls=="Taux"?"%":"€";
+  $("#opForm").innerHTML=`<h2>Cours de ${E(a.name)}</h2><p class="sub">Une correction change la valeur actuelle si c'est le dernier cours. Les photos passées du patrimoine, elles, ne sont pas recalculées.</p>
+    <div class="scroll"><table class="ph"><thead><tr><th>Date</th><th>Cours (${unit})</th><th>Source</th><th></th></tr></thead><tbody>${L.map((r,i)=>`<tr><td>${fdate(r.date)}</td><td><input data-pi="${i}" value="${E(fr(r.price))}" inputmode="decimal" aria-label="Cours du ${fdate(r.date)}"></td><td class="mut">${E(r.source||"")}</td><td><button type="button" class="btn x" data-pd="${i}" title="Supprimer ce cours" aria-label="Supprimer le cours du ${fdate(r.date)}">×</button></td></tr>`).join("")}</tbody></table></div>
+    ${R.length>L.length?`<p><button type="button" class="link" id="phAll">Voir les ${R.length} cours</button></p>`:""}<div class="row"><button class="btn" value="cancel" formnovalidate>Fermer</button></div>`;
+  if(!$("#dlg").open)$("#dlg").showModal();
+  const again=()=>{if($("#dlg").open)pricesDialog(a,all)};
+  document.querySelectorAll("[data-pi]").forEach(i=>{const r=L[i.dataset.pi];i.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();i.blur()}};
+    i.onchange=async()=>{const v=rvNum(i.value);if(isNaN(v)&&!(a.cls=="Taux"&&isFinite(num0(i.value)))){toast("Cours : nombre attendu");i.value=fr(r.price);return}await op({type:"setprice",asset:a.id,date:r.date,price:i.value},`Cours du ${fdate(r.date)} corrigé`);again()}});
+  document.querySelectorAll("[data-pd]").forEach(b=>b.onclick=async()=>{const r=L[b.dataset.pd];if(!confirm(`Supprimer le cours du ${fdate(r.date)} ?`))return;await op({type:"deleteprice",asset:a.id,date:r.date},"Cours supprimé");again()});
+  if($("#phAll"))$("#phAll").onclick=()=>pricesDialog(a,true)}
 /* ---------- relevés : toutes les valeurs manuelles, enregistrées ensemble ---------- */
 let RV={},RVok={},RVdate=null; /* saisies en cours, gardées quand la page est redessinée ; écarts inhabituels confirmés */
 const rvNum=t=>{t=String(t).replace(/\s/g,"").replace(",",".");return/^\d*\.?\d+$|^\d+\.$/.test(t)?+t:NaN};
@@ -1772,15 +1790,20 @@ const LIMITS={livretA:"Livret A",ldds:"LDDS",lep:"LEP",enfant:"Livret Enfant",pe
 
 /* ---------- performance face à l'indice, et frais ---------- */
 const sEur=x=>(x>0?"+":x<0?"−":"")+eur(Math.abs(x),0),pc2f=x=>x.toLocaleString("fr-FR",{maximumFractionDigits:2})+" %";
+/* Deux comparaisons : la répartition actuelle de chaque compte (par défaut, la plus juste), ou l'indice seul, 100 % actions. */
+let CMP="mix";try{if(localStorage.getItem("cairn.cmp")=="pure")CMP="pure"}catch(e){}
+const cmpOf=(k=CMP)=>k=="mix"?{...O.compare,...O.compare.mix}:O.compare;
+document.querySelectorAll("#cmpBy button").forEach(b=>b.onclick=()=>{CMP=b.dataset.c;try{localStorage.setItem("cairn.cmp",CMP)}catch(e){}perfTab()});
 function perfTab(){
-  const C=O.compare,T=C.total,F=O.fees,yr=x=>x==null?"—":pct(x);
+  document.querySelectorAll("#cmpBy button").forEach(b=>{const on=b.dataset.c==CMP;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});
+  const C=cmpOf(),T=C.total,mix=CMP=="mix",ix=mix?"indice à ta répartition":"indice",F=O.fees,yr=x=>x==null?"—":pct(x);
   const st=(l,v,s,c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}<span>${s}</span></dd></div>`;
-  $("#cTot").innerHTML=`<div class="l">Écart avec le ${E(C.name)}</div><div class="v ${T?sg(T.diff):""}"${T?"":' style="font-size:34px;line-height:1.4"'}>${T?sEur(T.diff):"pas encore connu"}</div><div class="parts">${T?`${T.diff>=0?"Tes placements font mieux que l'indice":"L'indice aurait fait mieux"} : ${eur(T.value,0)}, contre ${eur(T.index_value,0)} avec les mêmes versements.`:"L'historique de l'indice se charge avec « Actualiser les cours »."}</div>`;
+  $("#cTot").innerHTML=`<div class="l">Écart avec ${mix?"un indice à ta répartition":"le "+E(C.name)}</div><div class="v ${T?sg(T.diff):""}"${T?"":' style="font-size:34px;line-height:1.4"'}>${T?sEur(T.diff):"pas encore connu"}</div><div class="parts">${T?`${T.diff>=0?`Tes placements font mieux que l'${ix}`:`L'${ix} aurait fait mieux`} : ${eur(T.value,0)}, contre ${eur(T.index_value,0)} avec les mêmes versements.`:"L'historique de l'indice se charge avec « Actualiser les cours »."}</div>`;
   $("#cStats").innerHTML=st("Performance par an",T?pct(T.irr):"—",!T?"en attente de l'indice":T.irr==null?"affichée quand la moitié du capital a plus d'un an":"depuis l'ouverture des comptes",T&&T.irr!=null?sg(T.irr):"")+
     st("L'indice, par an",T?pct(T.index_irr):"—","avec tes dates et tes montants")+
     st("Frais par an",eur(F.yearly,0),`${pc2f(F.rate*100)} des placements`+(F.missing.length?", estimation incomplète":""))+
     st(`Coût des frais sur ${F.years} ans`,eur(F.impact,0),"capital en moins à l'arrivée");
-  $("#cSub").innerHTML=C.date?`Les mêmes versements et retraits, aux mêmes dates, placés sur l'ETF ${E(C.etf)}. Indice au ${fdate(C.date)}.${O.closed.some(a=>a.track_perf&&a.gain!=null)?" Les comptes clôturés comptent dans le total.":""}`:"";
+  $("#cSub").innerHTML=C.date?`Les mêmes versements et retraits, aux mêmes dates, placés ${mix?`selon la répartition actuelle de chaque compte : la part en actions (${pc0(C.share)} de l'ensemble) sur l'ETF ${E(C.etf)}, le reste au rendement supposé de sa classe dans <a href="#proj" style="color:inherit" onclick="tab('proj');scrollTo(0,0);return false">Projection</a>`:`sur l'ETF ${E(C.etf)}`}. Indice au ${fdate(C.date)}.${O.closed.some(a=>a.track_perf&&a.gain!=null)?" Les comptes clôturés comptent dans le total.":""}`:"";
   const mx=Math.max(...C.rows.flatMap(r=>[r.value,r.index_value]),1),w=v=>Math.max(0,v/mx*100).toFixed(1);
   $("#cVs").innerHTML=[...C.rows].sort((a,b)=>b.value-a.value).map(r=>`<li><div class="ln"><h3>${E(r.name)}</h3><b class="${sg(r.diff)}">${sEur(r.diff)}</b></div>
     <div class="b"><i style="width:${w(r.value)}%"></i><span>${eur(r.value,0)}</span><i class="x" style="width:${w(r.index_value)}%"></i><span class="mut">${eur(r.index_value,0)}</span></div>

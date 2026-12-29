@@ -396,7 +396,7 @@ function homeState() {
   return {w, split, hz, hzs, view: pref("view", "cairn") == "courbe" ? "courbe" : "cairn"};
 }
 function overview() {
-  const S = homeState(), L = alerts(), n1 = L.filter(x => x.lvl == 1).length, T = O.tax, W = O.income, F = O.fees, C = O.compare && O.compare.total;
+  const S = homeState(), L = alerts(), n1 = L.filter(x => x.lvl == 1).length, T = O.tax, W = O.income, F = O.fees, C = cmp() && cmp().total;
   const st = (href, l, v, c = "") => { const b = `<small class="mut">${l}</small><span class="v ${c}">${v}</span>`; return href ? `<a href="${href}">${b}</a>` : `<div>${b}</div>` };
   return fig("", "", "", "", "home") + `<div id="stage"></div><div class="opts" id="opts"></div>
   ${L.length ? `<a class="strip${n1 ? " todo" : ""}" href="#alerts"><span><b>${pl(L.length, "point")} à traiter</b><small>${n1 ? `${pl(n1, "urgent")} : ` : ""}${E([...new Set(L.map(x => x.cat.toLowerCase()))].slice(0, 2).join(", "))}</small></span>${CHEV}</a>` : ""}
@@ -599,13 +599,15 @@ function evoCharts() {
 }
 
 /* ---------------------------------------------------------------- performance, frais, revenus */
+/* Comparaison à la répartition de chaque compte ; un export plus ancien n'a que l'indice seul, 100 % actions. */
+const cmp = () => O.compare && O.compare.mix ? Object.assign({}, O.compare, O.compare.mix) : O.compare;
 function perfSheet() {
-  const C = O.compare, T = C && C.total, F = O.fees, I = O.income;
+  const C = cmp(), T = C && C.total, F = O.fees, I = O.income;
   let h = fig("Performance annualisée", pct(O.irr), O.irr == null ? "Affichée quand la moitié du capital a plus d'un an" : `Pour ${eur(O.tracked_invested)} versés`);
   if (T) {
     const mx = Math.max(T.value, T.index_value, 1), bar = (l, v, c, p) => `<div class="cmp"><div><span>${l}</span><b>${eur(v)}</b></div><div><i style="width:${Math.max(0, v / mx * 76)}%;background:${c}"></i><small>${pct(p)}</small></div></div>`;
-    h += bar("Tes placements", T.value, "var(--acc)", T.irr) + bar(`Mêmes versements, ${E(C.name)}`, T.index_value, TONE[5], T.index_irr) +
-      note(`Écart : ${seur(T.diff)}. L'indice (${E(C.etf)}) est composé uniquement d'actions : l'écart d'un compte prudent mesure surtout son risque plus faible.`);
+    h += bar("Tes placements", T.value, "var(--acc)", T.irr) + bar(C.mix ? "Mêmes versements, indice à ta répartition" : `Mêmes versements, ${E(C.name)}`, T.index_value, TONE[5], T.index_irr) +
+      note(C.mix ? `Écart : ${seur(T.diff)}. La part en actions suit l'indice (${E(C.etf)}), le reste le rendement supposé de sa classe. Face à l'indice seul, 100 % actions : ${seur(O.compare.total.diff)}.` : `Écart : ${seur(T.diff)}. L'indice (${E(C.etf)}) est composé uniquement d'actions : l'écart d'un compte prudent mesure surtout son risque plus faible.`);
     if ((C.curve || []).length > 1) h += `<h2 id="ixT">Au fil du temps</h2><div id="ixC" class="plot wide"></div><div class="key"><span><i></i>Tes placements</span><span><i class="x"></i>Indice</span></div>
       <div class="cells"><div><small>Tes placements</small><span class="v" id="ixV"></span></div><div><small>Écart avec l'indice</small><span class="v" id="ixD"></span></div></div>`;
   }
@@ -622,7 +624,7 @@ function perfSheet() {
 /* Placements et indice, avec les mêmes versements : [date, valeur, indice] calculés par le desktop. */
 function indexChart() {
   const box = $("#ixC"); if (!box) return;
-  const P = thin(O.compare.curve, 40), z = P.length - 1, W = box.clientWidth, t = P.map(p => +D(p[0])), hi = Math.max(...P.flatMap(p => [p[1], p[2]]), 1), lo = Math.min(...P.flatMap(p => [p[1], p[2]]));
+  const P = thin(cmp().curve, 40), z = P.length - 1, W = box.clientWidth, t = P.map(p => +D(p[0])), hi = Math.max(...P.flatMap(p => [p[1], p[2]]), 1), lo = Math.min(...P.flatMap(p => [p[1], p[2]]));
   const X = i => (W - 26) * (t[i] - t[0]) / ((t[z] - t[0]) || 1), Y = v => 20 + 180 * (hi - v) / ((hi - lo) || 1), pts = k => P.map((p, i) => [X(i), Y(p[k])]), mine = smooth(pts(1));
   box.innerHTML = `<svg width="${W}" height="246" role="img" aria-label="${E(`Placements ${eur(P[z][1])}, mêmes versements sur l'indice ${eur(P[z][2])}`)}"><defs><linearGradient id="gIx" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".3"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs>
     ${path(mine + `L${X(z).toFixed(1)} 216L0 216Z`, `style="fill:url(#gIx)"`)}${path(smooth(pts(2)), `stroke="var(--mut)" stroke-width="2" stroke-dasharray="6 5"`)}${path(mine, `stroke="var(--acc)" stroke-width="3"`)}

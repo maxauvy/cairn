@@ -702,52 +702,79 @@ def update_benchmark(conn, log=_nolog):
     log("Indice %s : %s au %s" % (BENCH["name"], fmt_eur(rows[-1][1]), rows[-1][0]), "ok")
 
 
-def compare_benchmark(conn, accounts, history):
+def class_mix(a, returns):
+    """Répartition d'un compte par classe : [(part, rendement annuel)], None pour les actions, qui suivent l'indice."""
+    by = {}
+    for p in a["positions"]:
+        by[p["cls"]] = by.get(p["cls"], 0.0) + max(0.0, p["value"])
+    if a["cash"] and a["cash"] > 0:
+        by["Espèces"] = by.get("Espèces", 0.0) + a["cash"]
+    tot = sum(by.values())
+    return [(v / tot, None if c == "Actions" else fnum(returns.get(c)) / 100) for c, v in by.items() if v > 0] if tot > 0 else []
+
+
+def compare_benchmark(conn, accounts, history, returns):
     """Valeur qu'auraient les mêmes versements et retraits, aux mêmes dates, placés sur l'indice ; par compte suivi et au total.
-    Un compte clôturé compte dans le total, sans ligne à lui."""
+    Un compte clôturé compte dans le total, sans ligne à lui.
+    'mix' : même calcul avec la répartition actuelle de chaque compte, la part d'actions sur l'indice et les autres classes à
+    leur rendement supposé (réglages de projection). C'est l'écart à regarder : l'indice seul est composé à 100 % d'actions."""
     rows = conn.execute("SELECT date, price FROM benchmark ORDER BY date").fetchall()
     dates, prices = [r["date"] for r in rows], [r["price"] for r in rows]
     t = D(today())
-    out = dict(name=BENCH["name"], etf=BENCH["etf"], date=dates[-1] if dates else None, rows=[], missing=[], total=None, curve=[])
+    out = dict(name=BENCH["name"], etf=BENCH["etf"], date=dates[-1] if dates else None, missing=[])
 
     def at(d):  # dernière clôture connue à cette date, si elle est récente
         i = bisect.bisect_right(dates, d) - 1
         return prices[i] if i >= 0 and (D(d) - D(dates[i])).days <= 10 else None
 
-    flows, val, idx_all = [], 0.0, 0.0
+    used = []  # (compte, mouvements)
     for a in accounts:
         if a["gain"] is None or not a["track_perf"] or not a["flows"]:
             continue
         # (date, montant, cours, versement ou revenu) : un revenu versé hors du compte est aussi retiré de l'indice
         moves = [(f["date"][:10], f["amount"], True) for f in a["flows"]] + [(r["date"], -r["amount"], False) for r in a["incomes"] if r["dest"] == "out"]
-        buys = [(d, e, at(d), own) for d, e, own in moves]
+        buys = [(D(d), e, at(d), own) for d, e, own in moves]
         if any(p is None for d, e, p, own in buys):
             out["missing"].append(a["name"])
-            continue
-        idx = sum(e / p for d, e, p, own in buys) * prices[-1]
-        cash = [(D(d), -e) for d, e, p, own in buys]
-        flows += buys
-        val, idx_all = val + a["value"], idx_all + idx
-        if a.get("closed"):
-            continue
-        out["rows"].append(dict(id=a["id"], name=a["name"], kind=a["kind"], invested=a["invested"], value=a["value"], index_value=idx,
-                                diff=a["value"] - idx, irr=a["irr"], index_irr=xirr(cash + [(t, idx)]) if a["irr"] is not None else None))
-    if out["rows"]:
-        idx = idx_all
-        cash = [(D(d), -e) for d, e, p, own in flows]
-        net = sum(e for d, e, p, own in flows if own)
-        # même règle que la performance globale : la moitié du capital placée depuis plus d'un an
-        old = net > 0 and sum(e for d, e, p, own in flows if own and (t - D(d)).days >= 365) / net >= 0.5
-        out["total"] = dict(invested=net, value=val, index_value=idx, diff=val - idx, irr=xirr(cash + [(t, val)]) if old else None,
-                            index_irr=xirr(cash + [(t, idx)]) if old else None)
-    if out["total"] and not out["missing"]:  # courbe : seulement les jours où la photo compte les mêmes versements
-        pts = []
+        else:
+            used.append((a, buys))
+    opened = [(a, buys) for a, buys in used if not a.get("closed")]
+    flows = [f for a, buys in used for f in buys]
+    net = sum(e for d, e, p, own in flows if own)
+    # même règle que la performance globale : la moitié du capital placée depuis plus d'un an
+    old = net > 0 and sum(e for d, e, p, own in flows if own and (t - d).days >= 365) / net >= 0.5
+    pts = []  # courbe : seulement les jours où la photo compte les mêmes versements
+    if opened and not out["missing"]:
         for h in history:
-            p, done = at(h["date"]), [f for f in flows if f[0] <= h["date"]]
-            if p and h["tracked_value"] and abs(sum(f[1] for f in done if f[3]) - (h["tracked_invested"] or 0)) < 1:
-                pts.append([h["date"], round(h["tracked_value"], 2), round(sum(f[1] / f[2] for f in done) * p, 2)])
+            d = D(h["date"])
+            if at(h["date"]) and h["tracked_value"] and abs(sum(f[1] for f in flows if f[3] and f[0] <= d) - (h["tracked_invested"] or 0)) < 1:
+                pts.append(h)
         step = max(1, math.ceil(len(pts) / 150))
-        out["curve"] = [x for i, x in enumerate(pts) if i % step == 0 or i == len(pts) - 1]
+        pts = [x for i, x in enumerate(pts) if i % step == 0 or i == len(pts) - 1]
+
+    def worth(buys, mix, day, price):
+        return sum(e * sum(s * (price / p if r is None else (1 + r) ** ((day - d).days / 365.25)) for s, r in mix) for d, e, p, own in buys if d <= day)
+
+    def versus(mixes):
+        res, vals = [], [worth(buys, m, t, prices[-1]) for (a, buys), m in zip(used, mixes)]
+        for (a, buys), idx in zip(used, vals):
+            if not a.get("closed"):
+                res.append(dict(id=a["id"], name=a["name"], kind=a["kind"], invested=a["invested"], value=a["value"], index_value=idx, diff=a["value"] - idx,
+                                irr=a["irr"], index_irr=xirr([(d, -e) for d, e, p, own in buys] + [(t, idx)]) if a["irr"] is not None else None))
+        if not res:
+            return dict(rows=[], total=None, curve=[])
+        val, idx, cash = sum(a["value"] for a, buys in used), sum(vals), [(d, -e) for d, e, p, own in flows]
+        return dict(rows=res, total=dict(invested=net, value=val, index_value=idx, diff=val - idx, irr=xirr(cash + [(t, val)]) if old else None,
+                                         index_irr=xirr(cash + [(t, idx)]) if old else None),
+                    curve=[[h["date"], round(h["tracked_value"], 2),
+                            round(sum(worth(buys, m, D(h["date"]), at(h["date"])) for (a, buys), m in zip(used, mixes)), 2)] for h in pts])
+
+    pure = [(1.0, None)]
+    out.update(versus([pure] * len(used)))
+    tot = sum(a["value"] for a, buys in opened)
+    mine = {a["id"]: class_mix(a, returns) or pure for a, buys in opened}
+    whole = [(s * a["value"] / tot, r) for a, buys in opened for s, r in mine[a["id"]]] if tot > 0 else pure  # comptes clôturés, vides : celle de l'ensemble
+    out["mix"] = dict(versus([mine.get(a["id"], whole) for a, buys in used]), share=sum(s for s, r in whole if r is None))
     return out
 
 
@@ -1163,7 +1190,7 @@ def build(conn):
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, rates=rates_review(cfg["tax"], accounts), allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
-                projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, hist),
+                projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, hist, cfg["projection"]["returns"]),
                 fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts + closed), evolution=evolution(conn, accounts + closed), tax=tax, milestones=ms)
 
 
@@ -2837,6 +2864,12 @@ def op_label(conn, d):
         return "%s de %s, %s" % (what, fmt_eur(abs(num(d["amount"]))), name("accounts", d["account"]))
     if t in ("closeaccount", "reopenaccount"):
         return "%s du compte %s" % ("clôture" if t == "closeaccount" else "réouverture", name("accounts", d["account"]))
+    if t == "deleteaccount":
+        return "suppression du compte " + name("accounts", d["account"])
+    if t == "deleteasset":
+        return "suppression de l'actif " + name("assets", d["asset"])
+    if t == "deleteprice":
+        return "suppression du cours de %s du %s" % (name("assets", d["asset"]), fr_date(d["date"]))
     if t in ("editflow", "editincome"):
         r = conn.execute("SELECT account, amount FROM %s WHERE id=?" % ("flows" if t == "editflow" else "incomes"), (d["id"],)).fetchone()
         what = "revenu" if t == "editincome" else "retrait" if r and r["amount"] < 0 else "versement"
@@ -3005,6 +3038,52 @@ def preview_op(conn, d):
     return dict(total=[a["total"], b["total"]], accounts=accounts, warnings=warn)
 
 
+def delete_account(conn, acct):
+    """Efface un compte créé par erreur. Tout ce qui raconte une histoire doit d'abord avoir été retiré : un vrai compte se clôture."""
+    a = conn.execute("SELECT * FROM accounts WHERE id=?", (acct,)).fetchone()
+    if not a:
+        raise ValueError("compte inconnu")
+    has = [what for what, sql in (("des versements ou retraits", "SELECT 1 FROM flows WHERE account=?"), ("des revenus", "SELECT 1 FROM incomes WHERE account=?"),
+                                  ("des supports", "SELECT 1 FROM positions WHERE account=? AND qty>0"), ("un versement récurrent", "SELECT 1 FROM recurring WHERE account=?"))
+           if conn.execute(sql, (acct,)).fetchone()] + (["un solde"] if a["cash"] else [])
+    if has:
+        raise ValueError("ce compte a encore %s : clôture-le, ou retire-les d'abord s'ils sont faux" % ", ".join(has))
+    for sql in ("DELETE FROM positions WHERE account=?", "DELETE FROM account_history WHERE account=?", "DELETE FROM accounts WHERE id=?"):
+        conn.execute(sql, (acct,))
+    for r in conn.execute("SELECT key FROM meta WHERE key LIKE 'releve:%'").fetchall():
+        if r["key"].split(":")[1] == acct:
+            conn.execute("DELETE FROM meta WHERE key=?", (r["key"],))
+
+
+def delete_asset(conn, asset):
+    """Efface un actif que rien n'utilise, avec ses cours."""
+    if not conn.execute("SELECT 1 FROM assets WHERE id=?", (asset,)).fetchone():
+        raise ValueError("actif inconnu")
+    held = [r["name"] for r in conn.execute("SELECT a.name FROM positions p JOIN accounts a ON a.id=p.account WHERE p.asset=? AND p.qty>0", (asset,))]
+    if held:
+        raise ValueError("cet actif est détenu dans %s" % ", ".join(held))
+    for r in conn.execute("SELECT r.alloc, a.name FROM recurring r JOIN accounts a ON a.id=r.account"):
+        al = r["alloc"] or ""
+        if al == "asset:" + asset or (al.startswith("[") and any(p.get("asset") == asset for p in json.loads(al))):
+            raise ValueError("un versement récurrent de %s achète cet actif" % r["name"])
+    if conn.execute("SELECT 1 FROM incomes WHERE asset=?", (asset,)).fetchone():
+        raise ValueError("des revenus perçus sont rattachés à cet actif")
+    for r in conn.execute("SELECT name, terms FROM assets WHERE terms IS NOT NULL"):
+        if (parse_terms(r["terms"]) or {}).get("underlying") == asset:
+            raise ValueError("cet actif est le sous-jacent de %s" % r["name"])
+    for sql in ("DELETE FROM positions WHERE asset=?", "DELETE FROM prices WHERE asset=?", "DELETE FROM assets WHERE id=?"):
+        conn.execute(sql, (asset,))
+
+
+def delete_price(conn, asset, date):
+    dates = [r["date"] for r in conn.execute("SELECT date FROM prices WHERE asset=?", (asset,))]
+    if date not in dates:
+        raise ValueError("cours introuvable")
+    if len(dates) == 1 and conn.execute("SELECT 1 FROM positions WHERE asset=? AND qty>0", (asset,)).fetchone():
+        raise ValueError("c'est le seul cours d'un actif que tu détiens : corrige-le plutôt")
+    conn.execute("DELETE FROM prices WHERE asset=? AND date=?", (asset, date))
+
+
 def apply_op(conn, d):
     t = d["type"]
     note = None
@@ -3014,7 +3093,7 @@ def apply_op(conn, d):
     shut = conn.execute("SELECT closed FROM accounts WHERE id=?", (acct,)).fetchone() if acct else None
     if t == "editrecurring":
         shut = conn.execute("SELECT a.closed FROM recurring r JOIN accounts a ON a.id=r.account WHERE r.id=?", (d["id"],)).fetchone()
-    if shut and shut["closed"] and t not in ("editaccount", "reopenaccount"):
+    if shut and shut["closed"] and t not in ("editaccount", "reopenaccount", "deleteaccount"):
         raise ValueError("ce compte est clôturé depuis le %s : rouvre-le d'abord" % fr_date(shut["closed"]))
     if t in ("deposit", "withdrawal"):
         amt = abs(num(d["amount"])) * (1 if t == "deposit" else -1)
@@ -3092,6 +3171,12 @@ def apply_op(conn, d):
         close_account(conn, d)
     elif t == "reopenaccount":
         reopen_account(conn, acct)
+    elif t == "deleteaccount":
+        delete_account(conn, acct)
+    elif t == "deleteasset":
+        delete_asset(conn, d["asset"])
+    elif t == "deleteprice":
+        delete_price(conn, d["asset"], d.get("date"))
     elif t == "editflow":
         edit_flow(conn, d)
     elif t == "editincome":
@@ -3608,6 +3693,9 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, json.dumps({"ok": True, "note": note}))
                 if self.path == "/api/preview":
                     return self._send(200, json.dumps(dict(preview_op(conn, d), ok=True)))
+                if self.path == "/api/prices":  # cours enregistrés d'un actif, du plus récent au plus ancien
+                    ps = conn.execute("SELECT date, price, source FROM prices WHERE asset=? ORDER BY date DESC", (d.get("asset"),)).fetchall()
+                    return self._send(200, json.dumps(dict(ok=True, rows=[dict(r) for r in ps])))
                 if self.path == "/api/withdrawal":  # simulation : rien n'est enregistré
                     return self._send(200, json.dumps(dict(withdrawal(build(conn), _pos(d, "amount", "montant", True)), ok=True)))
                 if self.path == "/api/exported":  # envoyé par la page une fois le fichier téléchargé
