@@ -1,5 +1,5 @@
 """Tests sans réseau : python3 -m unittest discover -s tests"""
-import http.client, importlib.util, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, unittest
+import contextlib, http.client, importlib.util, io, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples", "exemple.json")
@@ -1036,6 +1036,16 @@ class Serveur(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/op", add)[0], 200)  # sans navigateur (curl)
         self.assertEqual(len(self.req("GET", "/api/overview")[1]["accounts"]), 4)
 
+    def test_exported_date(self):
+        """La lecture de l'export ne note rien ; la page le signale ensuite, et elle seule."""
+        last = lambda: self.req("GET", "/api/overview")[1]["meta"].get("last_export")
+        self.req("GET", "/api/export")
+        self.assertIsNone(last())
+        self.assertEqual(self.req("POST", "/api/exported", {}, Origin="https://evil.example")[0], 403)
+        self.assertIsNone(last())
+        self.assertEqual(self.req("POST", "/api/exported", {})[0], 200)
+        self.assertEqual(last(), self.c.today())
+
     def test_static_files(self):
         """Seuls la police et les six galets sont servis, et seulement au tableau de bord local."""
         def get(path, **headers):
@@ -1478,6 +1488,69 @@ class Cloture(unittest.TestCase):
                 self.op("editincome", **dict(dict(amount=5, date="2026-01-01"), **k))
 
 
+class VariationEtExport(unittest.TestCase):
+    """Variation sur 30 jours (versé, gains, reste) et date du dernier export."""
+    def setUp(self):
+        self.c = load_cairn()
+        self.c.DB = os.path.join(tempfile.mkdtemp(), "p.db")
+        self.day = "2026-01-01"
+        self.c.today = lambda: self.day
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        self.op("addasset", name="Parts", cls="Actions", source="manual")
+        self.op("setprice", asset="parts", price=10, date="2026-01-01")
+        self.op("addaccount", name="Titres", kind="Compte-titres", avail="Disponible", opened="2025-01-01")
+        self.op("deposit", account="titres", amount=1000, date="2026-01-01", mode="asset:parts")
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def month(self):
+        return self.c.build(self.conn)["month"]
+
+    def test_split(self):
+        self.assertIsNone(self.month())  # pas de photo assez ancienne
+        self.c.snapshot(self.conn)
+        self.day = "2026-02-05"
+        self.op("deposit", account="titres", amount=200, date="2026-02-01", mode="asset:parts")
+        self.op("setprice", asset="parts", price=11, date="2026-02-05")
+        m = self.month()
+        self.assertEqual(m["date"], "2026-01-01")
+        self.assertAlmostEqual(m["delta"], 320)
+        self.assertAlmostEqual(m["split"]["deposits"], 200)
+        self.assertAlmostEqual(m["split"]["gain"], 120)
+        self.assertAlmostEqual(m["split"]["other"], 0)
+        # un revenu sorti est un gain, compensé par la sortie
+        self.op("income", account="titres", amount=30, date="2026-02-03", kind="dividend", dest="out")
+        s = self.month()["split"]
+        self.assertAlmostEqual(s["paid_out"], 30)
+        self.assertAlmostEqual(s["gain"], 150)
+        self.assertAlmostEqual(s["deposits"] + s["gain"] - s["paid_out"] + s["other"], self.month()["delta"])
+
+    def test_no_split_when_past_flow_added(self):
+        """Un versement antidaté gonfle le versé sans mouvement dans la période : pas de répartition trompeuse."""
+        self.c.snapshot(self.conn)
+        self.day = "2026-02-05"
+        self.op("deposit", account="titres", amount=500, date="2025-06-01", mode="asset:parts")
+        m = self.month()
+        self.assertIsNone(m["split"])
+        self.assertGreater(m["delta"], 0)
+
+    def test_last_export(self):
+        last = lambda c: self.c.build(c)["meta"].get("last_export")
+        self.assertIsNone(last(self.conn))
+        path = os.path.join(tempfile.mkdtemp(), "e.json")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.c.export_json(path)
+            self.assertEqual(last(self.conn), "2026-01-01")
+            self.day = "2026-03-01"
+            self.c.DB = os.path.join(tempfile.mkdtemp(), "r.db")
+            self.c.import_json(path)  # restaurer : la date du fichier relu
+        r = self.c.connect()
+        self.addCleanup(r.close)
+        self.assertEqual(last(r), "2026-01-01")
+
+
 class Bareme(unittest.TestCase):
     """Rappels de vérification du barème, plafonds et garanties réglables."""
     def setUp(self):
@@ -1769,17 +1842,19 @@ class Actualisation(unittest.TestCase):
     def test_background_job_logs_steps_and_keeps_db_writable(self):
         d = tempfile.mkdtemp(); db = os.path.join(d, "p.db")
         run(db, "init", EX)
-        # cours simulés lents : pendant l'attente du 2e cours, après l'écriture du 1er, une autre connexion doit pouvoir écrire
+        # cours simulés lents : pendant l'attente du 2e cours (0,8 s), après l'écriture du 1er, une autre connexion doit pouvoir
+        # écrire en 0,3 s au plus : assez pour une machine lente, trop peu si la base restait bloquée pendant l'attente
         code = ("import cairn,json,sqlite3,time;"
                 "k=cairn.connect();k.execute(\"INSERT INTO assets(id,name,isin,cls,source) VALUES('zz','ZZ','FR0000000000','Actions','auto')\");"
                 "k.execute(\"INSERT INTO positions VALUES('pea','zz',1,NULL)\");k.commit();k.close();"
                 "assert cairn.start_refresh();second=cairn.start_refresh();"
-                "time.sleep(0.45);c=sqlite3.connect(cairn.DB,timeout=0.05);"
+                "[time.sleep(0.01) for _ in range(1000) if cairn.job_status()['running'] and cairn.job_status()['done']<1];"
+                "assert cairn.job_status()['running'];c=sqlite3.connect(cairn.DB,timeout=0.3);"
                 "c.execute(\"INSERT OR REPLACE INTO meta VALUES('probe','1')\");c.commit();"
                 "[time.sleep(0.05) for _ in range(100) if cairn.job_status()['running']];"
                 "j=cairn.job_status();print(json.dumps([second,j['running'],j['done'],j['total'],j['result']['prices']['ok'],"
                 "[l['msg'] for l in j['log'] if l['level']=='step'],j['log'][-1]['level']]))")
-        e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_MOCK_DELAY="0.3", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
+        e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_MOCK_DELAY="0.8", CAIRN_TODAY="2026-06-15", PYTHONPATH=ROOT)
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, cwd=ROOT)
         self.assertEqual(r.returncode, 0, r.stderr)
         second, running, done, total, ok, steps, last = json.loads(r.stdout)
