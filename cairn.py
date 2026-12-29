@@ -1211,8 +1211,9 @@ DEFAULTS = {
     "projection": {"years": 20, "inflation": 2.0, "spread": 2.0, "extra": 0, "goal": 0, "goal_real": True, "reinvest": "target",
                    "goal_mode": "amount", "swr": 4.0, "property_growth": 1.0,
                    # retraite, montants mensuels nets en euros d'aujourd'hui : année de départ (vide : PER, puis horizon), dépenses
-                   # (vide : celles des repères), pension et autres revenus, durée à couvrir en années, rendement après le départ
-                   "retire_year": None, "retire_spend": None, "pension": 0, "retire_years": 30, "retire_return": 3.0,
+                   # (vide : celles des repères), pension, année où elle commence (vide : au départ), autres revenus dès le départ,
+                   # durée à couvrir en années, rendement après le départ
+                   "retire_year": None, "retire_spend": None, "pension": 0, "pension_year": None, "retire_income": 0, "retire_years": 30, "retire_return": 3.0,
                    "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
                                "Livrets": 1.7, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0, "Compte à terme": 2.0}},
     "tax": {"ps": 18.6, "ps_av": 17.2, "ps_immo": 17.2, "pfu_ir": 12.8, "av_ir_8y": 7.5, "av_ir_8y_high": 12.8,
@@ -1977,8 +1978,8 @@ RETIRE_CRASH = 0.3  # test de résistance : baisse de toute l'épargne au moment
 RETIRE_MAX = 60  # au-delà de ce nombre d'années, l'épargne est dite tenir sans limite utile
 
 
-def retire_tax_rate(conn, accounts, cfg, months):
-    """Taux d'impôt moyen d'un retrait au départ, réparti entre tous les comptes selon leur valeur : chaque compte progresse au
+def retire_accounts(conn, accounts, cfg, months):
+    """(taux, comptes au départ). Taux d'impôt moyen d'un retrait, réparti entre tous les comptes selon leur valeur : chaque compte progresse au
     rendement de ses classes et reçoit ses versements récurrents. L'abattement annuel de l'assurance-vie n'est pas déduit."""
     P, t0 = tax_rates(cfg["tax"]), D(today())
     rets = {c: fnum(v) / 100 for c, v in cfg["projection"]["returns"].items()}
@@ -1999,7 +2000,7 @@ def retire_tax_rate(conn, accounts, cfg, months):
             key = month_key(t0, m)
             put = sum(x for start, stop, x in rec if start <= key and (stop is None or key <= stop))
             val, inv = val * q + put, inv + put
-        rows.append(dict(kind=a["kind"], track_perf=a["track_perf"], value=val, invested=inv,
+        rows.append(dict(name=a["name"], maturity=a["maturity"], kind=a["kind"], track_perf=a["track_perf"], value=val, invested=inv,
                          age=years_between(D(a["opened"]), end) if a.get("opened") else None))
     extra = fnum(cfg["projection"].get("extra"))
     if extra > 0 and months:  # versement en plus, sans compte désigné : imposé comme un compte-titres
@@ -2008,16 +2009,19 @@ def retire_tax_rate(conn, accounts, cfg, months):
         val = 0.0
         for m in range(months):
             val = val * q + extra
-        rows.append(dict(kind="CTO", track_perf=1, value=val, invested=extra * months, age=None))
+        rows.append(dict(name=None, maturity=None, kind="CTO", track_perf=1, value=val, invested=extra * months, age=None))
     low = av_low_share(P, sum(max(0.0, r["invested"]) for r in rows if r["kind"] == "AV" and (r["age"] or 0) >= 8))
     total = sum(r["value"] for r in rows if r["value"] > 0)
-    return min(0.95, sum(exit_tax(r, r["value"], r["age"], P, 0.0, low) for r in rows if r["value"] > 0) / total) if total > 0 else 0.0
+    rows = [dict(r, share=r["value"] / total) for r in rows if r["value"] > 0]
+    return min(0.95, sum(exit_tax(r, r["value"], r["age"], P, 0.0, low) for r in rows) / total) if rows else 0.0, rows
 
 
 def retirement(conn, by_cls, cfg, accounts, proj, horizon):
     """Phase de retraite : l'épargne projetée jusqu'au départ, puis entamée chaque mois. Tout est en euros d'aujourd'hui :
     dépenses et pension suivent l'inflation. Les scénarios bas et haut partent de ceux de la projection et décalent aussi le
-    rendement d'après ; « crash » retire 30 % à l'épargne le jour du départ. None sans année de départ."""
+    rendement d'après ; « crash » retire 30 % à l'épargne le jour du départ. None sans année de départ.
+    Départ anticipé : la pension peut commencer plus tard, et un compte bloqué (PER, tontine, compte à terme) ne sert qu'à
+    partir de sa date ; l'épargne ne tient plus dès qu'un retrait dépasse ce qui est disponible."""
     c, t0 = cfg["projection"], D(today())
     pers = sorted(a["maturity"] for a in accounts if a["kind"] == "PER" and a["maturity"] and D(a["maturity"]) > t0)
     year, source = int(fnum(c.get("retire_year"))), "réglage"
@@ -2035,28 +2039,53 @@ def retirement(conn, by_cls, cfg, accounts, proj, horizon):
     curve = proj["curve"]
     real = lambda m, k: curve[m][k] / (1 + infl) ** (m / 12.0)
     spend = fnum(c.get("retire_spend")) or fnum(cfg["targets"].get("expenses"))
-    pension = max(0.0, fnum(c.get("pension")))
-    tax = retire_tax_rate(conn, accounts, cfg, m0)
-    need = max(0.0, spend - pension) / (1 - tax)  # à retirer chaque mois, avant impôts
+    pension, other = max(0.0, fnum(c.get("pension"))), max(0.0, fnum(c.get("retire_income")))
+    py = int(fnum(c.get("pension_year")))
+    wait = max(0, min(RETIRE_MAX * 12, (py - t0.year) * 12 + 1 - t0.month - m0)) if pension > 0 and py > year else 0  # mois sans pension
+    tax, rows = retire_accounts(conn, accounts, cfg, m0)
+    draw = (max(0.0, spend - other) / (1 - tax), max(0.0, spend - other - pension) / (1 - tax))  # retrait mensuel avant impôts, sans puis avec pension
+    d0 = D(month_key(t0, m0) + "-01")
+    locked = []  # (mois après le départ, part de l'épargne, compte)
+    for r in rows:
+        if r["kind"] in ("PER", "Tontine", "CAT") and r["maturity"]:
+            k = (D(r["maturity"]).year - d0.year) * 12 + D(r["maturity"]).month - d0.month
+            if k > 0:
+                locked.append((k, r["share"], r["name"]))
+    free = max(0.0, 1.0 - sum(p for k, p, x in locked))
+    stops = sorted({k for k, p, x in locked if k < n} | {n})  # ce qui est disponible doit suffire jusqu'à chaque déblocage, puis jusqu'au bout
     scen, paths = {}, {}
     for name, k, delta, keep in (("mid", 1, 0, 1), ("low", 2, -spread, 1), ("high", 3, spread, 1), ("crash", 1, 0, 1 - RETIRE_CRASH)):
         q = (max(0.01, 1 + ret + delta) / (1 + infl)) ** (1 / 12.0)
-        start = b = real(m0, k) * keep
-        path, lasts = [b], None
-        for m in range(1, RETIRE_MAX * 12 + 1):  # retrait en début de mois
+        start = real(m0, k) * keep
+        b, held = start * free, [[x, start * p] for x, p, _ in locked]
+        path, lasts, stuck = [start], None, 0.0
+        for m in range(RETIRE_MAX * 12):  # retrait en début de mois
+            b += sum(v for x, v in held if x == m)
+            held = [[x, v] for x, v in held if x > m]
+            need = draw[m >= wait]
             if b < need - 0.005 and lasts is None:
-                lasts = m - 1
+                lasts, stuck = m, sum(v for x, v in held)
             b = max(0.0, b - need) * q
-            path.append(b)
-        annuity = sum(q ** -i for i in range(n))  # valeur au départ d'un euro retiré chaque mois pendant la durée
+            held = [[x, v * q] for x, v in held]
+            path.append(b + sum(v for x, v in held))
+        pv = [0.0]  # valeur au départ d'un euro retiré chaque mois pendant m mois
+        for m in range(n):
+            pv.append(pv[-1] + q ** -m)
+        possible, short = [], []
+        for x in stops:
+            have, before = start * (free + sum(p for u, p, _ in locked if u < x)), pv[min(x, wait)]
+            alone = have * (1 - tax) / before if before else float("inf")  # dépense possible si la pension la couvre ensuite
+            possible.append(alone if alone <= pension else (have * (1 - tax) + pension * (pv[x] - before)) / pv[x])
+            short.append(draw[0] * before + draw[1] * (pv[x] - before) - have)
         scen[name] = dict(start=start, months=lasts, until=None if lasts is None else month_key(t0, m0 + lasts), covers=lasts is None or lasts >= n,
-                          spend=start / annuity * (1 - tax) + pension, needed=need * annuity)
+                          stuck=stuck, spend=min(possible) + other, needed=start + max(short))
         paths[name] = path
     before = [dict(m=m, month=month_key(t0, m), mid=real(m, 1), low=real(m, 2), high=real(m, 3), crash=None) for m in range(0, m0, 12)]
     after = [dict({k: p[m] for k, p in paths.items()}, m=m0 + m, month=month_key(t0, m0 + m)) for m in range(0, n + 1, 12)]
-    late = [a["name"] for a in accounts if a["kind"] in ("PER", "Tontine", "CAT") and a["maturity"] and a["maturity"][:7] > month_key(t0, m0) and a["value"] > 0]
-    return dict(year=year, source=source, start=month_key(t0, m0), now=m0 == 0, months=m0, years=years, spend=spend, pension=pension, tax=tax, gross=need,
-                scenarios=scen, points=before + after, late=late, max_years=RETIRE_MAX)
+    return dict(year=year, source=source, start=month_key(t0, m0), now=m0 == 0, months=m0, years=years, spend=spend, pension=pension, income=other,
+                pension_start=month_key(t0, m0 + wait), wait=wait, tax=tax, draw=draw, scenarios=scen, points=before + after, max_years=RETIRE_MAX,
+                locked=[dict(name=x, month=month_key(t0, m0 + k), value=real(m0, 1) * p) for k, p, x in sorted(locked)],
+                undated=[r["name"] for r in rows if r["kind"] == "PER" and not r["maturity"]])
 
 
 # ---------------------------------------------------------------- fiscalité (sortie totale aujourd'hui)
