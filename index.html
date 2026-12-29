@@ -48,6 +48,10 @@ header.top::before{opacity:0}
 .bar{position:relative;max-width:1240px;margin:0 auto;padding:18px 32px 14px;display:flex;align-items:center;gap:12px 24px}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
 .brand svg{display:block}
+.eye{display:grid;place-items:center;flex:none;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer}.eye:hover{color:var(--ink);background:var(--sunk)}
+.eye .slash{opacity:0}.eye[aria-pressed=true]{color:var(--ink)}.eye[aria-pressed=true] .slash{opacity:1}
+/* montants masqués : les champs de saisie aussi, sauf celui qu'on remplit */
+.masked main input[inputmode=decimal]:not(:focus),.masked main input[type=number]:not(:focus){-webkit-text-security:disc}
 h1{font:600 22px/1 var(--sans);margin:0;letter-spacing:-.01em}
 #nav{display:flex;gap:2px;padding:5px;border-radius:999px;background:var(--glass);box-shadow:var(--float);overflow-x:auto;scrollbar-width:none}
 #nav.l{mask-image:linear-gradient(90deg,transparent,#000 56px)}#nav.r{mask-image:linear-gradient(270deg,transparent,#000 56px)}#nav.l.r{mask-image:linear-gradient(90deg,transparent,#000 56px calc(100% - 56px),transparent)}
@@ -428,7 +432,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   header{position:fixed;inset:0 auto 0 0;width:var(--side);overflow-y:auto;scrollbar-width:thin}
   header::before{display:none}
   .bar{flex-direction:column;align-items:stretch;gap:18px;min-height:100%;padding:22px 16px}
-  .brand{padding:0 12px}
+  .brand{padding:0 12px}.eye{position:absolute;top:12px;right:16px}
   .actions{flex-direction:column;margin:0}.actions .btn{min-height:44px}
   #nav{order:3;flex-direction:column;gap:16px;padding:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
   #nav .grp{display:flex;flex-direction:column;gap:2px}
@@ -438,7 +442,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   .undo{padding-top:16px}main{padding-top:24px}#accPick,.piles{top:24px}#accPick{max-height:calc(100vh - 48px)}.fiche{scroll-margin-top:24px}
 }
 /* fenêtre basse : le menu tient sans défiler */
-@media(min-width:1181px) and (max-height:760px){.bar{gap:12px;padding-top:16px}#nav{gap:6px}#nav a{min-height:34px}.actions{gap:6px}.actions .btn{min-height:40px}}
+@media(min-width:1181px) and (max-height:760px){.bar{gap:12px;padding-top:16px}.eye{top:6px}#nav{gap:6px}#nav a{min-height:34px}.actions{gap:6px}.actions .btn{min-height:40px}}
 /* fenêtre étroite : la navigation passe dessous et défile */
 @media(max-width:1180px){
   header{position:static}.bar{flex-wrap:wrap}
@@ -447,7 +451,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 @media(max-width:860px){.bar{padding:12px 16px}}
 @media(max-width:560px){#tAcc td.l,#tAcc th.l{display:none}#tAcc .nm{gap:12px}#tAcc .nm>i{flex-basis:44px}#tAcc .nm img{max-width:44px;height:auto!important}#nav svg{display:none}#nav a{font-size:14px;padding:0 12px}.actions .btn{padding:0 15px;font-size:14px;min-height:44px}.brand h1{font-size:20px}}
 @media(max-width:560px){.its summary{gap:12px}.its summary>i{flex-basis:44px}.its summary img{max-width:44px;height:auto!important}.its summary b{font-size:16px}.its .bd{padding-left:0}.its>li>.btn{display:none}.its .nar{display:block}}
-@media(max-width:480px){.actions .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media(max-width:480px){.bar{column-gap:8px}.actions{gap:8px}.actions .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 #evStart:not(:empty){text-align:center;padding:26px 16px 20px}
 #evStart p{margin:0 auto 14px;max-width:46ch}#evStart small{display:block;margin:12px auto 0;max-width:52ch;color:var(--mut)}#evStart .spin{margin-right:8px}
 .evb{padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:12px}
@@ -517,6 +521,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="22" width="24" height="7" rx="3.5" fill="#2D6A5C"/><rect x="7" y="14.5" width="17" height="6.5" rx="3.25" fill="#B08A4E"/><rect x="10.5" y="7.5" width="11" height="6" rx="3" fill="#4F6D8A"/><rect x="13" y="2" width="6" height="5" rx="2.5" fill="#A9573B"/></svg>
       <h1>Cairn</h1>
     </a>
+    <button class="eye" id="bHide" type="button" aria-label="Masquer les montants" title="Masquer les montants" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="slash" d="M4 20 20 4"/></svg></button>
     <nav id="nav" aria-label="Pages">
       <div class="grp" role="group" aria-labelledby="ng0"><span id="ng0">Suivre</span>
         <a href="#over" data-t="over"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>Ensemble<span class="nb hide" id="ndTodo"></span></a>
@@ -742,10 +747,16 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 <script>
 const $=s=>document.querySelector(s);
 const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const eur=(x,d=2)=>x==null?"—":x.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d})+" €";
+/* montants masqués (bouton œil), dans ce navigateur : euros et nombres de parts ; les cours et les pourcentages restent */
+let HIDE=false;try{HIDE=localStorage.getItem("cairn.hide")=="1"}catch(e){}
+const DOTS="•••••";
+const eur=(x,d=2)=>x==null?"—":(HIDE?DOTS:x.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d}))+" €";
+/* texte venu du serveur : ses montants sont masqués aussi */
+const hid=s=>HIDE?String(s??"").replace(/\d[\d\s.,]*(?=\s?€)/g,DOTS+" "):s,txt=s=>E(hid(s));
 const pct=x=>x==null?"—":(x>-5e-4?"+":"")+(Math.abs(x)<5e-4?0:x*100).toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1})+" %";
 const sg=x=>x==null?"mut":(x>=0?"pos":"neg");
 const nb=(x,d=4)=>x==null?"—":x.toLocaleString("fr-FR",{maximumFractionDigits:d});
+const qt=(x,d)=>HIDE&&x!=null?DOTS:nb(x,d);
 const fdate=s=>s?new Date(s+"T12:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"}):"";
 /* teintes minérales : lichen, ocre, ardoise, rouille, mousse, lavande, granit, eau */
 const COL=["#2D6A5C","#B08A4E","#4F6D8A","#A9573B","#7C8B5A","#8A7FA0","#9AA4A2","#5E9C9A"];
@@ -769,7 +780,7 @@ function onEdit(i,save){
     v0=i.value;save()};
   i.onchange=null;i.onblur=go;i.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();go()}};
 }
-function undoOp(){if(confirm(`Annuler la dernière opération ?\n\n${O.undo.label}`))op({type:"undo",id:O.undo.id},"Annulé : "+O.undo.label)}
+function undoOp(){if(confirm(`Annuler la dernière opération ?\n\n${hid(O.undo.label)}`))op({type:"undo",id:O.undo.id},"Annulé : "+hid(O.undo.label))}
 async function op(d,msg){try{await api("/api/op",d);toast(msg||"Enregistré");await load()}catch(e){toast("Erreur : "+e.message)}}
 
 /* Envoi depuis le dialogue : il ne se ferme qu'une fois l'opération acceptée, pour ne pas perdre la saisie. */
@@ -793,9 +804,12 @@ function todos(){
   if(stale.length)add(2,"stale",stale.length>1?`${stale.length} cours automatiques à vérifier`:"Un cours automatique à vérifier",`${names(stale)} : aucun cours reçu depuis plus de 7 jours. Actualise, ou regarde pourquoi.`,stale.length>1?"Voir les actifs":"Voir l'actif","assets");
   (O.milestones||[]).filter(m=>(m.overdue||m.days<=183)&&(m.kind!="observation"||m.likely)).forEach(m=>
     m.overdue?add(1,`ms:${m.account_id||m.account}:${m.kind}:${m.date}`,`Échéance dépassée : ${m.title}`,`${E(m.account)}, le ${fdate(m.date)}. Mets à jour le compte d'après ton dernier relevé.`,"Ouvrir le compte","acc",m.account_id):
-      add(2,`ms:${m.account_id||m.account}:${m.kind}:${m.date}`,`${m.kind=="observation"?m.title.replace(/^Observation/,"Rappel probable"):m.title}, le ${fdate(m.date)}`,`${E(m.account)}. ${E(m.kind=="observation"?m.detail.replace(/^Rappel probable : (.)/,(_,c)=>c.toUpperCase()):m.detail)}`,"Voir le calendrier","cal"));
+      add(2,`ms:${m.account_id||m.account}:${m.kind}:${m.date}`,`${m.kind=="observation"?m.title.replace(/^Observation/,"Rappel probable"):m.title}, le ${fdate(m.date)}`,`${E(m.account)}. ${txt(m.kind=="observation"?m.detail.replace(/^Rappel probable : (.)/,(_,c)=>c.toUpperCase()):m.detail)}`,"Voir le calendrier","cal"));
   const RA=O.rates;
   if(RA.due)add(2,"rates:"+RA.change,RA.due=="year"?`Barème à vérifier pour ${RA.change.slice(0,4)}`:"Livrets réglementés : taux et plafonds à vérifier",RA.due=="year"?`Impôts, plafonds et garanties ont été vérifiés le ${fdate(RA.checked)}. Contrôle-les, puis confirme.`:`Ils ont pu changer le ${fdate(RA.change)}.`,"Voir le barème","tax",null,"xPar");
+  /* export : le seul fichier qui survive à la perte de l'ordinateur ; au tout début, on laisse un mois */
+  const X=O.meta.last_export,since=X||(O.history[0]||{date:O.today}).date;
+  if(O.accounts.length&&ageD(since)>(X?90:30))add(2,"backup:"+(X||""),X?"Sauvegarde à refaire":"Aucune sauvegarde notée",`${X?`Dernier export le ${fdate(X)}.`:"Cairn n'a pas de trace d'un export."} Les copies automatiques sont sur cet ordinateur : garde aussi un export ailleurs.`,"Exporter","export");
   const old=O.wealth.properties.filter(p=>p.stale).map(p=>p.name);
   if(old.length)add(3,"immo:"+old.join(),old.length>1?`${old.length} biens à réestimer`:`${old[0]} : valeur à réestimer`,`${old.length>1?names(old)+" : dernière":"Dernière"} estimation il y a plus d'un an.`,old.length>1?"Voir les biens":"Voir le bien","immo");
   const CE=O.benchmarks.ceilings;
@@ -828,15 +842,15 @@ function todoList(){
     if(hid(x))delete n[x.id];else{const d=new Date(O.today+"T12:00");d.setDate(d.getDate()+30);n[x.id]={until:d.toISOString().slice(0,10),lvl:x.lvl};toast(`Reporté au ${fdate(n[x.id].until)}`)}
     setSnooze(n);todoList();$("#todo h2").focus({preventScroll:true})});
   box.querySelectorAll("[data-g]").forEach(k=>k.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();
-    const x=all.find(y=>y.i==k.dataset.g);if(x.go[1])cur=x.go[1];if(x.id=="stale"){AF="check";AQ="";assets()}
+    const x=all.find(y=>y.i==k.dataset.g);if(x.go[0]=="export")return exportDialog();if(x.go[1])cur=x.go[1];if(x.id=="stale"){AF="check";AQ="";assets()}
     tab(x.go[0]);if(x.go[0]=="acc")selectAcc();if(x.go[2]){const d=$("#"+x.go[2]).closest("details");d.open=true;d.scrollIntoView()}else scrollTo(0,0)});
   const h=$("#tdH");if(h)h.onclick=()=>{tdLater=!tdLater;todoList();$("#tdH").focus()}}
 
 function render(){
   const lu=O.meta.last_price_update;
   $("#status").innerHTML=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu.slice(0,10))} à ${E(lu.slice(11))}`:", cours jamais actualisés : utilise « Actualiser les cours »")+
-    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <button class="link" onclick="exportDialog()">Exporter</button>`;
-  $("#undo").innerHTML=O.undo?`<button class="link" onclick="undoOp()">Annuler</button> la dernière opération : ${E(O.undo.label)} (${fdate(O.undo.at.slice(0,10))} à ${E(O.undo.at.slice(11))})`:"";
+    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <button class="link" onclick="exportDialog()">Exporter</button>${O.meta.last_export?` (dernier export le ${fdate(O.meta.last_export)})`:""}`;
+  $("#undo").innerHTML=O.undo?`<button class="link" onclick="undoOp()">Annuler</button> la dernière opération : ${txt(O.undo.label)} (${fdate(O.undo.at.slice(0,10))} à ${E(O.undo.at.slice(11))})`:"";
   todoList();
   const none=!O.accounts.length;$("#over0").classList.toggle("hide",!none);$("#over1").classList.toggle("hide",none);
   if(none)$("#over0").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou importe un fichier : <code>./cairn import mon-cairn.json</code></p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
@@ -845,15 +859,15 @@ function render(){
 }
 function kpis(){
   const g=O.tracked_gain,w=O.wealth,T=O.compare.total,go=(t,l)=>`<a href="#${t}" onclick="tab('${t}');return false">${l}</a>`;
-  /* variation sur ~30 jours, d'après les photos du patrimoine (versements compris) */
-  const t30=new Date(O.today+"T12:00");t30.setDate(t30.getDate()-30);
-  const old=O.history.filter(h=>new Date(h.date+"T12:00")<=t30).pop()||(O.history.length&&new Date(O.history[0].date+"T12:00")<=new Date(+t30+10*864e5)?O.history[0]:null);
-  const d=old?O.total-old.total:null;
+  /* variation sur ~30 jours, d'après les photos du patrimoine : versements et gains séparés quand c'est possible */
+  const M=O.month,d=M&&M.delta,P=M&&M.split,big=x=>Math.abs(x)>=1;
+  const parts=P?[big(P.deposits)&&`${sEur(P.deposits)} ${P.deposits>0?"versés":"retirés"}`,`${sEur(big(P.gain)?P.gain:0)} de ${P.gain<=-1?"pertes":"gains"}`,
+    big(P.paid_out)&&`${sEur(-P.paid_out)} de revenus sortis`,big(P.other)&&`${sEur(P.other)} sur les livrets et autres comptes`].filter(Boolean).join(", "):"versements compris";
   const fig=(l,v,s,c="",ti="")=>`<div><dt${ti?` title="${ti}"`:""}>${l}</dt><dd class="${c}">${v}<span>${s}</span></dd></div>`;
   $("#kpis").innerHTML=`<div class="l">${w.any?"Patrimoine net":"Patrimoine"}</div><div class="v">${eur(w.any?w.net:O.total,0)}</div>`+
     (w.any?`<div class="parts">Placements ${eur(O.total,0)}${w.property?` + ${go("immo","immobilier")} ${eur(w.property,0)}`:""}${w.debt?` − ${go("immo","crédits")} ${eur(w.debt,0)}`:""}</div>`:"")+
     `<div class="g">${O.tracked_invested?`<span class="${sg(g)}" title="plus-value des comptes d'investissement">${sEur(g)}${O.tracked_gain_pct!=null?`, soit ${pct(O.tracked_gain_pct)} sur le versé`:""}</span>`:""}
-    <small>${[d!=null&&Math.abs(d)>=1?`<span title="depuis le ${fdate(old.date)}, versements compris">${w.any?"Placements : ":""}${sEur(d)} sur 30 jours, versements compris</span>`:"",O.income.paid_out?`Dont ${eur(O.income.paid_out,0)} de ${go("perf","revenus versés")} hors des comptes`:""].filter(Boolean).join("<br>")}</small></div>
+    <small>${[M&&(big(d)||P&&(big(P.gain)||big(P.deposits)))?`<span title="depuis le ${fdate(M.date)}">${w.any?"Placements : ":""}${sEur(d)} sur 30 jours${P?" : ":", "}${parts}</span>`:"",O.income.paid_out?`Dont ${eur(O.income.paid_out,0)} de ${go("perf","revenus versés")} hors des comptes`:""].filter(Boolean).join("<br>")}</small></div>
   <dl class="stats">`+
     fig("Versé",eur(O.tracked_invested,0),`et ${eur(O.monthly,0)} programmés par mois`,"","sur les comptes d'investissement, hors tontines dont la valeur n'est connue qu'au dénouement")+
     fig(w.any?"Placements nets d'impôts":"Net d'impôts",O.tax?eur(O.tax.net,0):"—",O.tax?`${eur(O.tax.tax,0)} d'${go("tax","impôts estimés")}`:"","","si tout était retiré aujourd'hui"+(w.any?", hors immobilier et crédits":""))+
@@ -917,7 +931,7 @@ let HZ=+(localStorage.getItem("cairn.hz")??3);
 /* galets et police chargés : la courbe les redessine */
 Promise.all([document.fonts.load("500 14px Geologica"),document.fonts.load("14px Geologica"),...GAL.map(g=>g.decode())].map(p=>p.catch(()=>{}))).then(()=>{if(O&&O.accounts.length&&!$("#t_over").classList.contains("hide"))prof();if(O&&O.projection)projChart()});
 const mi=s=>{const[y,m,d]=s.split("-").map(Number);return y*12+m-1+((d||15)-1)/30.4};
-const kfmt=v=>Math.abs(v)>=1e6?(v/1e6).toLocaleString("fr-FR",{maximumFractionDigits:2})+" M€":(v/1000).toLocaleString("fr-FR",{maximumFractionDigits:1})+" k€";
+const kfmt=v=>HIDE?DOTS:Math.abs(v)>=1e6?(v/1e6).toLocaleString("fr-FR",{maximumFractionDigits:2})+" M€":(v/1000).toLocaleString("fr-FR",{maximumFractionDigits:1})+" k€";
 const mlabel=t=>new Date(Math.floor(t/12),Math.floor(t%12),15).toLocaleDateString("fr-FR",{month:"short",year:"numeric"});
 function prof(){
   const H=O.history,P=O.projection,c=$("#cH"),tip=$("#tip"),C=(P&&P.curve)||[];
@@ -1122,11 +1136,11 @@ function accDetail(){
     (a.cash||["Tontine","CAT"].includes(a.kind)?dl(a.kind=="Tontine"?"Capital de la tontine":a.kind=="CAT"?"Capital placé":"Liquidités / latent",eur(a.cash)):"")+`</dl>`;
   if(a.note)h+=`<p class="accnote" style="margin:20px 0 0">${E(a.note)}</p>`;
   h+=`<div id="posCard"><h3>Contenu</h3><ul id="posList">`+a.positions.map(p=>`<li data-a="${E(p.asset)}"><div class="ln"><div><b>${E(p.name)}</b>${p.stale?'<span class="tag w">cours ancien</span>':""}${p.source=="manual"?'<span class="tag">manuel</span>':""}
-    <small>${p.price===1&&!p.isin?`saisi${p.price_date?` le ${fdate(p.price_date)}`:""}`:`${nb(p.qty,5)} part${p.qty>=2?"s":""} à ${nb(p.price,4)} €${p.price_date?`, cours du ${fdate(p.price_date)}`:""}`}${p.avg_cost?`, PRU ${nb(p.avg_cost,4)} €`:""}</small>${p.isin?`<small>${E(p.isin)}</small>`:""}</div>
+    <small>${p.price===1&&!p.isin?`saisi${p.price_date?` le ${fdate(p.price_date)}`:""}`:`${qt(p.qty,5)} part${p.qty>=2?"s":""} à ${nb(p.price,4)} €${p.price_date?`, cours du ${fdate(p.price_date)}`:""}`}${p.avg_cost?`, PRU ${qt(p.avg_cost,4)} €`:""}</small>${p.isin?`<small>${E(p.isin)}</small>`:""}</div>
     <div><b>${eur(p.value)}</b>${p.gain==null?"":`<small class="${sg(p.gain)}">${p.gain>0?"+":""}${eur(p.gain)}</small>`}</div></div></li>`).join("")+
     (a.positions.length?"":`<li class="mut">${a.kind=="Tontine"?"Une tontine n'a pas de support coté : son capital est suivi comme un montant, compté dans la classe « Tontine ». Mets-le à jour avec « Mettre à jour d'après un relevé ».":a.kind=="CAT"?"Un compte à terme n'a pas de support coté : son capital est suivi comme un montant, compté dans la classe « Compte à terme ». Saisis-le avec « Mettre à jour d'après un relevé » et sa date d'échéance dans « Réglages du compte ».":"Aucune position. Utilise « Mettre à jour d'après un relevé »."}</li>`)+
     `</ul><div class="row hide" id="stmtRow"><button class="btn p" id="bStmt">Enregistrer le relevé</button></div></div>`;
-  if(next)h+=`<p class="next"><b>${fdate(next.date)} : ${E(next.title)}.</b> ${E(next.detail)}</p>`;
+  if(next)h+=`<p class="next"><b>${fdate(next.date)} : ${E(next.title)}.</b> ${txt(next.detail)}</p>`;
   h+=`<div class="acts" id="accActs"><button class="btn p" id="bStmtTop">Mettre à jour d'après un relevé</button><button class="btn" id="bOpAcc">Nouvelle opération</button></div>`;
   /* historique des versements et réglages : deux volets */
   h+=flowsFold(a);
@@ -1379,7 +1393,8 @@ function exportDialog(){
   <div class="row">${ok?`<button class="btn p" id="xOk" value="ok">Exporter chiffré</button>`:""}<button class="btn" value="cancel">Annuler</button></div>
   <p class="note">Au besoin : <a class="link" href="/api/export" download id="xRaw">export sans chiffrement</a>, en JSON lisible. Garde-le hors des clouds non chiffrés.</p>`;
   $("#dlg").showModal();
-  $("#xRaw").onclick=()=>$("#dlg").close();
+  const done=()=>api("/api/exported",{}).then(load).catch(()=>toast("Export fait, mais sa date n'a pas pu être notée"));
+  $("#xRaw").onclick=()=>{$("#dlg").close();done()};
   if(!ok)return;
   const show=v=>{$("#xP").type=$("#xP2").type=v?"text":"password";$("#xS").checked=v};
   $("#xS").onchange=e=>show(e.target.checked);
@@ -1390,7 +1405,7 @@ function exportDialog(){
     b.disabled=true;b.textContent="Chiffrement…";
     try{const r=await fetch("/api/export");if(!r.ok)throw new Error("HTTP "+r.status);
       download(await encryptExport(await r.text(),p),`export-cairn-${O.today}-chiffre.json`);
-      $("#dlg").close();toast("Export chiffré téléchargé : ouvre-le dans la version mobile avec ta phrase de passe")}
+      $("#dlg").close();toast("Export chiffré téléchargé : ouvre-le dans la version mobile avec ta phrase de passe");done()}
     catch(e){toast("Erreur : "+e.message)}finally{b.disabled=false;b.textContent="Exporter chiffré"}};
 }
 /* Un mois type : les versements actifs, regroupés par jour ; une étiquette qui en toucherait une autre descend d'un rang. */
@@ -1699,7 +1714,7 @@ function calTab(){
     const s=m.start?+new Date(m.start+"T12:00"):null,e=+new Date(m.date+"T12:00"),n=+new Date(O.today+"T12:00"),p=s==null||e<=s?null:Math.max(0,Math.min(1,(n-s)/(e-s))),st=galet(accStone(m.account_id),54);
     return `<li class="${m.overdue?"late":""}"><div class="ln"><h3>${E(calTitle(m))}</h3>${p==null?"":`<span>${Math.floor(p*100)} %</span>`}</div><div class="ac">${E(m.account)}</div>
       ${p==null?`<div class="nov"></div>`:`<div class="voie" title="depuis le ${fdate(m.start)}"><i style="width:${(p*100).toFixed(1)}%"></i>${st.replace('style="',`style="left:clamp(27px,${(p*100).toFixed(1)}%,calc(100% - 27px));`)}</div>`}
-      <div class="ln dt"><span>${fdate(m.date)}</span><span>${m.overdue||m.days<=183?`<b>${dans(m)}</b>`:dans(m)}</span></div><p>${E(m.detail)}</p></li>`}).join("");
+      <div class="ln dt"><span>${fdate(m.date)}</span><span>${m.overdue||m.days<=183?`<b>${dans(m)}</b>`:dans(m)}</span></div><p>${txt(m.detail)}</p></li>`}).join("");
   $("#calNote").innerHTML=!ms.length?"Aucune date à venir. Les seuils se calculent depuis la date d'ouverture des PEA, assurances-vie et SCPI ; ajoute les échéances dans « Actifs et cours » ou dans la fiche d'un compte.":
     (ms.length>12?`<button class="link" id="bCal">${calAll?"Afficher les 12 premières":`Voir les ${ms.length} dates`}</button><br>`:"")+"La jauge part de l'ouverture du compte, ou du début du produit ou du crédit. Les règles de chaque placement sont dans <a href=\"#tax\" onclick=\"tab('tax');scrollTo(0,0);return false\" style=\"color:inherit\">Fiscalité</a>.";
   if($("#bCal"))$("#bCal").onclick=()=>{calAll=!calAll;calTab();$("#bCal").focus()};
@@ -1712,7 +1727,7 @@ function taxTab(){
   let h=`<thead><tr><th>Compte</th><th>Valeur</th><th>Plus-value</th><th>Impôt</th><th>Net</th><th class="ru">Règle appliquée</th></tr></thead><tbody>`;
   [...T.rows].sort((a,b)=>b.value-a.value).forEach(r=>h+=`<tr><td style="white-space:normal;min-width:170px"><b>${E(r.name)}</b><small>${E(KIND[r.kind]||r.kind)}${age(r)}</small></td><td class="mut">${eur(r.value,0)}</td>
     <td class="${sg(r.gain)}">${r.gain==null?'<span class="mut">non suivi</span>':sEur(r.gain)}</td><td class="${r.tax>.5?"neg":"mut"}">${r.tax>.5?sEur(-r.tax):"0 €"}</td><td><b>${eur(r.net,0)}</b></td>
-    <td class="ru">${E(r.rule)}${r.next?`<span class="when" title="${E(r.next.detail)}">${E(r.next.title.replace(/^.*?(\d+) ans.*$/,"$1 ans"))} le ${fdate(r.next.date)}</span>`:""}${r.warnings.map(w=>`<div class="mut">${E(w[0].toUpperCase()+w.slice(1))}.</div>`).join("")}</td></tr>`);
+    <td class="ru">${txt(r.rule)}${r.next?`<span class="when" title="${txt(r.next.detail)}">${E(r.next.title.replace(/^.*?(\d+) ans.*$/,"$1 ans"))} le ${fdate(r.next.date)}</span>`:""}${r.warnings.map(w=>`<div class="mut">${E(w[0].toUpperCase()+w.slice(1))}.</div>`).join("")}</td></tr>`);
   const tg=T.rows.reduce((t,r)=>t+(r.gain||0),0);
   h+=`</tbody><tfoot><tr><td>Total</td><td>${eur(T.gross,0)}</td><td class="${sg(tg)}">${sEur(tg)}</td><td class="${T.tax>.5?"neg":""}">${T.tax>.5?sEur(-T.tax):"0 €"}</td><td>${eur(T.net,0)}</td><td></td></tr></tfoot>`;
   $("#tTax").innerHTML=h;
@@ -1938,8 +1953,8 @@ function netCard(){
 function pvHtml(r){
   const row=(l,[a,b],c="")=>{const d=b-a,same=Math.abs(d)<.005;return `<tr class="${c}"><th scope="row">${l}</th><td>${same?eur(b):`<span>${eur(a)} →</span> ${eur(b)}`}</td><td>${same?"inchangé":(d<0?"−":"+")+eur(Math.abs(d))}</td></tr>`};
   return `<h3>Après enregistrement</h3><table>${r.accounts.map(a=>row(E(a.name),a.value)+
-      a.lines.map(l=>row(E(l.name)+(l.qty&&Math.abs(l.qty)>1e-9?`<small>${l.qty<0?"−":"+"}${nb(Math.abs(l.qty))} part${Math.abs(l.qty)>=2?"s":""}</small>`:""),l.value,"s")).join("")+
-      (a.gain[0]!=null&&a.gain[1]!=null&&Math.abs(a.gain[1]-a.gain[0])>=.005?row("Plus-value",a.gain,"s"):"")).join("")}${row("Patrimoine",r.total,"t")}</table>${r.warnings.map(w=>`<p class="w">${E(w)}</p>`).join("")}`}
+      a.lines.map(l=>row(E(l.name)+(l.qty&&Math.abs(l.qty)>1e-9?`<small>${l.qty<0?"−":"+"}${qt(Math.abs(l.qty))} part${Math.abs(l.qty)>=2?"s":""}</small>`:""),l.value,"s")).join("")+
+      (a.gain[0]!=null&&a.gain[1]!=null&&Math.abs(a.gain[1]-a.gain[0])>=.005?row("Plus-value",a.gain,"s"):"")).join("")}${row("Patrimoine",r.total,"t")}</table>${r.warnings.map(w=>`<p class="w">${txt(w)}</p>`).join("")}`}
 /* pre : actif choisi pour un cours ; fill : compte, montant et type de revenu déjà connus (recherche). */
 function opDialog(kind,pre,fill={}){
   const ac=O.accounts.map(a=>`<option value="${a.id}" ${a.id==cur?"selected":""}>${E(a.name)}</option>`).join("");
@@ -2008,6 +2023,9 @@ function route(){
 addEventListener("popstate",route);
 document.querySelectorAll("#nav a").forEach(a=>a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();tab(a.dataset.t);scrollTo(0,0)});
 document.querySelectorAll(".vues button").forEach(b=>b.onclick=()=>{tab(b.dataset.v);$(`#t_${b.dataset.v} .vues .on`).focus({preventScroll:true})});
+function hideShow(){document.documentElement.classList.toggle("masked",HIDE);$("#bHide").setAttribute("aria-pressed",HIDE)}
+function hideToggle(){HIDE=!HIDE;try{localStorage.setItem("cairn.hide",HIDE?1:0)}catch(e){}hideShow();if(O&&A){render();renderJob()}toast(HIDE?"Montants masqués":"Montants affichés")}
+$("#bHide").onclick=hideToggle;hideShow();
 $(".brand").onclick=e=>{e.preventDefault();tab("over");scrollTo(0,0)};
 const navEdge=()=>{const n=$("#nav"),x=n.scrollLeft,m=n.scrollWidth-n.clientWidth;n.classList.toggle("l",!SIDE.matches&&x>4);n.classList.toggle("r",!SIDE.matches&&x<m-4)};
 $("#nav").addEventListener("scroll",navEdge,{passive:true});addEventListener("resize",navEdge);document.fonts.ready.then(navEdge);navEdge();
@@ -2039,7 +2057,7 @@ function findAll(txt){
       ["Actualiser les cours",lu?`Dernière fois le ${fdate(lu.slice(0,10))} à ${lu.slice(11)}`:"Jamais actualisés","","prix",startJob],["Saisir un cours","Pour un seul actif","","operation prix",()=>opDialog("setprice")],
       ["Nouvel actif","Fonds, action, produit structuré…","","ajouter creer",()=>opDialog("addasset")],["Nouveau compte","PEA, assurance-vie, livret…","","ajouter creer",()=>opDialog("addaccount")],
       ["Ajouter un bien","Immobilier","","nouveau maison appartement",()=>{tab("immo");propDialog()}],["Ajouter un crédit","Immobilier","","nouveau pret emprunt",()=>{tab("immo");loanDialog()}],
-      ...(O.undo?[["Annuler la dernière opération",O.undo.label,"","defaire",undoOp]]:[]),["Exporter les données","Fichier de sauvegarde ou version mobile","","telecharger sauvegarde",exportDialog],["Journal d'actualisation","","","cours",jobOpen]]],
+      ...(O.undo?[["Annuler la dernière opération",hid(O.undo.label),"","defaire",undoOp]]:[]),["Exporter les données","Fichier de sauvegarde ou version mobile","","telecharger sauvegarde",exportDialog],[HIDE?"Afficher les montants":"Masquer les montants","","","cacher discret oeil",hideToggle],["Journal d'actualisation","","","cours",jobOpen]]],
     ["Comptes",byValue().map(a=>[a.name,[KIND[a.kind]||a.kind,a.avail].filter(Boolean).join(", "),eur(a.value),`${a.kind} ${a.institution||""}`,()=>goAcc(a.id)]).concat(O.closed.map(a=>[a.name,`clôturé le ${fdate(a.closed)}`,"",a.kind,()=>goAcc(a.id)]))],
     ["Actifs",A.assets.map(a=>{const h=O.accounts.filter(c=>c.positions.some(p=>p.asset==a.id)).map(c=>c.name);
       return[a.name,[a.cls,h.length?"dans "+h.join(", "):"non détenu"].join(", "),a.price==null?"":a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price)+" €",a.isin||"",()=>{AF="all";AQ=a.name;OPEN.add("a"+a.id);tab("assets");assets();scrollTo(0,0)}]})],
@@ -2098,7 +2116,7 @@ function renderJob(){
   $("#jobProg").innerHTML=run&&J.step=="Cours"&&J.total?`<div class="prog"><i style="width:${J.done/J.total*100}%"></i></div><div class="sub">${J.current?"En cours : "+E(J.current):""}</div>`:"";
   $("#jobRecap").innerHTML=run||!J.result?"":recap(J.result.prices);
   const lg=$("#jobLog"),box=lg.parentNode,atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<40;
-  lg.innerHTML=J.log.map(l=>`<li class="${l.level}"><time>${l.t}</time><span>${E(l.msg)}</span></li>`).join("");
+  lg.innerHTML=J.log.map(l=>`<li class="${l.level}"><time>${l.t}</time><span>${txt(l.msg)}</span></li>`).join("");
   if(atEnd)box.scrollTop=box.scrollHeight;
   foot.innerHTML=run?`<span>La base reste utilisable pendant l'actualisation : chaque cours est enregistré dès qu'il est reçu. Tu peux fermer ce panneau.</span>`
     :`${J.result?`<span class="sum">${summary(J.result)}.</span>`:""}<div><button class="btn" onclick="startJob()">Relancer l'actualisation</button></div>`;
@@ -2122,7 +2140,7 @@ function decide(x){
   const pos=(O?O.accounts:[]).flatMap(a=>a.positions.filter(p=>p.asset==x.asset).map(p=>({acc:a.name,qty:p.qty,pru:p.avg_cost})));
   const k=d.split,n=k?(k>1?k:Math.round(1/k)):0,fx=v=>nb(v,4);
   const who=d.sources.length>1?`${d.sources.slice(0,-1).join(", ")} et ${d.sources.slice(-1)} donnent`:`${d.sources[0]} donne`;
-  const qty=pos.map(p=>`${E(p.acc)} : ${fx(p.qty)} → ${fx(p.qty*k)} parts${p.pru?`, PRU ${fx(p.pru)} → ${fx(p.pru/k)} €`:""}`).join(" ; ");
+  const qty=pos.map(p=>`${E(p.acc)} : ${qt(p.qty)} → ${qt(p.qty*k)} parts${p.pru?`, PRU ${qt(p.pru)} → ${qt(p.pru/k)} €`:""}`).join(" ; ");
   return `<div class="decide" id="${id}">
     <p>${who} <b>${eur(d.price)}</b>, contre ${eur(d.prev.price)} le ${fdate(d.prev.date)} : ${d.ratio>1?`÷ ${nb(d.ratio,2)}`:`× ${nb(1/d.ratio,2)}`}.
     ${k?`<b>${k>1?`Probablement une division d'actions par ${n}`:`Probablement un regroupement de ${n} parts en 1`}.</b>`:""} Vérifie sur ton relevé ou le site du gérant, puis choisis :</p>

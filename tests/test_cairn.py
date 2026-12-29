@@ -1,5 +1,5 @@
 """Tests sans réseau : python3 -m unittest discover -s tests"""
-import http.client, importlib.util, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, unittest
+import contextlib, http.client, importlib.util, io, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples", "exemple.json")
@@ -1036,6 +1036,16 @@ class Serveur(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/op", add)[0], 200)  # sans navigateur (curl)
         self.assertEqual(len(self.req("GET", "/api/overview")[1]["accounts"]), 4)
 
+    def test_exported_date(self):
+        """La lecture de l'export ne note rien ; la page le signale ensuite, et elle seule."""
+        last = lambda: self.req("GET", "/api/overview")[1]["meta"].get("last_export")
+        self.req("GET", "/api/export")
+        self.assertIsNone(last())
+        self.assertEqual(self.req("POST", "/api/exported", {}, Origin="https://evil.example")[0], 403)
+        self.assertIsNone(last())
+        self.assertEqual(self.req("POST", "/api/exported", {})[0], 200)
+        self.assertEqual(last(), self.c.today())
+
     def test_static_files(self):
         """Seuls la police et les six galets sont servis, et seulement au tableau de bord local."""
         def get(path, **headers):
@@ -1476,6 +1486,69 @@ class Cloture(unittest.TestCase):
         for k in (dict(id=1, dest="out"), dict(id=2, dest="cash"), dict(id=2, amount=0), dict(id=2, date="2027-01-01"), dict(id=2, kind="x"), dict(id=9)):
             with self.assertRaises(ValueError, msg=k):
                 self.op("editincome", **dict(dict(amount=5, date="2026-01-01"), **k))
+
+
+class VariationEtExport(unittest.TestCase):
+    """Variation sur 30 jours (versé, gains, reste) et date du dernier export."""
+    def setUp(self):
+        self.c = load_cairn()
+        self.c.DB = os.path.join(tempfile.mkdtemp(), "p.db")
+        self.day = "2026-01-01"
+        self.c.today = lambda: self.day
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        self.op("addasset", name="Parts", cls="Actions", source="manual")
+        self.op("setprice", asset="parts", price=10, date="2026-01-01")
+        self.op("addaccount", name="Titres", kind="Compte-titres", avail="Disponible", opened="2025-01-01")
+        self.op("deposit", account="titres", amount=1000, date="2026-01-01", mode="asset:parts")
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def month(self):
+        return self.c.build(self.conn)["month"]
+
+    def test_split(self):
+        self.assertIsNone(self.month())  # pas de photo assez ancienne
+        self.c.snapshot(self.conn)
+        self.day = "2026-02-05"
+        self.op("deposit", account="titres", amount=200, date="2026-02-01", mode="asset:parts")
+        self.op("setprice", asset="parts", price=11, date="2026-02-05")
+        m = self.month()
+        self.assertEqual(m["date"], "2026-01-01")
+        self.assertAlmostEqual(m["delta"], 320)
+        self.assertAlmostEqual(m["split"]["deposits"], 200)
+        self.assertAlmostEqual(m["split"]["gain"], 120)
+        self.assertAlmostEqual(m["split"]["other"], 0)
+        # un revenu sorti est un gain, compensé par la sortie
+        self.op("income", account="titres", amount=30, date="2026-02-03", kind="dividend", dest="out")
+        s = self.month()["split"]
+        self.assertAlmostEqual(s["paid_out"], 30)
+        self.assertAlmostEqual(s["gain"], 150)
+        self.assertAlmostEqual(s["deposits"] + s["gain"] - s["paid_out"] + s["other"], self.month()["delta"])
+
+    def test_no_split_when_past_flow_added(self):
+        """Un versement antidaté gonfle le versé sans mouvement dans la période : pas de répartition trompeuse."""
+        self.c.snapshot(self.conn)
+        self.day = "2026-02-05"
+        self.op("deposit", account="titres", amount=500, date="2025-06-01", mode="asset:parts")
+        m = self.month()
+        self.assertIsNone(m["split"])
+        self.assertGreater(m["delta"], 0)
+
+    def test_last_export(self):
+        last = lambda c: self.c.build(c)["meta"].get("last_export")
+        self.assertIsNone(last(self.conn))
+        path = os.path.join(tempfile.mkdtemp(), "e.json")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.c.export_json(path)
+            self.assertEqual(last(self.conn), "2026-01-01")
+            self.day = "2026-03-01"
+            self.c.DB = os.path.join(tempfile.mkdtemp(), "r.db")
+            self.c.import_json(path)  # restaurer : la date du fichier relu
+        r = self.c.connect()
+        self.addCleanup(r.close)
+        self.assertEqual(last(r), "2026-01-01")
 
 
 class Bareme(unittest.TestCase):

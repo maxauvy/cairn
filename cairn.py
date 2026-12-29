@@ -1159,6 +1159,7 @@ def build(conn):
     return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tgain,
                 tracked_gain_pct=tgain / ti if ti > 0 else None, irr=g_irr, accounts=accounts, closed=sorted(closed, key=lambda a: a["closed"], reverse=True),
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
+                month=month_change(hist, t, total, tv, ti, [(d, -a) for d, a in glob_flows], glob_out),
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, rates=rates_review(cfg["tax"], accounts), allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
@@ -2537,6 +2538,29 @@ def evolution(conn, accounts):
                 soft=sorted(k for k, (x, y) in soft.items() if y > 0 and x / y < 0.5), info=json.loads(m["value"]) if m else None)
 
 
+def month_change(hist, t, total, tv, ti, flows, paid):
+    """Variation sur 30 jours environ, depuis la photo la plus proche : ce qui a été versé, ce que les placements ont gagné,
+    et le reste (livrets, comptes non suivis). Sans photo assez ancienne : None.
+    flows et paid : (date, montant) des comptes suivis, versements positifs, et revenus versés hors des comptes.
+    split vaut None quand le versé a changé d'une façon que les mouvements datés n'expliquent pas (mouvement corrigé ou
+    antidaté, compte complété) : la hausse ne viendrait pas des marchés."""
+    lim = (D(t) - dt.timedelta(days=30)).isoformat()
+    old = next((h for h in reversed(hist) if h["date"] <= lim), None)
+    if not old and hist and (D(hist[0]["date"]) - D(lim)).days <= 10:
+        old = hist[0]
+    if not old:
+        return None
+    out = dict(date=old["date"], delta=total - old["total"], split=None)
+    if old["tracked_value"] is None or old["tracked_invested"] is None:
+        return out
+    since = D(old["date"])
+    put = sum(a for d, a in flows if d > since)
+    if abs(ti - old["tracked_invested"] - put) < 1:
+        gone, dv = sum(a for d, a in paid if d > since), tv - old["tracked_value"]
+        out["split"] = dict(deposits=put, gain=dv + gone - put, paid_out=gone, other=out["delta"] - dv)
+    return out
+
+
 def snapshot(conn, log=_nolog):
     o = build(conn)
     conn.execute("INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?)", (today(), o["total"], o["tracked_value"], o["tracked_invested"]))
@@ -3293,7 +3317,16 @@ def export_data(conn):
     for t in TABLES:
         out[t] = [dict(r) for r in conn.execute("SELECT * FROM %s" % t).fetchall()]
     out["view"] = build(conn)
+    # le fichier porte sa propre date : une base restaurée sait de quand date sa sauvegarde
+    out["meta"] = [r for r in out["meta"] if r["key"] != "last_export"] + [dict(key="last_export", value=today())]
+    out["view"]["meta"]["last_export"] = today()
     return out
+
+
+def note_export(conn):
+    """Date du dernier export, pour rappeler d'en refaire un."""
+    conn.execute("INSERT OR REPLACE INTO meta VALUES('last_export',?)", (today(),))
+    conn.commit()
 
 
 def export_json(path, encrypt=False):
@@ -3306,6 +3339,7 @@ def export_json(path, encrypt=False):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
+    note_export(conn)
     print("Export%s écrit : %s" % (" chiffré" if encrypt else "", path))
     if not encrypt:
         print("Attention : ce fichier est en clair, lisible par quiconque y a accès. Pour le chiffrer : ajoute --encrypt.", file=sys.stderr)
@@ -3474,6 +3508,9 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, json.dumps({"ok": True, "note": note}))
                 if self.path == "/api/preview":
                     return self._send(200, json.dumps(dict(preview_op(conn, d), ok=True)))
+                if self.path == "/api/exported":  # envoyé par la page une fois le fichier téléchargé
+                    note_export(conn)
+                    return self._send(200, json.dumps({"ok": True}))
                 if self.path == "/api/estimate":  # {"remove": true} : efface les valeurs reconstituées
                     info = clear_estimate(conn) if d.get("remove") else estimate_history(conn)
                     return self._send(200, json.dumps({"ok": True, "info": info}))
