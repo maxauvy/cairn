@@ -242,7 +242,7 @@ input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;padding:0;bor
 #aNote.bad{padding:10px 14px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn);font-weight:500}
 [data-tg][aria-invalid=true]{border-color:var(--neg,var(--warn))}
 .key i.sw{width:12px;height:8px;border:0;border-radius:2px;background:var(--acc);vertical-align:0}.key i.sw.t{background:var(--neg)}
-#tTax td small,#tProj td small,#t_perf td small{display:block;font-size:12px;color:var(--mut)}
+#tTax td small,#tWd td small,#tProj td small,#t_perf td small{display:block;font-size:12px;color:var(--mut)}
 tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 /* calendrier : une jauge par date, du départ à l'échéance, le galet du compte posé dessus */
 #tCal{list-style:none;margin:0;padding:8px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 64px}
@@ -255,8 +255,9 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .voie img{position:absolute;bottom:9px;transform:translateX(-50%);filter:drop-shadow(0 3px 3px rgba(14,30,26,.35))}
 #tCal .nov{margin:12px 0 8px;border-top:1px dashed var(--line)}
 #t_cal .link{font-size:15px}
-#tTax td{padding-top:13px;padding-bottom:13px;font-size:15.5px}#tTax th{font-size:14px;font-weight:400}#tTax b{font-weight:500}
-#tTax tr>:first-child{padding-left:0}#tTax td.ru{white-space:normal;text-align:left;min-width:260px;padding-left:28px;font-size:14px}#tTax th.ru{text-align:left;padding-left:28px}
+#wd .much{max-width:460px}#wdR tr.lk td{color:var(--mut)}#wdR th[scope=colgroup]{text-align:left;padding-top:26px}
+#tTax td,#tWd td{padding-top:13px;padding-bottom:13px;font-size:15.5px}#tTax th,#tWd th{font-size:14px;font-weight:400}#tTax b,#tWd b{font-weight:500}
+#tTax tr>:first-child,#tWd tr>:first-child{padding-left:0}#tTax td.ru,#tWd td.ru{white-space:normal;text-align:left;min-width:260px;padding-left:28px;font-size:14px}#tTax th.ru,#tWd th.ru{text-align:left;padding-left:28px}
 /* performance : un compte, deux barres, la sienne et celle de l'indice */
 #t_perf .head{align-items:end}#t_perf .head .sub{font-size:15px;margin-top:6px}#t_perf .key{font-size:14px;margin-top:12px}
 #t_perf .stats{margin:0}
@@ -657,6 +658,9 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <div class="duo2"><div><div class="hyp" id="xForm"></div></div><div class="hyp" id="xRates"></div></div>
       <div><h3>Plafonds et garanties (€)</h3><p class="sub">Les garanties s'entendent par personne et par établissement. Un champ vidé reprend la valeur fournie avec Cairn.</p><div class="hyp" id="xLim"></div></div>
       <div id="xChk"></div></details></div>
+  <div class="part" id="wd"><h2>Retirer une somme</h2><p class="sub">Ce que chaque compte demanderait pour obtenir ce montant aujourd'hui, impôts payés. Rien n'est enregistré.</p>
+    <form class="much" id="wdF" novalidate><label for="wdA">Montant net souhaité</label><span class="fld"><input id="wdA" inputmode="decimal" autocomplete="off" placeholder="0">€</span></form>
+    <div id="wdR" aria-live="polite"></div></div>
   <div class="part guide" id="guide"><h2>Les règles par placement</h2>
     <p class="sub">En vigueur en 2026, pour un particulier résidant en France. Elles sont simplifiées : pour une décision importante, vérifie ta situation sur les sources citées en bas.</p>
     <details><summary>PEA (plan d'épargne en actions)<span>5 ans</span></summary><ul>
@@ -1719,7 +1723,24 @@ function calTab(){
     (ms.length>12?`<button class="link" id="bCal">${calAll?"Afficher les 12 premières":`Voir les ${ms.length} dates`}</button><br>`:"")+"La jauge part de l'ouverture du compte, ou du début du produit ou du crédit. Les règles de chaque placement sont dans <a href=\"#tax\" onclick=\"tab('tax');scrollTo(0,0);return false\" style=\"color:inherit\">Fiscalité</a>.";
   if($("#bCal"))$("#bCal").onclick=()=>{calAll=!calAll;calTab();$("#bCal").focus()};
 }
+/* Retirer une somme : calculé par le serveur à chaque saisie, comparé compte par compte, du moins imposé au plus imposé. */
+let wdN=0,wdT;
+async function wdDraw(){
+  const v=$("#wdA").value.trim(),n=++wdN,box=$("#wdR");
+  if(!v){box.innerHTML="";return}
+  let R;try{R=await api("/api/withdrawal",{amount:v})}catch(e){if(n==wdN)box.innerHTML=`<p class="note">${E(e.message[0].toUpperCase()+e.message.slice(1))}.</p>`;return}
+  if(n!=wdN)return;
+  const up=s=>txt(s[0].toUpperCase()+s.slice(1))+".",open=R.rows.filter(r=>!r.locked),lk=R.rows.filter(r=>r.locked),ok=open.some(r=>!r.missing),sum=open.reduce((t,r)=>t+r.net,0);
+  const row=r=>`<tr class="${r.locked?"lk":""}"><td style="white-space:normal;min-width:170px"><b>${E(r.name)}</b><small>${E(KIND[r.kind]||r.kind)}</small></td><td>${eur(r.gross,0)}${r.missing?`<small class="neg">manque ${eur(r.missing,0)}</small>`:""}</td>
+    <td class="${r.tax>.5?"neg":"mut"}">${r.tax==null?"non estimé":r.tax>.5?eur(r.tax,0):"0 €"}</td><td>${eur(r.left,0)}</td>
+    <td class="ru">${r.wait?`<span class="when">À partir du ${fdate(r.wait.date)} : ${r.wait.tax>.5?`${eur(r.wait.tax,0)} d'impôt`:"aucun impôt"}${r.closes&&!r.missing?", et le plan resterait ouvert":""}</span>`:""}${r.notes.map(x=>`<div class="mut">${up(x)}</div>`).join("")}</td></tr>`;
+  box.innerHTML=!R.rows.length?`<p class="note">Aucun compte n'a de valeur à retirer.</p>`:`${ok||!open.length?"":`<p class="note">${sum>=R.amount?"Aucun compte disponible ne suffit seul : il faudrait en combiner plusieurs.":`Même ensemble, tes comptes disponibles ne donneraient qu'environ ${eur(sum,0)} nets.`}</p>`}<div class="scroll"><table id="tWd"><thead><tr><th>Compte</th><th>À retirer</th><th>Impôt</th><th>Il resterait</th><th class="ru">À savoir</th></tr></thead>
+    <tbody>${open.map(row).join("")}</tbody>${lk.length?`<tbody><tr><th colspan="5" scope="colgroup">En principe bloqués aujourd'hui</th></tr>${lk.map(row).join("")}</tbody>`:""}</table></div>
+    <p class="note">Impôt estimé avec le même barème que ci-dessus, compte par compte. La part de gains du retrait est celle du compte entier. Attendre suppose des cours et un barème inchangés.</p>`}
+$("#wdA").oninput=()=>{clearTimeout(wdT);wdT=setTimeout(wdDraw,250)};
+$("#wdF").onsubmit=e=>{e.preventDefault();clearTimeout(wdT);wdDraw()};
 function taxTab(){
+  wdDraw();
   const T=O.tax,S=O.settings.tax,act=document.activeElement&&document.activeElement.dataset||{},was=act.x,wasL=act.lim;
   calTab();
   $("#xNet").innerHTML=`<b>${eur(T.net,0)}</b><span>${T.tax>.5?`${eur(T.tax,0)} d'impôts sur ${eur(T.gross,0)} (${pc0(T.gross?T.tax/T.gross:0)})`:"aucun impôt estimé"}</span>`;
@@ -2057,7 +2078,7 @@ function findAll(txt){
       ["Actualiser les cours",lu?`Dernière fois le ${fdate(lu.slice(0,10))} à ${lu.slice(11)}`:"Jamais actualisés","","prix",startJob],["Saisir un cours","Pour un seul actif","","operation prix",()=>opDialog("setprice")],
       ["Nouvel actif","Fonds, action, produit structuré…","","ajouter creer",()=>opDialog("addasset")],["Nouveau compte","PEA, assurance-vie, livret…","","ajouter creer",()=>opDialog("addaccount")],
       ["Ajouter un bien","Immobilier","","nouveau maison appartement",()=>{tab("immo");propDialog()}],["Ajouter un crédit","Immobilier","","nouveau pret emprunt",()=>{tab("immo");loanDialog()}],
-      ...(O.undo?[["Annuler la dernière opération",hid(O.undo.label),"","defaire",undoOp]]:[]),["Exporter les données","Fichier de sauvegarde ou version mobile","","telecharger sauvegarde",exportDialog],[HIDE?"Afficher les montants":"Masquer les montants","","","cacher discret oeil",hideToggle],["Journal d'actualisation","","","cours",jobOpen]]],
+      ...(O.undo?[["Annuler la dernière opération",hid(O.undo.label),"","defaire",undoOp]]:[]),["Simuler un retrait","Impôt et reste, compte par compte","","retirer argent besoin fiscalite",()=>{tab("tax");$("#wd").scrollIntoView();$("#wdA").focus({preventScroll:true})}],["Exporter les données","Fichier de sauvegarde ou version mobile","","telecharger sauvegarde",exportDialog],[HIDE?"Afficher les montants":"Masquer les montants","","","cacher discret oeil",hideToggle],["Journal d'actualisation","","","cours",jobOpen]]],
     ["Comptes",byValue().map(a=>[a.name,[KIND[a.kind]||a.kind,a.avail].filter(Boolean).join(", "),eur(a.value),`${a.kind} ${a.institution||""}`,()=>goAcc(a.id)]).concat(O.closed.map(a=>[a.name,`clôturé le ${fdate(a.closed)}`,"",a.kind,()=>goAcc(a.id)]))],
     ["Actifs",A.assets.map(a=>{const h=O.accounts.filter(c=>c.positions.some(p=>p.asset==a.id)).map(c=>c.name);
       return[a.name,[a.cls,h.length?"dans "+h.join(", "):"non détenu"].join(", "),a.price==null?"":a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price)+" €",a.isin||"",()=>{AF="all";AQ=a.name;OPEN.add("a"+a.id);tab("assets");assets();scrollTo(0,0)}]})],
