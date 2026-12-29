@@ -578,6 +578,11 @@ def fmt_eur(x):
     return "{:,.2f}".format(x).replace(",", "\u202f").replace(".", ",") + " €"
 
 
+def euros(x):
+    """Montant rond pour un texte affiché, sans coupure de ligne possible."""
+    return "{:,.0f}".format(x).replace(",", "\u202f") + "\u00a0€"
+
+
 def fmt_s(x):
     return ("%.1f s" % x).replace(".", ",")
 
@@ -1143,10 +1148,10 @@ def build(conn):
     alloc = allocation(by_cls, cfg["targets"])
     bench = benchmarks(accounts, by_cls, cfg["targets"])
     bench["concentration"] = concentration(accounts, by_cls, cfg["targets"])
-    bench["ceilings"] = ceilings(accounts)
-    bench["guarantees"] = guarantees(accounts)
+    bench["ceilings"] = ceilings(accounts, cfg["limits"])
+    bench["guarantees"] = guarantees(accounts, cfg["limits"])
     loans = loan_rows(conn)
-    ms = milestones(accounts, loans)
+    ms = milestones(accounts, loans, cfg["tax"])
     tax = tax_estimate(accounts, cfg["tax"])
     for r in tax["rows"]:  # prochain changement de fiscalité du compte
         r["next"] = next((m for m in ms if m["account_id"] == r["id"] and m["kind"] == "fiscal"), None)
@@ -1156,7 +1161,7 @@ def build(conn):
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
-                settings=cfg, allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
+                settings=cfg, rates=rates_review(cfg["tax"], accounts), allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
                 projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, hist),
                 fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts + closed), evolution=evolution(conn, accounts + closed), tax=tax, milestones=ms)
 
@@ -1176,8 +1181,35 @@ DEFAULTS = {
                    "returns": {"Actions": 5.0, "Obligations": 3.0, "Immobilier": 3.5, "Non coté": 5.0, "Fonds euros": 2.5,
                                "Livrets": 1.7, "Espèces": 0.0, "Produits structurés": 4.0, "Tontine": 3.0, "Compte à terme": 2.0}},
     "tax": {"ps": 18.6, "ps_av": 17.2, "ps_immo": 17.2, "pfu_ir": 12.8, "av_ir_8y": 7.5, "av_ir_8y_high": 12.8,
-            "av_premium_cap": 150000, "av_abatt": 4600, "couple": False, "immo_ir": 19.0, "tmi": 30, "per_deducted": True},
+            "av_premium_cap": 150000, "av_abatt": 4600, "couple": False, "immo_ir": 19.0, "tmi": 30, "per_deducted": True,
+            "checked": None},  # date de la dernière vérification du barème par l'utilisateur
+    # plafonds de versement, puis garanties par personne et par établissement (g_*), en euros
+    "limits": {"livretA": 22950, "ldds": 12000, "lep": 10000, "enfant": 1600, "pea": 150000, "peapme": 225000,
+               "g_depots": 100000, "g_livrets": 100000, "g_titres": 70000, "g_fgap": 70000},
 }
+RATES_DATE = "2026-12-29"  # dernière vérification des valeurs "tax" et "limits" ci-dessus : à changer avec elles
+
+
+def changed_only(key, value):
+    """Réglages différents des valeurs par défaut : les autres suivront le barème d'une prochaine version de Cairn."""
+    def same(v, dflt):
+        if v is None or v == dflt:
+            return True
+        return dflt is not None and not isinstance(dflt, bool) and fnum(v, None) == dflt
+    return {k: v for k, v in value.items() if k in DEFAULTS[key] and not same(v, DEFAULTS[key][k])}
+
+
+def rates_review(tax, accounts):
+    """Barème à revoir ? 'year' : une année a commencé depuis la dernière vérification (impôts, plafonds, garanties) ;
+    'livrets' : une date de révision des livrets réglementés (1er février, 1er août) est passée, si un compte en dépend."""
+    since, t = max(RATES_DATE, tax.get("checked") or ""), today()
+    due = change = None
+    if t[:4] > since[:4]:
+        due, change = "year", t[:4] + "-01-01"
+    elif any(guess_ceiling(a) in TAX_FREE_CEILINGS for a in accounts):
+        change = max((d for d in (t[:4] + "-02-01", t[:4] + "-08-01") if since < d <= t), default=None)
+        due = "livrets" if change else None
+    return dict(checked=since, due=due, change=change)
 
 
 def settings(conn):
@@ -1293,11 +1325,10 @@ HORIZON_BANDS = ((3, 0.0, 0.2, "prudent"), (8, 0.3, 0.6, "équilibré"), (None, 
 
 SINGLE_CLASSES = ("Non coté", "Produits structurés")  # une ligne = un seul émetteur, comme une action en direct
 
-# Plafonds réglementaires (décembre 2026). "balance" : sur le solde, hors intérêts capitalisés ; "deposits" : sur les versements.
-CEILINGS = {"livretA": ("Livret A", 22950, "balance"), "ldds": ("LDDS", 12000, "balance"), "lep": ("LEP", 10000, "balance"),
-            "enfant": ("Livret Enfant", 1600, "balance"),  # plafond fixé par la banque (Crédit Mutuel), pas par la loi
-            "pea": ("PEA", 150000, "deposits"), "peapme": ("PEA-PME", 225000, "deposits")}
-PEA_COMBINED = 225000  # PEA + PEA-PME, versements cumulés
+# Plafonds réglementaires, montants dans DEFAULTS["limits"]. "balance" : sur le solde, hors intérêts capitalisés ; "deposits" : sur les versements.
+CEILINGS = {"livretA": ("Livret A", "balance"), "ldds": ("LDDS", "balance"), "lep": ("LEP", "balance"),
+            "enfant": ("Livret Enfant", "balance"),  # plafond fixé par la banque (Crédit Mutuel), pas par la loi
+            "pea": ("PEA", "deposits"), "peapme": ("PEA-PME", "deposits")}  # le plafond du PEA-PME vaut aussi pour PEA + PEA-PME
 
 
 def guess_ceiling(acc):
@@ -1332,7 +1363,7 @@ def net_rate(acc, tax):
     return acc["rate"] * (1 - (fnum(tax["pfu_ir"]) + fnum(tax["ps"])) / 100)
 
 
-def ceilings(accounts):
+def ceilings(accounts, limits=DEFAULTS["limits"]):
     """Comptes plafonnés : montant retenu, place restante, et date où les versements récurrents atteindront le plafond."""
     t = D(today())
     rows = []
@@ -1340,7 +1371,7 @@ def ceilings(accounts):
         c = guess_ceiling(a)
         if c not in CEILINGS:
             continue
-        label, cap, base = CEILINGS[c]
+        (label, base), cap = CEILINGS[c], limits[c]
         used = a["value"] if base == "balance" else a["deposits"]
         left = cap - used
         when = None
@@ -1352,15 +1383,14 @@ def ceilings(accounts):
     combined = None
     if any(r["ceiling"] == "peapme" for r in peas):
         used = sum(r["used"] for r in peas)
-        combined = dict(cap=PEA_COMBINED, used=used, left=PEA_COMBINED - used, full=used >= PEA_COMBINED)
+        combined = dict(cap=limits["peapme"], used=used, left=limits["peapme"] - used, full=used >= limits["peapme"])
     # livrets sans plafond reconnu : signalés, pour ne pas laisser croire qu'ils ont été vérifiés
     unknown = [a["name"] for a in accounts if a.get("kind") == "Livret" and not a.get("ceiling") and not guess_ceiling(a)]
     return dict(rows=rows, pea_combined=combined, unknown=unknown)
 
 
-# Garanties en cas de faillite de l'établissement (décembre 2026), par personne et par établissement.
-GUARANTEES = {"depots": ("FGDR, dépôts", 100000), "livrets": ("FGDR, Livret A, LDDS et LEP", 100000),
-              "titres": ("FGDR, titres", 70000), "fgap": ("FGAP, assurance", 70000)}
+# Garanties en cas de faillite de l'établissement, par personne et par établissement ; montants dans DEFAULTS["limits"] (g_*).
+GUARANTEES = {"depots": "FGDR, dépôts", "livrets": "FGDR, Livret A, LDDS et LEP", "titres": "FGDR, titres", "fgap": "FGAP, assurance"}
 DEPOSIT_KINDS = ("Livret", "Espèces", "CAT")
 DEPOSIT_CLASSES = ("Livrets", "Espèces", "Compte à terme")
 INSURANCE_KINDS = ("AV", "PER", "Tontine")  # PER : assurantiel par défaut ; un PER bancaire se règle « FGDR » dans sa fiche
@@ -1401,7 +1431,7 @@ def joint_label(acc):
     return " (joint)" if mine == 50 else " (joint, %d/%d)" % (mine, 100 - mine)
 
 
-def guarantees(accounts):
+def guarantees(accounts, limits=DEFAULTS["limits"]):
     """Montants couverts par garantie et par établissement, et part au-delà du plafond, calculée par personne
     (le plafond s'applique à chacun). Un compte sans établissement saisi est compté seul, sous son propre nom."""
     groups, missing = {}, []
@@ -1428,7 +1458,7 @@ def guarantees(accounts):
             if v <= 0.5:
                 continue
             key = (k, inst.lower() or "compte:" + a["id"])
-            x = groups.setdefault(key, dict(scheme=k, label=GUARANTEES[k][0], cap=GUARANTEES[k][1], institution=inst or a["name"],
+            x = groups.setdefault(key, dict(scheme=k, label=GUARANTEES[k], cap=limits["g_" + k], institution=inst or a["name"],
                                             known=bool(inst), value=0.0, accounts=[], by={}))
             x["value"] += v
             x["accounts"].append(a["name"] + (joint_label(a) if a.get("holder") == "joint" else ""))
@@ -1976,8 +2006,8 @@ def tax_estimate(accounts, cfg):
         elif kind == "SCPI":
             ab_ir, ab_ps = immo_abatt(n or 0)
             tax = g * P["immo_ir"] * (1 - ab_ir) + g * P["ps_immo"] * (1 - ab_ps)
-            rule = "SCPI en direct : plus-value immobilière (%.0f %% + %.1f %%), abattements pour %d an(s) de détention : %.0f %% / %.0f %%" % (
-                P["immo_ir"] * 100, P["ps_immo"] * 100, n or 0, ab_ir * 100, ab_ps * 100)
+            rule = "SCPI en direct : plus-value immobilière (%.0f %% + %.1f %%), abattements pour %d an%s de détention : %.0f %% / %.0f %%" % (
+                P["immo_ir"] * 100, P["ps_immo"] * 100, n or 0, "s" if (n or 0) > 1 else "", ab_ir * 100, ab_ps * 100)
             warn.append("durée calculée depuis l'ouverture du compte, pas part par part ; surtaxe au-delà de 50 000 € de plus-value non comptée")
         elif kind == "Tontine":
             rule = "Tontine : fiscalité non modélisée, aucun impôt déduit"
@@ -2184,7 +2214,7 @@ def save_loan(conn, d):
     return _save_row(conn, "loans", LOAN_COLS, row, d.get("id"))
 
 
-def milestones(accounts, loans=()):
+def milestones(accounts, loans=(), tax=DEFAULTS["tax"]):
     """Dates à venir où la fiscalité d'un compte change, et échéances de comptes ou de supports.
     Les échéances déjà passées d'un support encore détenu restent listées (à mettre à jour).
     event : libellé court, à lire après le nom du compte (« PEA Untel : 5 ans »).
@@ -2201,7 +2231,8 @@ def milestones(accounts, loans=()):
                 "Avant cette date, un retrait ferme le plan, sauf exceptions (licenciement, invalidité, mise à la retraite anticipée).", event="5 ans", start=a["opened"])
         elif op and k == "AV":
             add(add_years(op, 8), a, "fiscal", "L'assurance-vie a 8 ans",
-                "Les gains retirés profitent d'un abattement annuel de 4 600 € (9 200 € pour un couple), puis d'un impôt de 7,5 % au lieu de 12,8 %. "
+                "Les gains retirés profitent d'un abattement annuel de %s (%s pour un couple), puis d'un impôt de %s au lieu de %s. " % (
+                    euros(fnum(tax["av_abatt"])), euros(2 * fnum(tax["av_abatt"])), *(("%g" % fnum(tax[k])).replace(".", ",") + "\u00a0%" for k in ("av_ir_8y", "pfu_ir"))) +
                 "Si tu peux attendre, évite de retirer avant.", event="8 ans", start=a["opened"])
         elif op and k == "SCPI":
             for n, title, detail in (
@@ -2715,7 +2746,7 @@ def op_label(conn, d):
     if t in ("deleteproperty", "deleteloan"):
         return "suppression de " + name("properties" if t == "deleteproperty" else "loans", d["id"])
     if t == "settings":
-        return "réglages : " + {"targets": "allocation", "projection": "projection", "tax": "fiscalité"}.get(d.get("key"), "")
+        return "réglages : " + {"targets": "allocation", "projection": "projection", "tax": "fiscalité", "limits": "plafonds et garanties"}.get(d.get("key"), "")
     return t
 
 
@@ -2989,6 +3020,13 @@ def apply_op(conn, d):
     elif t == "settings":  # réglages : allocation cible, hypothèses de projection, paramètres fiscaux
         if d.get("key") not in DEFAULTS or not isinstance(d.get("value"), dict):
             raise ValueError("réglage inconnu : %s" % d.get("key"))
+        if d["key"] == "limits":  # champ vidé : retour à la valeur par défaut
+            for k, v in d["value"].items():
+                d["value"][k] = _pos({k: v}, k, "plafond ou garantie") or None
+        if d["key"] == "tax" and (_date(d["value"], "checked", "date de vérification") or "") > today():
+            raise ValueError("la date de vérification est dans le futur")
+        if d["key"] in ("tax", "limits"):
+            d["value"] = changed_only(d["key"], d["value"])
         conn.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("settings:" + d["key"], json.dumps(d["value"], ensure_ascii=False)))
     else:
         raise ValueError("opération inconnue : %s" % t)

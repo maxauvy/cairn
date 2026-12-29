@@ -1,5 +1,5 @@
 """Tests sans réseau : python3 -m unittest discover -s tests"""
-import http.client, importlib.util, json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, unittest
+import http.client, importlib.util, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples", "exemple.json")
@@ -140,6 +140,7 @@ class T(unittest.TestCase):
         "projection.points[].high", "projection.points[].contributed", "projection.maturities[].name", "projection.maturities[].value",
         "projection.maturities[].value_now", "projection.maturities[].account", "projection.maturities[].month", "projection.maturities[].struct",
         "settings.projection.inflation", "settings.projection.spread", "settings.projection.returns", "settings.projection.swr",
+        "settings.limits.g_depots", "settings.limits.g_livrets", "settings.limits.g_titres", "settings.limits.g_fgap", "rates.due", "rates.change", "rates.checked",
         "settings.targets.band_abs", "settings.targets.band_rel",
         "tax.gross", "tax.tax", "tax.net", "tax.rows[].id", "tax.rows[].name", "tax.rows[].rule", "tax.rows[].net", "tax.rows[].tax",
         "tax.rows[].next", "tax.rows[].warnings",
@@ -1475,6 +1476,75 @@ class Cloture(unittest.TestCase):
         for k in (dict(id=1, dest="out"), dict(id=2, dest="cash"), dict(id=2, amount=0), dict(id=2, date="2027-01-01"), dict(id=2, kind="x"), dict(id=9)):
             with self.assertRaises(ValueError, msg=k):
                 self.op("editincome", **dict(dict(amount=5, date="2026-01-01"), **k))
+
+
+class Bareme(unittest.TestCase):
+    """Rappels de vérification du barème, plafonds et garanties réglables."""
+    def setUp(self):
+        self.c = load_cairn()
+        self.c.DB = os.path.join(tempfile.mkdtemp(), "p.db")
+        self.day = "2026-12-30"
+        self.c.today = lambda: self.day
+        self.conn = self.c.connect()
+        self.addCleanup(self.conn.close)
+        self.c.RATES_DATE = "2026-12-29"
+
+    def op(self, type, **k):
+        return self.c.do_op(self.conn, dict(k, type=type))
+
+    def set(self, key, **v):
+        self.op("settings", key=key, value=dict(self.c.settings(self.conn)[key], **v))
+
+    def due(self, day):
+        self.day = day
+        r = self.c.build(self.conn)["rates"]
+        return r["due"], r["change"]
+
+    def stored(self, key):
+        return json.loads(self.conn.execute("SELECT value FROM meta WHERE key=?", ("settings:" + key,)).fetchone()["value"])
+
+    def test_review_dates(self):
+        self.assertEqual(self.due("2026-12-31"), (None, None))
+        self.assertEqual(self.due("2027-01-01"), ("year", "2027-01-01"))
+        self.set("tax", checked="2027-01-01")
+        self.assertEqual(self.due("2027-02-01"), (None, None))  # aucun livret réglementé
+        self.op("addaccount", name="Livret A", kind="Livret", avail="Immédiat", track_perf=0)
+        self.assertEqual(self.due("2027-01-31"), (None, None))
+        self.assertEqual(self.due("2027-02-01"), ("livrets", "2027-02-01"))
+        self.assertEqual(self.due("2027-08-02"), ("livrets", "2027-08-01"))
+        self.set("tax", checked="2027-08-02")
+        self.assertEqual(self.due("2027-12-31"), (None, None))
+        self.assertEqual(self.due("2028-03-01"), ("year", "2028-01-01"))
+        with self.assertRaises(ValueError):
+            self.set("tax", checked="2028-03-02")
+
+    def test_limits_are_used(self):
+        self.op("addaccount", name="Livret A", kind="Livret", avail="Immédiat", track_perf=0)
+        self.op("deposit", account="livret_a", amount=24000, mode="cash")
+        row = lambda: self.c.build(self.conn)["benchmarks"]["ceilings"]["rows"][0]
+        self.assertTrue(row()["full"])
+        self.set("limits", livretA="25 000", g_livrets=20000)
+        self.assertEqual((row()["cap"], row()["left"], row()["full"]), (25000, 1000, False))
+        self.assertEqual(self.c.build(self.conn)["benchmarks"]["guarantees"]["over"][0]["excess"], 4000)
+        self.set("limits", livretA="")
+        self.assertEqual((row()["cap"], self.stored("limits")), (22950, {"g_livrets": 20000}))
+        for bad in ("abc", "-1"):
+            with self.assertRaises(ValueError):
+                self.set("limits", livretA=bad)
+
+    def test_calendar_text_follows_rates(self):
+        self.op("addaccount", name="AV", kind="AV", avail="Disponible", opened="2020-01-01")
+        text = lambda: re.sub(r"\s", " ", self.c.build(self.conn)["milestones"][0]["detail"])
+        self.assertIn("4 600 € (9 200 € pour un couple), puis d'un impôt de 7,5 % au lieu de 12,8 %", text())
+        self.set("tax", av_abatt="5 000", av_ir_8y=8)
+        self.assertIn("5 000 € (10 000 € pour un couple), puis d'un impôt de 8 % au lieu de 12,8 %", text())
+
+    def test_untouched_rates_follow_updates(self):
+        self.set("tax", tmi=41, ps="18,6", ps_av="17,5")
+        self.assertEqual(self.stored("tax"), {"tmi": 41, "ps_av": "17,5"})
+        self.c.DEFAULTS["tax"]["ps"] = 20.0  # barème d'une version suivante
+        t = self.c.settings(self.conn)["tax"]
+        self.assertEqual((t["ps"], t["ps_av"], t["tmi"]), (20.0, "17,5", 41))
 
 
 class Revenus(unittest.TestCase):
