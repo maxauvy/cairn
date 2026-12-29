@@ -33,7 +33,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id TEXT PRIMARY KEY, name TEXT, kind TEXT, avail TEXT, opened TEXT,
   track_perf INTEGER DEFAULT 1, status TEXT DEFAULT 'ok', cash REAL DEFAULT 0, note TEXT DEFAULT '', maturity TEXT,
-  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT, holder TEXT, joint_share REAL, fee REAL, rate REAL);
+  anniv_exit INTEGER DEFAULT 0, ceiling TEXT, institution TEXT, guarantee TEXT, holder TEXT, joint_share REAL, fee REAL, rate REAL, closed TEXT);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, name TEXT, isin TEXT, cls TEXT, source TEXT DEFAULT 'auto',
   ticker TEXT, whole_units INTEGER DEFAULT 0, note TEXT DEFAULT '', last_status TEXT DEFAULT '', maturity TEXT, terms TEXT,
@@ -79,11 +79,12 @@ def connect():
     conn.executescript(SCHEMA)
     # bases créées avant l'ajout des échéances, puis des conditions des produits structurés,
     # puis des sorties sans pénalité aux anniversaires (compte à terme), puis du plafond réglementaire (vide : deviné du nom),
-    # puis de l'établissement et de la garantie en cas de faillite (vide : déduite du type), puis du titulaire et de sa part d'un compte joint
+    # puis de l'établissement et de la garantie en cas de faillite (vide : déduite du type), puis du titulaire et de sa part d'un compte joint,
+    # puis de la date de clôture (vide : compte ouvert)
     for table, col, typ in (("accounts", "maturity", "TEXT"), ("assets", "maturity", "TEXT"), ("assets", "terms", "TEXT"),
                             ("accounts", "anniv_exit", "INTEGER DEFAULT 0"), ("accounts", "ceiling", "TEXT"),
                             ("accounts", "institution", "TEXT"), ("accounts", "guarantee", "TEXT"),
-                            ("accounts", "holder", "TEXT"), ("accounts", "joint_share", "REAL"), ("accounts", "fee", "REAL"), ("accounts", "rate", "REAL"),
+                            ("accounts", "holder", "TEXT"), ("accounts", "joint_share", "REAL"), ("accounts", "fee", "REAL"), ("accounts", "rate", "REAL"), ("accounts", "closed", "TEXT"),
                             ("assets", "fee", "REAL"), ("assets", "fee_auto", "REAL"), ("assets", "fee_date", "TEXT"), ("loans", "steps", "TEXT")):
         if col not in [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table)]:
             conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, typ))
@@ -697,7 +698,8 @@ def update_benchmark(conn, log=_nolog):
 
 
 def compare_benchmark(conn, accounts, history):
-    """Valeur qu'auraient les mêmes versements et retraits, aux mêmes dates, placés sur l'indice ; par compte suivi et au total."""
+    """Valeur qu'auraient les mêmes versements et retraits, aux mêmes dates, placés sur l'indice ; par compte suivi et au total.
+    Un compte clôturé compte dans le total, sans ligne à lui."""
     rows = conn.execute("SELECT date, price FROM benchmark ORDER BY date").fetchall()
     dates, prices = [r["date"] for r in rows], [r["price"] for r in rows]
     t = D(today())
@@ -707,7 +709,7 @@ def compare_benchmark(conn, accounts, history):
         i = bisect.bisect_right(dates, d) - 1
         return prices[i] if i >= 0 and (D(d) - D(dates[i])).days <= 10 else None
 
-    flows = []
+    flows, val, idx_all = [], 0.0, 0.0
     for a in accounts:
         if a["gain"] is None or not a["track_perf"] or not a["flows"]:
             continue
@@ -719,11 +721,14 @@ def compare_benchmark(conn, accounts, history):
             continue
         idx = sum(e / p for d, e, p, own in buys) * prices[-1]
         cash = [(D(d), -e) for d, e, p, own in buys]
+        flows += buys
+        val, idx_all = val + a["value"], idx_all + idx
+        if a.get("closed"):
+            continue
         out["rows"].append(dict(id=a["id"], name=a["name"], kind=a["kind"], invested=a["invested"], value=a["value"], index_value=idx,
                                 diff=a["value"] - idx, irr=a["irr"], index_irr=xirr(cash + [(t, idx)]) if a["irr"] is not None else None))
-        flows += buys
     if out["rows"]:
-        val, idx = sum(x["value"] for x in out["rows"]), sum(x["index_value"] for x in out["rows"])
+        idx = idx_all
         cash = [(D(d), -e) for d, e, p, own in flows]
         net = sum(e for d, e, p, own in flows if own)
         # même règle que la performance globale : la moitié du capital placée depuis plus d'un an
@@ -974,6 +979,81 @@ def add_income(conn, d):
         conn.execute("UPDATE accounts SET cash=COALESCE(cash,0)+? WHERE id=?", (amount, a["id"]))
 
 
+def edit_income(conn, d):
+    """Corrige un revenu dans l'historique. Comme pour une suppression, les liquidités du compte ne changent pas : un revenu
+    ajouté aux liquidités y reste donc, et ne peut pas devenir « hors du compte » (il serait compté deux fois), ni l'inverse."""
+    r = conn.execute("SELECT i.*, a.closed FROM incomes i JOIN accounts a ON a.id=i.account WHERE i.id=?", (d.get("id"),)).fetchone()
+    if not r:
+        raise ValueError("revenu introuvable : recharge la page")
+    amount, date = _pos(d, "amount", "montant", True), _date(d, "date", "date", True)
+    kind, dest, asset = d.get("kind") or r["kind"], d.get("dest") or r["dest"], d["asset"] or None if "asset" in d else r["asset"]
+    if date > today():
+        raise ValueError("la date du revenu est dans le futur")
+    if r["closed"] and date > r["closed"]:
+        raise ValueError("le compte est clôturé depuis le %s : la date doit être antérieure" % fr_date(r["closed"]))
+    if kind not in INCOME_KINDS or dest not in INCOME_DESTS:
+        raise ValueError("type ou destination du revenu inconnu")
+    if dest != r["dest"] and "cash" in (dest, r["dest"]):
+        raise ValueError("ce changement toucherait aux liquidités du compte : supprime le revenu et ressaisis-le")
+    if asset and not conn.execute("SELECT 1 FROM assets WHERE id=?", (asset,)).fetchone():
+        raise ValueError("actif inconnu")
+    conn.execute("UPDATE incomes SET date=?, amount=?, kind=?, dest=?, asset=? WHERE id=?", (date, amount, kind, dest, asset, r["id"]))
+
+
+def edit_flow(conn, d):
+    """Corrige un versement (montant positif) ou un retrait (négatif) dans l'historique ; le contenu du compte ne change pas."""
+    f = conn.execute("SELECT f.*, a.closed FROM flows f JOIN accounts a ON a.id=f.account WHERE f.id=?", (d.get("id"),)).fetchone()
+    if not f:
+        raise ValueError("versement introuvable : recharge la page")
+    amount, date = num(d.get("amount")), _date(d, "date", "date", True)
+    if not amount:
+        raise ValueError("montant : valeur invalide")
+    if date > today():
+        raise ValueError("la date du mouvement est dans le futur")
+    if f["closed"] and date > f["closed"]:
+        raise ValueError("le compte est clôturé depuis le %s : la date doit être antérieure" % fr_date(f["closed"]))
+    label = str(d.get("label", f["label"]) or "").strip()
+    if label in ("", "versement", "retrait"):  # libellé par défaut : il suit le sens
+        label = "versement" if amount > 0 else "retrait"
+    conn.execute("UPDATE flows SET date=?, amount=?, label=? WHERE id=?", (date, amount, label, f["id"]))
+
+
+def close_account(conn, d):
+    """Clôture : le montant retiré est noté comme un retrait, le compte est vidé et ses versements récurrents mis en pause.
+    L'écart entre ce montant et la valeur connue devient un gain ou une perte. L'historique est conservé."""
+    acct = d.get("account")
+    a = conn.execute("SELECT * FROM accounts WHERE id=?", (acct,)).fetchone()
+    if not a:
+        raise ValueError("compte inconnu")
+    date, amount = _date(d, "date", "date de clôture", True), num(d.get("amount"))
+    if amount < 0:
+        raise ValueError("montant retiré : valeur invalide")
+    if date > today():
+        raise ValueError("la date de clôture est dans le futur")
+    if a["opened"] and date < a["opened"][:10]:
+        raise ValueError("la date de clôture précède l'ouverture du compte (%s)" % fr_date(a["opened"][:10]))
+    last = conn.execute("SELECT MAX(d) d FROM (SELECT date d FROM flows WHERE account=? UNION ALL SELECT date FROM incomes WHERE account=?)", (acct, acct)).fetchone()["d"]
+    if last and last[:10] > date:
+        raise ValueError("un mouvement est daté du %s, après la clôture : corrige-le ou supprime-le d'abord" % fr_date(last[:10]))
+    if amount:
+        conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (acct, date, -amount, "clôture du compte"))
+    conn.execute("DELETE FROM positions WHERE account=?", (acct,))
+    conn.execute("UPDATE recurring SET active=0 WHERE account=?", (acct,))
+    conn.execute("UPDATE accounts SET cash=0, closed=? WHERE id=?", (date, acct))
+
+
+def reopen_account(conn, acct):
+    """Rouvre un compte, vide : le retrait de clôture reste dans l'historique et les versements récurrents en pause."""
+    a = conn.execute("SELECT closed FROM accounts WHERE id=?", (acct,)).fetchone()
+    if not a or not a["closed"]:
+        raise ValueError("ce compte n'est pas clôturé")
+    # la courbe garde le compte à zéro depuis sa clôture
+    conn.execute("DELETE FROM account_history WHERE account=? AND date>=?", (acct, a["closed"]))
+    if conn.execute("SELECT 1 FROM account_history WHERE account=?", (acct,)).fetchone():
+        conn.execute("INSERT INTO account_history VALUES(?,?,0,0,NULL)", (a["closed"], acct))
+    conn.execute("UPDATE accounts SET closed=NULL WHERE id=?", (acct,))
+
+
 def income_summary(accounts):
     """Revenus perçus : par année et par type, sur douze mois glissants, et par compte."""
     t = D(today())
@@ -998,7 +1078,8 @@ def income_summary(accounts):
 
 def build(conn):
     t = today()
-    accounts, by_cls, by_kind, by_avail = [], {}, {}, {}
+    # closed : comptes clôturés, vides ; hors des listes et repères, mais leurs mouvements comptent dans la performance globale
+    accounts, closed, by_cls, by_kind, by_avail = [], [], {}, {}, {}
     glob_flows, glob_out, tv, ti = [], [], 0.0, 0.0
     total = 0.0
     for a in conn.execute("SELECT * FROM accounts ORDER BY CASE kind WHEN 'PEA' THEN 1 WHEN 'AV' THEN 2 WHEN 'PER' THEN 3 WHEN 'SCPI' THEN 4 ELSE 5 END, name").fetchall():
@@ -1032,17 +1113,18 @@ def build(conn):
         gain = val + paid_out - invested if (tracked or not a["track_perf"]) else None
         irr = None
         if tracked and fl:
-            irr = xirr([(D(f["date"]), -f["amount"]) for f in fl] + paid + [(D(t), val)])
+            irr = xirr([(D(f["date"]), -f["amount"]) for f in fl] + paid + [(D(a["closed"] or t), val)])  # clôturé : la durée s'arrête là
         if tracked:
             tv += val
             ti += invested
             glob_flows += [(D(f["date"]), -f["amount"]) for f in fl]
             glob_out += paid
         total += val
-        by_kind[a["kind"]] = by_kind.get(a["kind"], 0) + val
-        by_avail[a["avail"]] = by_avail.get(a["avail"], 0) + val
+        if not a["closed"]:
+            by_kind[a["kind"]] = by_kind.get(a["kind"], 0) + val
+            by_avail[a["avail"]] = by_avail.get(a["avail"], 0) + val
         rec = conn.execute("SELECT * FROM recurring WHERE account=? AND active=1", (a["id"],)).fetchall()
-        accounts.append(dict(id=a["id"], name=a["name"], kind=a["kind"], avail=a["avail"], opened=a["opened"], status=a["status"],
+        (closed if a["closed"] else accounts).append(dict(id=a["id"], name=a["name"], kind=a["kind"], closed=a["closed"], avail=a["avail"], opened=a["opened"], status=a["status"],
                              track_perf=a["track_perf"], cash=a["cash"], note=a["note"], value=val, invested=invested, gain=gain,
                              gain_pct=(gain / invested if gain is not None and invested else None), irr=irr, positions=pos,
                              flows=[dict(f) for f in fl], incomes=incomes, paid_out=paid_out, monthly=sum(r["amount"] for r in rec), maturity=a["maturity"],
@@ -1070,13 +1152,13 @@ def build(conn):
         r["next"] = next((m for m in ms if m["account_id"] == r["id"] and m["kind"] == "fiscal"), None)
     proj = projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts)
     return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tgain,
-                tracked_gain_pct=tgain / ti if ti else None, irr=g_irr, accounts=accounts,
+                tracked_gain_pct=tgain / ti if ti > 0 else None, irr=g_irr, accounts=accounts, closed=sorted(closed, key=lambda a: a["closed"], reverse=True),
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
-                projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts, hist),
-                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts), evolution=evolution(conn, accounts), tax=tax, milestones=ms)
+                projection=proj, wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, hist),
+                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts + closed), evolution=evolution(conn, accounts + closed), tax=tax, milestones=ms)
 
 
 # ---------------------------------------------------------------- objectifs : réglages
@@ -2308,7 +2390,7 @@ def estimate_history(conn):
         raise ValueError("une reconstitution est déjà en cours")
     try:
         t, accts = today(), []
-        for a in conn.execute("SELECT * FROM accounts").fetchall():
+        for a in conn.execute("SELECT * FROM accounts WHERE closed IS NULL").fetchall():  # clôturé : lignes perdues, rien à estimer
             fl = [(r["date"][:10], r["amount"]) for r in conn.execute("SELECT date, amount FROM flows WHERE account=? AND date<=? ORDER BY date", (a["id"], t))]
             if fl and a["kind"] not in CASH_KINDS:
                 accts.append((dict(a), fl))
@@ -2370,7 +2452,7 @@ def estimate_history(conn):
             rows += [(d, a["id"], round(v, 2), 1, round(m, 4)) for d, v, m in rebuild_account(fl, pos, a["cash"] or 0.0, plan, dates) if d <= end]
         missing = sorted(assets[i]["name"] for i in auto if not hist.get(i))
         info = dict(at=t, missing=missing)
-        conn.execute("DELETE FROM account_history WHERE est=1")
+        conn.execute("DELETE FROM account_history WHERE est=1 AND account NOT IN (SELECT id FROM accounts WHERE closed IS NOT NULL)")
         conn.executemany("INSERT OR IGNORE INTO account_history VALUES(?,?,?,?,?)", rows)
         conn.execute("INSERT OR REPLACE INTO meta VALUES('estimate',?)", (json.dumps(info, ensure_ascii=False),))
         conn.commit()
@@ -2389,12 +2471,19 @@ def clear_estimate(conn):
 def evolution(conn, accounts):
     """Valeur et versements des comptes de placement dans le temps, au total et par enveloppe."""
     accs = {a["id"]: a for a in accounts if a["kind"] not in CASH_KINDS}
-    by_date, last_est = {}, {}
+    by_date, last_est, ended = {}, {}, {}
     for r in conn.execute("SELECT * FROM account_history ORDER BY date").fetchall():
         if r["account"] in accs:
+            end = accs[r["account"]].get("closed")
+            if end:  # clôturé : à zéro dès ce jour-là, même si des photos ont été prises entre-temps
+                ended[r["account"]] = dict(date=end, account=r["account"], value=0.0, est=0, market=None)
+                if r["date"] >= end:
+                    continue
             by_date.setdefault(r["date"], []).append(r)
             if r["est"]:
                 last_est[r["account"]] = r
+    for r in ended.values():
+        by_date.setdefault(r["date"], []).append(r)
     cur, points = {}, []
     for d in sorted(by_date):
         cur.update((r["account"], r) for r in by_date[d])  # un compte sans valeur ce jour-là garde la précédente
@@ -2459,7 +2548,7 @@ def save_valuations(conn, d):
     for r in rows:
         kind, acct, asset = r.get("kind"), r.get("account"), r.get("asset")
         s = conn.execute("SELECT name FROM assets WHERE id=?", (asset,)).fetchone()
-        a = conn.execute("SELECT name, track_perf FROM accounts WHERE id=?", (acct,)).fetchone()
+        a = conn.execute("SELECT name, track_perf FROM accounts WHERE id=? AND closed IS NULL", (acct,)).fetchone()
         if kind not in ("price", "balance", "cash") or (kind != "cash" and not s) or (kind != "price" and not a):
             raise ValueError("actif ou compte introuvable : recharge la page")
         name = a["name"] if kind == "cash" else s["name"]
@@ -2591,6 +2680,12 @@ def op_label(conn, d):
     if t in ("deposit", "withdrawal", "income"):
         what = {"deposit": "versement", "withdrawal": "retrait", "income": "revenu"}[t]
         return "%s de %s, %s" % (what, fmt_eur(abs(num(d["amount"]))), name("accounts", d["account"]))
+    if t in ("closeaccount", "reopenaccount"):
+        return "%s du compte %s" % ("clôture" if t == "closeaccount" else "réouverture", name("accounts", d["account"]))
+    if t in ("editflow", "editincome"):
+        r = conn.execute("SELECT account, amount FROM %s WHERE id=?" % ("flows" if t == "editflow" else "incomes"), (d["id"],)).fetchone()
+        what = "revenu" if t == "editincome" else "retrait" if r and r["amount"] < 0 else "versement"
+        return "modification du %s de %s, %s" % (what, fmt_eur(abs(r["amount"])), name("accounts", r["account"])) if r else "modification du " + what
     if t == "deleteincome":
         r = conn.execute("SELECT account, amount FROM incomes WHERE id=?", (d["id"],)).fetchone()
         return "suppression du revenu de %s, %s" % (fmt_eur(r["amount"]), name("accounts", r["account"])) if r else "suppression du revenu"
@@ -2760,6 +2855,12 @@ def apply_op(conn, d):
     note = None
     acct = d.get("account")
     date = d.get("date") or today()
+    # un compte clôturé est vide et doit le rester : seuls ses réglages et son historique se corrigent
+    shut = conn.execute("SELECT closed FROM accounts WHERE id=?", (acct,)).fetchone() if acct else None
+    if t == "editrecurring":
+        shut = conn.execute("SELECT a.closed FROM recurring r JOIN accounts a ON a.id=r.account WHERE r.id=?", (d["id"],)).fetchone()
+    if shut and shut["closed"] and t not in ("editaccount", "reopenaccount"):
+        raise ValueError("ce compte est clôturé depuis le %s : rouvre-le d'abord" % fr_date(shut["closed"]))
     if t in ("deposit", "withdrawal"):
         amt = abs(num(d["amount"])) * (1 if t == "deposit" else -1)
         conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (acct, date, amt, d.get("label") or ("versement" if amt > 0 else "retrait")))
@@ -2832,9 +2933,22 @@ def apply_op(conn, d):
                 v = d[k].strip() if isinstance(d[k], str) else d[k]
                 conn.execute("UPDATE accounts SET %s=? WHERE id=?" % k, ((v or None) if k in ("maturity", "ceiling", "institution", "guarantee", "holder") else
                              None if k == "joint_share" and v == "" else v, acct))
+    elif t == "closeaccount":
+        close_account(conn, d)
+    elif t == "reopenaccount":
+        reopen_account(conn, acct)
+    elif t == "editflow":
+        edit_flow(conn, d)
+    elif t == "editincome":
+        edit_income(conn, d)
     elif t == "addaccount":
+        aid = base = re.sub(r"\W+", "_", d["name"].lower())
+        n = 1
+        while conn.execute("SELECT 1 FROM accounts WHERE id=? AND closed IS NOT NULL", (aid,)).fetchone():  # même nom qu'un compte clôturé
+            n += 1
+            aid = "%s_%d" % (base, n)
         conn.execute("INSERT INTO accounts(id,name,kind,avail,opened,track_perf,status,cash,note,maturity,anniv_exit) VALUES(?,?,?,?,?,?,?,0,?,?,?)",
-                     (re.sub(r"\W+", "_", d["name"].lower()), d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", "",
+                     (aid, d["name"], d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", "",
                       d.get("maturity") or None, int(d.get("anniv_exit", 0))))
     elif t == "addasset":
         aid = d.get("isin") or re.sub(r"\W+", "_", d["name"].lower())
@@ -3303,7 +3417,7 @@ class H(BaseHTTPRequestHandler):
                 lp = latest_price(conn, a["id"])
                 rows.append(dict(dict(a), price=lp[0] if lp else None, price_date=lp[1] if lp else None, price_src=lp[2] if lp else None,
                                  struct=structured_status(conn, a["id"], a["terms"], a["maturity"]) if a["terms"] else None))
-            rec = [dict(r) for r in conn.execute("SELECT r.*, a.name AS account_name FROM recurring r JOIN accounts a ON a.id=r.account ORDER BY a.name").fetchall()]
+            rec = [dict(r) for r in conn.execute("SELECT r.*, a.name AS account_name FROM recurring r JOIN accounts a ON a.id=r.account WHERE a.closed IS NULL ORDER BY a.name").fetchall()]
             return self._send(200, json.dumps(dict(assets=rows, recurring=rec)))
         self._send(404, "{}")
 

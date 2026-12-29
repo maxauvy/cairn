@@ -161,6 +161,7 @@ td select{padding:5px 7px}
 #accPick button:hover{background:var(--glass)}#accPick button.on{background:var(--on);box-shadow:var(--psh)}
 #accPick i{flex:0 0 92px;display:flex;justify-content:center}#accPick img{filter:drop-shadow(0 4px 4px rgba(14,30,26,.3))}
 #accPick .n{flex:1;min-width:0;overflow-wrap:break-word}#accPick .m{text-align:right;white-space:nowrap}
+#accPick h3{margin:18px 0 4px 14px;font-size:14px;font-weight:500;color:var(--mut)}#accPick button.cl{min-height:60px}#accPick .cl img{filter:grayscale(1);opacity:.55}#accPick .cl b{font-size:16px}
 #accPick b{display:block;font-size:17px;font-weight:500}#accPick .m b{font-size:18.5px}
 #accPick small{font-size:14px;color:var(--mut)}#accPick small.pos{color:var(--pos)}#accPick small.neg{color:var(--neg)}
 .fiche{min-width:0;padding:28px 32px 14px;border-radius:36px;background:var(--glass);box-shadow:var(--float);font-size:15.5px;scroll-margin-top:104px}
@@ -193,7 +194,7 @@ td select{padding:5px 7px}
 .flows .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--pos-bg);color:var(--pos)}
 .flows .ic.out{background:color-mix(in srgb,var(--neg) 14%,transparent);color:var(--neg)}
 .flows .lb{flex:1;min-width:0}.flows .lb b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.flows .lb span{font-size:12.5px;color:var(--mut)}
-.flows .am{font-weight:600;white-space:nowrap}#incL .lb b{white-space:normal}
+.flows .am{font-weight:600;white-space:nowrap}.flows .ed{display:flex;margin-left:-8px}.flows .ed .btn.x{min-width:32px;min-height:32px;display:grid;place-items:center}.flows .ed [data-fed]:hover,.flows .ed [data-ied]:hover{color:var(--ink)}#incL .lb b{white-space:normal}
 .settings{display:flex;flex-direction:column;gap:14px}
 .settings label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut)}
 .settings select,.settings input{width:100%}
@@ -850,6 +851,7 @@ const ASP=[2.76,2.9,2.4,2.76,2.22,1.95],TILT=[0,-1.5,2,-3,3,-5],SHIFT=[0,.03,-.0
 const galet=(i,w,st="")=>`<img src="galets/galet-${i%6}.webp" alt="" draggable="false" style="width:${w.toFixed(1)}px;height:${(w/ASP[i%6]).toFixed(1)}px;${st}">`;
 const GAL=ASP.map((_,i)=>{const g=new Image();g.src=`galets/galet-${i}.webp`;return g});
 /* chaque compte garde son galet, du plus gros au plus petit : tableau, courbe et dates */
+const accOf=id=>O.accounts.find(a=>a.id==id)||O.closed.find(a=>a.id==id);
 const byValue=()=>[...O.accounts].sort((a,b)=>(b.value||0)-(a.value||0));
 const accStone=id=>{const i=byValue().findIndex(a=>a.id==id);return i<0?5:i};
 /* Hauteurs des pierres : surface proportionnelle au montant, l'ensemble tient dans maxH, aucune sous min. */
@@ -1011,12 +1013,13 @@ function prof(){
 }
 addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length){prof();cairn()}if(O&&O.projection)projChart();if(O){evoCards();cmpChart(O.compare.curve);recLine()}},120)});
 function selectAcc(){
-  const s=$("#accPick"),L=byValue(),none=!L.length;$("#accDetail").classList.toggle("hide",none);
-  $("#accSum").textContent=none?"Aucun compte pour l'instant.":`${L.length} compte${L.length>1?"s":""}, ${eur(O.total,0)}`;
+  const s=$("#accPick"),L=byValue(),Z=O.closed,none=!L.length&&!Z.length;$("#accDetail").classList.toggle("hide",none);
+  $("#accSum").textContent=none?"Aucun compte pour l'instant.":`${L.length} compte${L.length>1?"s":""}, ${eur(O.total,0)}${Z.length?`, et ${Z.length} clôturé${Z.length>1?"s":""}`:""}`;
   if(none){s.innerHTML="";return}
-  if(!cur||!L.some(a=>a.id==cur))cur=L[0].id;
+  if(!cur||!accOf(cur))cur=(L[0]||Z[0]).id;
   const keep=s.scrollTop,mx=Math.max(...L.map(a=>a.value||0),1);
-  s.innerHTML=L.map((a,i)=>`<button type="button" data-id="${E(a.id)}"><i>${galet(i,Math.max(34,88*Math.sqrt((a.value||0)/mx)))}</i><span class="n"><b>${E(a.name)}</b><small>${[a.avail,share(a.value||0,O.total||1)].filter(Boolean).map(E).join(", ")}</small></span><span class="m"><b>${eur(a.value,0)}</b>${pickPerf(a)}</span></button>`).join("");
+  s.innerHTML=L.map((a,i)=>`<button type="button" data-id="${E(a.id)}"><i>${galet(i,Math.max(34,88*Math.sqrt((a.value||0)/mx)))}</i><span class="n"><b>${E(a.name)}</b><small>${[a.avail,share(a.value||0,O.total||1)].filter(Boolean).map(E).join(", ")}</small></span><span class="m"><b>${eur(a.value,0)}</b>${pickPerf(a)}</span></button>`).join("")+
+    (Z.length?`<h3>Clôturés</h3>`+Z.map(a=>`<button type="button" class="cl" data-id="${E(a.id)}"><i>${galet(5,40)}</i><span class="n"><b>${E(a.name)}</b><small>le ${fdate(a.closed)}</small></span><span class="m">${a.track_perf&&a.gain!=null?`<small class="${sg(a.gain)}" title="plus-value finale">${sEur(a.gain)}</small>`:""}</span></button>`).join(""):"");
   s.scrollTop=keep;
   const bs=[...s.querySelectorAll("button")];
   bs.forEach((b,i)=>{
@@ -1045,8 +1048,53 @@ const ARROW=d=>`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stro
 const CHEV='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 let flowsAll=false;
 const FOLD={flows:false,set:false}; /* volets ouverts, gardés d'un compte à l'autre et après un enregistrement */
+const PEN='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5zM14 6.5l3 3"/></svg>';
+/* Volet « Historique des versements » ; le retrait de clôture se corrige, mais ne se supprime pas tant que le compte est clôturé. */
+function flowsFold(a){
+  const fl=a.flows.slice().reverse(),shown=flowsAll?fl:fl.slice(0,8),what=f=>f.amount<0?"retrait":"versement";
+  return `<details class="fold" data-f="flows" ${FOLD.flows?"open":""}><summary>Historique des versements<span>${fl.length||"aucun"}</span>${CHEV}</summary><div><ul class="flows">`+
+    shown.map(f=>`<li><span class="ic ${f.amount<0?"out":""}">${ARROW(f.amount>=0)}</span><span class="lb"><b>${E(f.label)||"Versement"}</b><span>${fdate(f.date)}</span></span>
+      <span class="am ${f.amount<0?"neg":""}">${f.amount>=0?"+":""}${eur(f.amount)}</span><span class="ed"><button class="btn x" data-fed="${f.id}" title="Modifier ce ${what(f)}" aria-label="Modifier le ${what(f)} du ${fdate(f.date)}">${PEN}</button>${a.closed&&f==fl[0]&&f.amount<0?"":`<button class="btn x" data-del="${f.id}" title="Supprimer ce ${what(f)}" aria-label="Supprimer le ${what(f)} du ${fdate(f.date)}">×</button>`}</span></li>`).join("")+
+    (fl.length?"":`<li class="mut">Aucun versement enregistré.</li>`)+`</ul>`+
+    (fl.length>8?`<button class="link" id="bFlows" style="margin-top:12px;font-size:13.5px">${flowsAll?"Afficher les 8 derniers":`Voir les ${fl.length} versements`}</button>`:"")+`</div></details>`}
+function bindFold(a){
+  $("#accDetail").querySelectorAll(".fold").forEach(d=>d.ontoggle=()=>{FOLD[d.dataset.f]=d.open});
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce mouvement de l'historique ? Les parts achetées restent sur le compte. Si c'est ta dernière opération, utilise plutôt « Annuler » en haut de la page."))op({type:"deleteflow",id:+b.dataset.del})});
+  document.querySelectorAll("[data-fed]").forEach(b=>b.onclick=()=>flowDialog(a,a.flows.find(f=>f.id==b.dataset.fed)));
+  if($("#bFlows"))$("#bFlows").onclick=()=>{flowsAll=!flowsAll;accDetail()}}
+function flowDialog(a,f){
+  formDialog("Modifier un mouvement",`<div class="row"><label>Type<select id="iT">${opt({1:"Versement","-1":"Retrait"},f.amount<0?-1:1)}</select></label>${inp("iM","Montant (€)",Math.abs(f.amount))}<label>Date<input type="date" id="iD" value="${f.date.slice(0,10)}" max="${a.closed||O.today}"></label></div>
+    <div class="row"><label style="flex:1">Libellé<input id="iL" value="${E(f.label||"")}"></label></div>
+    <p class="note">Corrige l'historique de ${E(a.name)}, donc le versé, la plus-value et la performance. ${a.closed?"":"Le contenu du compte ne change pas : si ses parts ou ses liquidités sont fausses, saisis un relevé."}</p>`,
+    ()=>({type:"editflow",id:f.id,amount:signed($("#iM").value,+$("#iT").value),date:$("#iD").value,label:$("#iL").value}),"Mouvement modifié")}
+/* le signe vient du type choisi ; un texte invalide part tel quel, le serveur explique l'erreur */
+const signed=(t,s)=>{t=t.trim().replace(/^[-−+]\s*/,"");return s<0&&t?"-"+t:t};
+function incomeDialog(r){
+  const a=accOf(r.account),as=a.positions.map(p=>[p.asset,p.name]);if(r.asset&&!as.some(x=>x[0]==r.asset))as.push([r.asset,r.as||r.asset]);
+  formDialog("Modifier un revenu",`<div class="row">${inp("iM","Montant reçu (€)",r.amount)}<label>Date<input type="date" id="iD" value="${r.date.slice(0,10)}" max="${a.closed||O.today}"></label><label>Type de revenu<select id="iK">${opt(O.income.labels,r.kind)}</select></label></div>
+    <div class="row"><label>Support (facultatif)<select id="iS"><option value="">non précisé</option>${as.map(([k,n])=>`<option value="${E(k)}" ${k==r.asset?"selected":""}>${E(n)}</option>`).join("")}</select></label>
+    ${r.dest=="cash"?"":`<label>Où est l'argent ?<select id="iDe">${opt({out:"versé hors du compte (compte courant)","in":"déjà compris dans la valeur du compte"},r.dest)}</select></label>`}</div>
+    <p class="note">${E(a.name)}. ${r.dest=="cash"&&!a.closed?"Ce revenu avait été ajouté aux liquidités du compte : elles ne changent pas. Si elles sont fausses, saisis un relevé.":"La valeur du compte ne change pas."}</p>`,
+    ()=>({type:"editincome",id:r.id,amount:$("#iM").value,date:$("#iD").value,kind:$("#iK").value,asset:$("#iS").value,dest:$("#iDe")?$("#iDe").value:r.dest}),"Revenu modifié")}
+function closeDialog(a){
+  const R=A.recurring.filter(r=>r.account==a.id&&r.active).length;
+  formDialog("Clôturer "+E(a.name),`<div class="row">${inp("iM","Montant retiré, avant impôts (€)",Math.round(a.value*100)/100,190)}<label>Date de clôture<input type="date" id="iD" value="${O.today}" max="${O.today}"></label></div>
+    <p class="note" id="iG" aria-live="polite"></p>
+    <p class="note">Le compte est vidé : il ne compte plus dans ton patrimoine, l'allocation ni la projection.${R?` ${R>1?`Ses ${R} versements récurrents sont mis`:"Son versement récurrent est mis"} en pause.`:""} Son historique reste consultable en bas de la liste des comptes, et ses gains comptent toujours dans ta performance. Si l'argent va sur un autre compte suivi, ajoute-y un versement.</p>`,
+    ()=>({type:"closeaccount",account:a.id,amount:$("#iM").value,date:$("#iD").value}),"Compte clôturé");
+  $("#iOk").textContent="Clôturer le compte";
+  const say=()=>{const v=rvNum($("#iM").value),g=v+(a.paid_out||0)-a.invested;$("#iG").innerHTML=isNaN(v)||!a.track_perf||a.gain==null?"":`Plus-value finale : <b class="${sg(g)}">${g>0?"+":""}${eur(g)}</b>, pour ${eur(a.invested)} versés, retraits déduits.`};
+  $("#iM").oninput=say;say()}
+/* Fiche d'un compte clôturé : ce qu'il a rapporté, et son historique. */
+function closedDetail(a){
+  const dl=(l,v,s="",c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}${s?`<span>${s}</span>`:""}</dd></div>`,g=a.track_perf&&a.gain!=null,out=-a.flows.reduce((t,f)=>t+Math.min(0,f.amount),0);
+  $("#accDetail").innerHTML=`<h2>${E(a.name)}<span class="tag">clôturé</span></h2><div class="big ${g?sg(a.gain):""}">${g?(a.gain>0?"+":"")+eur(a.gain):eur(out)}</div><p class="meta">${g?"Plus-value finale":"Total retiré"}. ${[KIND[a.kind]||a.kind,a.opened?`ouvert le ${fdate(a.opened)}`:"",`clôturé le ${fdate(a.closed)}`].filter(Boolean).map(E).join(", ")}</p>
+  <dl class="fdl">${dl("Versé",eur(a.deposits))}${dl("Retiré",eur(out))}${a.paid_out?dl("Revenus versés hors du compte",eur(a.paid_out)):""}${g&&a.irr!=null?dl("Performance par an",pct(a.irr),"",sg(a.irr)):""}</dl>${a.note?`<p class="accnote" style="margin:20px 0 0">${E(a.note)}</p>`:""}
+  <div class="acts" style="margin:24px 0"><button class="btn" id="bReopen">Rouvrir le compte</button></div>`+flowsFold(a);
+  bindFold(a);
+  $("#bReopen").onclick=()=>{if(confirm("Rouvrir ce compte ? Il revient vide : son contenu se ressaisit avec un relevé, le retrait de clôture reste dans l'historique et ses versements récurrents restent en pause. Si la clôture est ta dernière opération, utilise plutôt « Annuler » en haut de la page."))op({type:"reopenaccount",account:a.id},"Compte rouvert")}}
 function accDetail(){
-  const a=O.accounts.find(x=>x.id==cur);if(!a)return;
+  const a=accOf(cur);if(!a)return;if(a.closed)return closedDetail(a);
   const meta=[KIND[a.kind]||a.kind,a.opened?`ouverture le ${fdate(a.opened)}`:"",(a.avail||"").toLowerCase()].filter(Boolean).map(E).join(", ");
   const tax=O.tax&&O.tax.rows.find(r=>r.id==a.id),next=(O.milestones||[]).find(m=>m.account_id==a.id&&!m.overdue),dl=(l,v,s="",c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}${s?`<span>${s}</span>`:""}</dd></div>`;
   const irr=a.track_perf&&a.irr!=null&&a.status=="ok"&&!["Tontine","CAT"].includes(a.kind),g=a.track_perf&&a.gain!=null;
@@ -1065,12 +1113,7 @@ function accDetail(){
   if(next)h+=`<p class="next"><b>${fdate(next.date)} : ${E(next.title)}.</b> ${E(next.detail)}</p>`;
   h+=`<div class="acts" id="accActs"><button class="btn p" id="bStmtTop">Mettre à jour d'après un relevé</button><button class="btn" id="bOpAcc">Nouvelle opération</button></div>`;
   /* historique des versements et réglages : deux volets */
-  const fl=a.flows.slice().reverse(),shown=flowsAll?fl:fl.slice(0,8);
-  h+=`<details class="fold" data-f="flows" ${FOLD.flows?"open":""}><summary>Historique des versements<span>${fl.length||"aucun"}</span>${CHEV}</summary><div><ul class="flows">`+
-    shown.map(f=>`<li><span class="ic ${f.amount<0?"out":""}">${ARROW(f.amount>=0)}</span><span class="lb"><b>${E(f.label)||"Versement"}</b><span>${fdate(f.date)}</span></span>
-      <span class="am ${f.amount<0?"neg":""}">${f.amount>=0?"+":""}${eur(f.amount)}</span><button class="btn x" data-del="${f.id}" title="Supprimer ce versement" aria-label="Supprimer le versement du ${fdate(f.date)}">×</button></li>`).join("")+
-    (fl.length?"":`<li class="mut">Aucun versement enregistré.</li>`)+`</ul>`+
-    (fl.length>8?`<button class="link" id="bFlows" style="margin-top:12px;font-size:13.5px">${flowsAll?"Afficher les 8 derniers":`Voir les ${fl.length} versements`}</button>`:"")+`</div></details>`;
+  h+=flowsFold(a);
   h+=`<details class="fold" data-f="set" ${FOLD.set?"open":""}><summary>Réglages du compte<span>nom, type, garantie…</span>${CHEV}</summary><div class="settings" id="accSet">
     <label>Nom<input id="selNa" value="${E(a.name)}"></label>
     <label>Type<select id="selKi" title="le type détermine la fiscalité, le plafond et la garantie du compte ; les positions et l'historique sont conservés">${(KIND[a.kind]?[]:[a.kind]).concat(Object.keys(KIND)).map(k=>`<option value="${E(k)}" ${a.kind==k?"selected":""}>${E(KIND[k]||k)}</option>`).join("")}</select></label>
@@ -1088,9 +1131,10 @@ function accDetail(){
       return `<label>Garantie en cas de faillite<select id="selGa"><option value="" ${!a.guarantee?"selected":""}>automatique (${auto})</option><option value="fgdr" ${a.guarantee=="fgdr"?"selected":""}>FGDR : banque, entreprise d'investissement</option><option value="fgap" ${a.guarantee=="fgap"?"selected":""}>FGAP : assureur</option><option value="none" ${a.guarantee=="none"?"selected":""}>aucune</option></select></label>`})()}
     <label>Titulaire<select id="selHo" title="un compte joint ou un contrat co-souscrit est partagé à parts égales pour les garanties en cas de faillite"><option value="" ${!a.holder?"selected":""}>toi</option><option value="partner" ${a.holder=="partner"?"selected":""}>ton conjoint</option><option value="joint" ${a.holder=="joint"?"selected":""}>vous deux (compte joint, co-souscription)</option></select></label>
     ${a.holder=="joint"?`<label>Ta part du compte joint (%)<input id="selJs" value="${a.joint_share==null?"":fr(a.joint_share)}" placeholder="50" inputmode="decimal" style="width:90px" title="vide : parts égales ; sinon la répartition prévue par la convention du compte ou du contrat"></label>`:""}
-    <label>Suivi de performance<select id="selTp"><option value="1" ${a.track_perf?"selected":""}>oui</option><option value="0" ${!a.track_perf?"selected":""}>non (livret, espèces)</option></select></label></div></details>`;
-  $("#accDetail").innerHTML=h;
-  $("#accDetail").querySelectorAll(".fold").forEach(d=>d.ontoggle=()=>{FOLD[d.dataset.f]=d.open});
+    <label>Suivi de performance<select id="selTp"><option value="1" ${a.track_perf?"selected":""}>oui</option><option value="0" ${!a.track_perf?"selected":""}>non (livret, espèces)</option></select></label>
+    <p class="note">Compte fermé à la banque ? <button class="link" type="button" id="bClose">Clôturer ce compte</button></p></div></details>`;
+  $("#accDetail").innerHTML=h;bindFold(a);
+  $("#bClose").onclick=()=>closeDialog(a);
   onEdit($("#selNa"),()=>{const v=$("#selNa").value.trim();if(!v){$("#selNa").value=a.name;toast("Le nom ne peut pas être vide");return}
     op({type:"editaccount",account:a.id,name:v},"Compte renommé")});
   $("#selKi").onchange=e=>op({type:"editaccount",account:a.id,kind:e.target.value},"Type enregistré : vérifie la disponibilité et le suivi de performance");
@@ -1105,8 +1149,6 @@ function accDetail(){
   $("#selTp").onchange=e=>op({type:"editaccount",account:a.id,track_perf:+e.target.value});
   if($("#selAn"))$("#selAn").onchange=e=>op({type:"editaccount",account:a.id,anniv_exit:+e.target.value});
   onEdit($("#selMat"),()=>op({type:"editaccount",account:a.id,maturity:$("#selMat").value},"Échéance enregistrée"));
-  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce versement de l'historique ? Les parts achetées restent sur le compte. Si c'est ta dernière opération, utilise plutôt « Annuler » en haut de la page."))op({type:"deleteflow",id:+b.dataset.del})});
-  if($("#bFlows"))$("#bFlows").onclick=()=>{flowsAll=!flowsAll;accDetail()};
   $("#bOpAcc").onclick=()=>opDialog("deposit");
   $("#bStmtTop").onclick=()=>{$("#accActs").classList.add("hide");$("#stmtRow").classList.remove("hide");stmtMode(a);$("#posCard").scrollIntoView({behavior:calm()?"auto":"smooth",block:"nearest"})};
 }
@@ -1679,7 +1721,7 @@ function perfTab(){
     st("L'indice, par an",T?pct(T.index_irr):"—","avec tes dates et tes montants")+
     st("Frais par an",eur(F.yearly,0),`${pc2f(F.rate*100)} des placements`+(F.missing.length?", estimation incomplète":""))+
     st(`Coût des frais sur ${F.years} ans`,eur(F.impact,0),"capital en moins à l'arrivée");
-  $("#cSub").innerHTML=C.date?`Les mêmes versements et retraits, aux mêmes dates, placés sur l'ETF ${E(C.etf)}. Indice au ${fdate(C.date)}.`:"";
+  $("#cSub").innerHTML=C.date?`Les mêmes versements et retraits, aux mêmes dates, placés sur l'ETF ${E(C.etf)}. Indice au ${fdate(C.date)}.${O.closed.some(a=>a.track_perf&&a.gain!=null)?" Les comptes clôturés comptent dans le total.":""}`:"";
   const mx=Math.max(...C.rows.flatMap(r=>[r.value,r.index_value]),1),w=v=>Math.max(0,v/mx*100).toFixed(1);
   $("#cVs").innerHTML=[...C.rows].sort((a,b)=>b.value-a.value).map(r=>`<li><div class="ln"><h3>${E(r.name)}</h3><b class="${sg(r.diff)}">${sEur(r.diff)}</b></div>
     <div class="b"><i style="width:${w(r.value)}%"></i><span>${eur(r.value,0)}</span><i class="x" style="width:${w(r.index_value)}%"></i><span class="mut">${eur(r.index_value,0)}</span></div>
@@ -1703,15 +1745,16 @@ function incCard(){
   $("#bInc").onclick=()=>opDialog("income");
   $("#incSub").innerHTML=I.years.length?`<b>${eur(I.last12,0)}</b> sur les douze derniers mois, soit ${eur(I.last12/12,0)} par mois en moyenne.`:"";
   if(!I.years.length){$("#incBody").innerHTML=`<p class="mut">Aucun revenu enregistré. Ajoute tes dividendes, intérêts et revenus de SCPI avec « + Revenu ».</p>`;return}
-  const L=O.accounts.flatMap(a=>a.incomes.map(r=>({...r,name:a.name,as:(A.assets.find(x=>x.id==r.asset)||{}).name}))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.id-a.id),shown=incAll?L:L.slice(0,8);
+  const L=[...O.accounts,...O.closed].flatMap(a=>a.incomes.map(r=>({...r,name:a.name,as:(A.assets.find(x=>x.id==r.asset)||{}).name}))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.id-a.id),shown=incAll?L:L.slice(0,8);
   $("#incBody").innerHTML=`<div class="duo2"><div class="scroll"><table id="tIncY"><tr><th>Année</th>${ks.map(k=>`<th>${E(I.labels[k])}</th>`).join("")}<th>Total</th></tr>`+
     I.years.map(y=>`<tr><td>${y.year}</td>${ks.map(k=>`<td class="mut">${y.kinds[k]?eur(y.kinds[k],0):"—"}</td>`).join("")}<td><b>${eur(y.total,0)}</b></td></tr>`).join("")+`</table></div>
     <div class="scroll"><table id="tIncA"><tr><th>Compte</th><th>Sur 12 mois</th><th title="revenus des douze derniers mois rapportés à la valeur actuelle du compte">Rendement</th></tr>`+
     I.accounts.map(r=>`<tr><td style="white-space:normal">${E(r.name)}<small>${eur(r.total,0)} au total</small></td><td>${eur(r.last12,0)}</td><td>${r.rate==null?`<span class="mut" title="affiché quand le compte a plus d'un an">—</span>`:pc2f(r.rate*100)}</td></tr>`).join("")+`</table></div></div>
     <ul class="flows" id="incL" style="margin-top:18px">`+shown.map(r=>`<li><span class="ic">${ARROW(true)}</span><span class="lb"><b>${E(I.labels[r.kind]||r.kind)} · ${E(r.as||r.name)}</b><span>${fdate(r.date)}${r.as?" · "+E(r.name):""} · ${DEST[r.dest]||""}</span></span>
-      <span class="am">+${eur(r.amount)}</span><button class="btn x" data-idel="${r.id}" title="Supprimer ce revenu" aria-label="Supprimer le revenu du ${fdate(r.date)}">×</button></li>`).join("")+`</ul>`+
+      <span class="am">+${eur(r.amount)}</span><span class="ed"><button class="btn x" data-ied="${r.id}" title="Modifier ce revenu" aria-label="Modifier le revenu du ${fdate(r.date)}">${PEN}</button><button class="btn x" data-idel="${r.id}" title="Supprimer ce revenu" aria-label="Supprimer le revenu du ${fdate(r.date)}">×</button></span></li>`).join("")+`</ul>`+
     (L.length>8?`<button class="link" id="bIncAll" style="margin-top:12px;font-size:13.5px">${incAll?"Afficher les 8 derniers":`Voir les ${L.length} revenus`}</button>`:"");
   if($("#bIncAll"))$("#bIncAll").onclick=()=>{incAll=!incAll;incCard()};
+  document.querySelectorAll("[data-ied]").forEach(b=>b.onclick=()=>incomeDialog(L.find(x=>x.id==b.dataset.ied)));
   document.querySelectorAll("[data-idel]").forEach(b=>b.onclick=()=>{const r=L.find(x=>x.id==b.dataset.idel);
     if(confirm("Supprimer ce revenu de l'historique ?"+(r.dest=="cash"?" Les liquidités du compte ne changent pas. Si c'est ta dernière opération, utilise plutôt « Annuler » en haut de la page.":"")))op({type:"deleteincome",id:r.id},"Revenu supprimé")});
 }
@@ -1817,10 +1860,10 @@ function immoTab(){
   on2("ld",i=>{if(confirm(`Supprimer le crédit « ${L.find(l=>l.id==i).name} » ?`))op({type:"deleteloan",id:i},"Crédit supprimé")});
 }
 /* Fenêtre de saisie d'un bien ou d'un crédit : reste ouverte, avec sa saisie, si l'enregistrement est refusé. */
-function formDialog(title,html,read){
+function formDialog(title,html,read,msg){
   $("#opForm").innerHTML=`<h2>${title}</h2>${html}<div class="row"><button class="btn p" id="iOk" value="ok">Enregistrer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
   $("#dlg").showModal();
-  $("#iOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#iOk"),read())};
+  $("#iOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#iOk"),read(),msg)};
 }
 const inp=(id,l,v,w,t)=>`<label${t?` title="${t}"`:""}>${l}<input id="${id}" value="${v==null?"":E(fr(v))}" inputmode="decimal" style="width:${w||130}px"></label>`;
 const din=(id,l,v,t)=>`<label${t?` title="${t}"`:""}>${l}<input type="date" id="${id}" value="${v||""}"></label>`;
@@ -1971,7 +2014,7 @@ function findAll(txt){
       ["Nouvel actif","Fonds, action, produit structuré…","","ajouter creer",()=>opDialog("addasset")],["Nouveau compte","PEA, assurance-vie, livret…","","ajouter creer",()=>opDialog("addaccount")],
       ["Ajouter un bien","Immobilier","","nouveau maison appartement",()=>{tab("immo");propDialog()}],["Ajouter un crédit","Immobilier","","nouveau pret emprunt",()=>{tab("immo");loanDialog()}],
       ...(O.undo?[["Annuler la dernière opération",O.undo.label,"","defaire",undoOp]]:[]),["Exporter les données","Fichier de sauvegarde ou version mobile","","telecharger sauvegarde",exportDialog],["Journal d'actualisation","","","cours",jobOpen]]],
-    ["Comptes",byValue().map(a=>[a.name,[KIND[a.kind]||a.kind,a.avail].filter(Boolean).join(", "),eur(a.value),`${a.kind} ${a.institution||""}`,()=>goAcc(a.id)])],
+    ["Comptes",byValue().map(a=>[a.name,[KIND[a.kind]||a.kind,a.avail].filter(Boolean).join(", "),eur(a.value),`${a.kind} ${a.institution||""}`,()=>goAcc(a.id)]).concat(O.closed.map(a=>[a.name,`clôturé le ${fdate(a.closed)}`,"",a.kind,()=>goAcc(a.id)]))],
     ["Actifs",A.assets.map(a=>{const h=O.accounts.filter(c=>c.positions.some(p=>p.asset==a.id)).map(c=>c.name);
       return[a.name,[a.cls,h.length?"dans "+h.join(", "):"non détenu"].join(", "),a.price==null?"":a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price)+" €",a.isin||"",()=>{AF="all";AQ=a.name;OPEN.add("a"+a.id);tab("assets");assets();scrollTo(0,0)}]})],
     ["Biens et crédits",[...wl.properties,...wl.loans].map(p=>[p.name,"","","immobilier",()=>{tab("immo");scrollTo(0,0)}])],
