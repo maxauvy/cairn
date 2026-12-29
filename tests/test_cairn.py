@@ -1666,6 +1666,43 @@ class Retraite(unittest.TestCase):
         self.assertAlmostEqual(r["points"][-1]["mid"], 0, places=2)
         self.assertEqual(r["scenarios"]["mid"]["months"], 300)
 
+    def test_late_pension(self):
+        k = dict(retire_spend=1500, retire_income=500, pension=700, pension_year=2031, retire_years=10)
+        r = self.ret(**k)
+        m = r["scenarios"]["mid"]
+        self.assertEqual((r["pension_start"], r["wait"], r["draw"]), ("2031-01", 60, (1000, 300)))
+        self.assertEqual((m["months"], m["until"]), (260, "2047-09"))  # 60 mois à 1 000 €, puis 200 mois à 300 €
+        self.assertAlmostEqual(m["needed"], 60 * 1000 + 60 * 300)
+        self.assertAlmostEqual(m["spend"], 500 + (120000 + 700 * 60) / 120)
+        # dépense possible inférieure à la pension : seule l'attente entame l'épargne
+        self.assertAlmostEqual(self.ret(**dict(k, pension=5000))["scenarios"]["mid"]["spend"], 500 + 120000 / 60)
+        self.assertEqual(self.ret(**dict(k, pension_year=2020))["wait"], 0)
+
+    def test_locked_savings(self):
+        """Un PER bloqué ne finance pas les années d'avant son déblocage."""
+        self.op("addaccount", name="PER", kind="PER", avail="Bloqué", maturity="2036-01-01")
+        self.op("deposit", account="per", amount=120000, date="2026-01-15")
+        self.op("settings", key="tax", value={"per_deducted": False})
+        r = self.ret(retire_spend=1500, retire_years=12)
+        m = r["scenarios"]["mid"]
+        self.assertEqual((r["tax"], m["start"], m["months"], m["stuck"], m["covers"]), (0, 240000, 80, 120000, False))
+        self.assertAlmostEqual(m["spend"], 1000)  # 120 000 € sur les 120 premiers mois, bien que le total permette 1 667 €
+        self.assertAlmostEqual(m["needed"] - m["start"], 1500 * 120 - 120000)
+        m = self.ret(retire_spend=1000, retire_years=20)["scenarios"]["mid"]
+        self.assertEqual((m["months"], m["stuck"], m["covers"]), (240, 0, True))
+        self.op("editaccount", account="per", maturity="")
+        r = self.ret(retire_spend=1000)
+        self.assertEqual((r["locked"], r["undated"]), ([], ["PER"]))
+
+    def test_possible_spend_is_exact(self):
+        """La dépense annoncée tient juste sur la durée ; un peu plus ne tient pas."""
+        self.op("addaccount", name="PER", kind="PER", avail="Bloqué", maturity="2034-05-01")
+        self.op("deposit", account="per", amount=90000, date="2026-01-15")
+        k = dict(retire_year=2030, retire_years=25, inflation=2, retire_return=4, pension=600, pension_year=2039, retire_income=50, returns={"Livrets": 2, "Espèces": 1})
+        s = self.ret(**k)["scenarios"]["mid"]["spend"]
+        self.assertTrue(self.ret(**dict(k, retire_spend=s - 0.01))["scenarios"]["mid"]["covers"])
+        self.assertFalse(self.ret(**dict(k, retire_spend=s + 1))["scenarios"]["mid"]["covers"])
+
     def test_departure(self):
         self.assertIsNone(self.ret(retire_year=None))
         self.op("settings", key="targets", value={"horizon": 2040, "expenses": 900})
@@ -1674,9 +1711,9 @@ class Retraite(unittest.TestCase):
         self.assertEqual(r["scenarios"]["mid"]["start"], 120000)
         self.op("addaccount", name="PER", kind="PER", avail="Bloqué", maturity="2050-10-01")
         r = self.ret(retire_year=None)
-        self.assertEqual((r["source"], r["start"], r["late"]), ("PER", "2050-10", []))
+        self.assertEqual((r["source"], r["start"], r["locked"]), ("PER", "2050-10", []))
         self.op("deposit", account="per", amount=100, date="2026-01-15")
-        self.assertEqual(self.ret(retire_year=2045)["late"], ["PER"])
+        self.assertEqual([(x["name"], x["month"]) for x in self.ret(retire_year=2045)["locked"]], [("PER", "2050-10")])
 
     def test_tax(self):
         self.op("addasset", name="Parts", cls="Actions", source="manual")
@@ -1688,12 +1725,12 @@ class Retraite(unittest.TestCase):
         P = self.c.tax_rates(self.c.DEFAULTS["tax"])
         tax = 60000 * (P["pfu_ir"] + P["ps"]) / 240000  # la moitié du CTO est du gain, le livret n'est pas imposé
         self.assertAlmostEqual(r["tax"], tax)
-        self.assertAlmostEqual(r["gross"], 1000 / (1 - tax))
+        self.assertAlmostEqual(r["draw"][0], 1000 / (1 - tax))
         # la part de gains, donc l'impôt, augmente jusqu'au départ
         self.assertGreater(self.ret(retire_year=2036, returns={"Livrets": 0, "Actions": 7})["tax"], tax)
 
     def test_invalid_settings(self):
-        for k in (dict(retire_years="abc"), dict(retire_years=0), dict(retire_return=-150, spread=5), dict(retire_year=9999), dict(retire_year=1990), dict(pension=-10)):
+        for k in (dict(retire_years="abc"), dict(retire_years=0), dict(retire_return=-150, spread=5), dict(retire_year=9999), dict(retire_year=1990), dict(pension=-10), dict(pension=10, pension_year=9999), dict(pension=10, pension_year=1990)):
             r = self.ret(retire_spend=1000, **k)
             json.dumps(r, allow_nan=False)
             self.assertLessEqual(r["months"], 600)
