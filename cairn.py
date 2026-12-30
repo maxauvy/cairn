@@ -6,7 +6,7 @@ ton ordinateur, sauf les requêtes de cours (ISIN -> prix) vers des sites public
 
 Aide : python3 cairn.py --help, ou python3 cairn.py help <commande>.
 """
-import argparse, base64, bisect, calendar, difflib, getpass, hashlib, hmac, shutil, datetime as dt, json, math, os, random, re, sqlite3, sys
+import argparse, base64, bisect, calendar, difflib, getpass, hashlib, hmac, shutil, datetime as dt, json, math, os, random, re, sqlite3, subprocess, sys
 import unicodedata
 import threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 from concurrent.futures import ThreadPoolExecutor
@@ -3816,6 +3816,179 @@ def export_json(path, encrypt=False):
         print("Attention : ce fichier est en clair, lisible par quiconque y a accès. Pour le chiffrer : ajoute --encrypt.", file=sys.stderr)
 
 
+# ---------------------------------------------------------------- export automatique
+# Le même fichier chiffré, toujours sous le même nom, réécrit après chaque mise à jour des cours (iCloud Drive par défaut).
+# Réglage dans un fichier à côté de la base, et non dedans : il dépend de cet ordinateur, donc ni exporté, ni restauré, ni annulé.
+# La phrase de passe est dans le trousseau de macOS ; elle ne figure ni dans ce fichier, ni dans la base.
+AUTO_NAME = "Cairn.json"
+AUTO_SERVICE = "Cairn, export automatique"
+AUTO_LOCK = threading.Lock()
+ICLOUD = os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs")
+SECURITY = "/usr/bin/security"
+
+
+def _security(line):
+    """Commande du trousseau, passée par l'entrée standard : en argument, la phrase de passe se lirait dans la liste des processus."""
+    try:
+        return subprocess.run([SECURITY, "-i"], input=line + "\n", capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise ValueError("le trousseau de macOS ne répond pas")
+
+
+def _keychain_id():
+    return '-s "%s" -a %s' % (AUTO_SERVICE, hashlib.sha256(os.path.realpath(DB).encode("utf-8")).hexdigest()[:16])  # une entrée par base
+
+
+def keychain_get():
+    m = re.search(r'^password: (?:0x([0-9A-Fa-f]+)|"(.*)"$)', _security("find-generic-password %s -g" % _keychain_id()).stderr, re.M)
+    if not m:
+        return None
+    return bytes.fromhex(m.group(1)).decode("utf-8") if m.group(1) else m.group(2)
+
+
+def keychain_set(passphrase):
+    _security("add-generic-password -U %s -X %s" % (_keychain_id(), passphrase.encode("utf-8").hex()))
+    if keychain_get() != passphrase:  # relue : « security -i » ne signale pas toutes ses erreurs
+        raise ValueError("la phrase de passe n'a pas pu être enregistrée dans le trousseau de macOS")
+
+
+def keychain_delete():
+    _security("delete-generic-password %s" % _keychain_id())
+
+
+def _auto_path():
+    return os.path.splitext(os.path.abspath(DB))[0] + "-export-auto.json"
+
+
+def auto_config():
+    try:
+        with open(_auto_path(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _auto_save(c):
+    tmp = _auto_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(c, f, ensure_ascii=False)
+    os.replace(tmp, _auto_path())
+
+
+def auto_label(folder):
+    """Dossier tel qu'on le voit dans le Finder et sur le téléphone."""
+    home = os.path.expanduser("~")
+    if folder == ICLOUD or folder.startswith(ICLOUD + os.sep):
+        return " › ".join(["iCloud Drive"] + [x for x in folder[len(ICLOUD):].split(os.sep) if x])
+    return "~" + folder[len(home):] if folder.startswith(home + os.sep) else folder
+
+
+def auto_status():
+    c = auto_config()
+    out = dict(available=sys.platform == "darwin" and os.path.exists(SECURITY), icloud=os.path.isdir(ICLOUD), on=bool(c), file=AUTO_NAME)
+    if c:
+        out.update(folder=auto_label(c["folder"]), cloud=c["folder"].startswith(ICLOUD), last=c.get("last"), error=c.get("error"))
+    return out
+
+
+def _auto_folder(s):
+    """Dossier demandé (iCloud Drive › Cairn par défaut). Seul le dernier niveau est créé : une faute de frappe se voit."""
+    s = (s or "").strip()
+    if not s and not os.path.isdir(ICLOUD):
+        raise ValueError("iCloud Drive n'est pas activé sur ce Mac : active-le dans les Réglages Système, ou choisis un autre dossier")
+    folder = os.path.normpath(os.path.expanduser(s)) if s else os.path.join(ICLOUD, "Cairn")
+    if not os.path.isabs(folder):
+        raise ValueError("indique le chemin complet du dossier, par exemple ~/Documents/Cairn")
+    if not os.path.isdir(folder) and not os.path.isdir(os.path.dirname(folder)):
+        raise ValueError("dossier introuvable : %s" % os.path.dirname(folder))
+    return folder
+
+
+def _auto_write(conn, folder, passphrase):
+    text = encrypt_export(json.dumps(export_data(conn), ensure_ascii=False, separators=(",", ":")), passphrase)
+    path = os.path.join(folder, AUTO_NAME)
+    tmp = os.path.join(folder, "." + AUTO_NAME + ".tmp")
+    try:
+        if not os.path.isdir(folder):
+            os.mkdir(folder)
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, path)  # jamais de fichier à moitié écrit
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+    except PermissionError:
+        raise ValueError("macOS refuse l'accès au dossier %s : autorise ton terminal dans Réglages Système, Confidentialité et sécurité, "
+                         "Fichiers et dossiers" % auto_label(folder))
+    except OSError as e:
+        raise ValueError("écriture impossible dans %s : %s" % (auto_label(folder), e.strerror or e))
+    note_export(conn)
+
+
+def auto_enable(conn, passphrase, folder=None, replace=False):
+    """Fait un premier export, puis enregistre le réglage : rien n'est gardé si cet export échoue.
+    Rend {"exists": date} sans rien faire si un export s'y trouve déjà et que replace est faux."""
+    if not auto_status()["available"]:
+        raise ValueError("l'export automatique a besoin du trousseau de macOS")
+    p = unicodedata.normalize("NFC", (passphrase or "").strip())
+    if not 12 <= len(p) <= 500:
+        raise ValueError("phrase de passe : de 12 à 500 caractères")
+    with AUTO_LOCK:
+        if auto_config():
+            raise ValueError("l'export automatique est déjà activé")
+        folder = _auto_folder(folder)
+        path = os.path.join(folder, AUTO_NAME)
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    known = json.load(f).get("format") in (FORMAT, ENC_FORMAT)
+            except (OSError, ValueError, AttributeError):
+                known = False
+            if not known:
+                raise ValueError("%s contient déjà un fichier %s qui n'est pas un export : choisis un autre dossier" % (auto_label(folder), AUTO_NAME))
+            if not replace:
+                return dict(exists=dt.date.fromtimestamp(os.path.getmtime(path)).isoformat(), folder=auto_label(folder))
+        keychain_set(p)
+        try:
+            _auto_write(conn, folder, p)
+            _auto_save(dict(folder=folder, last=_now(), error=None))
+        except Exception:
+            keychain_delete()
+            raise
+    return {}
+
+
+def auto_disable():
+    """Oublie le réglage et la phrase de passe ; le fichier déjà exporté reste."""
+    with AUTO_LOCK:
+        keychain_delete()
+        if os.path.exists(_auto_path()):
+            os.remove(_auto_path())
+
+
+def auto_export(conn):
+    """Réécrit l'export. Un échec est noté dans le réglage, pour que le tableau de bord le signale, puis relancé."""
+    with AUTO_LOCK:
+        c = auto_config()
+        if not c:
+            raise ValueError("l'export automatique n'est pas activé")
+        try:
+            p = keychain_get()
+            if not p:
+                raise ValueError("phrase de passe absente du trousseau de macOS : arrête l'export automatique, puis active-le de nouveau")
+            _auto_write(conn, c["folder"], p)
+        except Exception as e:
+            _auto_save(dict(c, error=str(e)))
+            raise
+        _auto_save(dict(c, last=_now(), error=None))
+        return auto_label(c["folder"])
+
+
+def _now():
+    return dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
 def update_all(log=_nolog):
     conn = connect()
     try:
@@ -3828,6 +4001,12 @@ def update_all(log=_nolog):
         update_benchmark(conn, log)
         log("Photo du jour", "step")
         snapshot(conn, log)
+        if auto_config():
+            log("Export automatique", "step")
+            try:  # les cours sont déjà enregistrés : un export raté n'interrompt pas la mise à jour
+                log("Export chiffré écrit dans %s" % auto_export(conn), "ok")
+            except Exception as e:
+                log("Export automatique impossible : %s" % e, "fail")
     finally:
         conn.close()
     return dict(recurring_added=n, prices=res)
@@ -3945,7 +4124,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/overview":
             conn = connect()
             try:
-                return self._send(200, json.dumps(dict(build(conn), undo=last_undo(conn))))
+                return self._send(200, json.dumps(dict(build(conn), undo=last_undo(conn), auto=auto_status())))
             finally:
                 conn.close()
         if self.path == "/api/refresh":
@@ -4000,6 +4179,17 @@ class H(BaseHTTPRequestHandler):
                 if self.path == "/api/exported":  # envoyé par la page une fois le fichier téléchargé
                     note_export(conn)
                     return self._send(200, json.dumps({"ok": True}))
+                if self.path == "/api/autoexport":
+                    act, out = d.get("action"), {}
+                    if act == "on":
+                        out = auto_enable(conn, d.get("pass"), d.get("folder"), bool(d.get("replace")))
+                    elif act == "run":
+                        auto_export(conn)
+                    elif act == "off":
+                        auto_disable()
+                    else:
+                        raise ValueError("action inconnue")
+                    return self._send(200, json.dumps(dict(out, ok=True)))
                 if self.path == "/api/estimate":  # {"remove": true} : efface les valeurs reconstituées
                     info = clear_estimate(conn) if d.get("remove") else estimate_history(conn)
                     return self._send(200, json.dumps({"ok": True, "info": info}))
