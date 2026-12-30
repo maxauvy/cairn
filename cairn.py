@@ -4034,14 +4034,43 @@ def logo(out):
         for i, s in enumerate(LOGO)] + ["", ""])
 
 
+def startup_info(conn, last_flow):
+    """Lignes affichées au lancement, sans montant (elles restent dans l'historique du terminal).
+    last_flow : dernier versement avant le rattrapage, pour nommer ceux qui viennent d'être ajoutés."""
+    n = conn.execute("SELECT COUNT(*) FROM accounts WHERE COALESCE(closed,'')=''").fetchone()[0]
+    path, home = os.path.abspath(DB), os.path.expanduser("~") + os.sep
+    rows = [("Base", "%s (%s)" % ("~" + os.sep + path[len(home):] if path.startswith(home) else path,
+                                  "aucun compte ouvert" if not n else "%d compte%s" % (n, "s" if n > 1 else "")))]
+    # cours automatiques des actifs détenus : du plus ancien au plus récent, pour qu'un retard se voie
+    old, new = conn.execute("""SELECT MIN(d), MAX(d) FROM (SELECT MAX(p.date) d FROM prices p JOIN assets a ON a.id=p.asset
+        WHERE a.source='auto' AND a.id IN (SELECT asset FROM positions WHERE qty>0) GROUP BY a.id)""").fetchone()
+    if new:
+        rows.append(("Cours", "du " + fr_date(new) if old == new else "du %s au %s selon l'actif" % (fr_date(old), fr_date(new))))
+    added = conn.execute("""SELECT a.name, COUNT(*) n FROM flows f JOIN accounts a ON a.id=f.account
+        WHERE f.id>? GROUP BY a.id ORDER BY MIN(f.id)""", (last_flow,)).fetchall()
+    if added:
+        k = sum(r["n"] for r in added)
+        rows.append(("Versements", "%d programmé%s ajouté%s : %s" % (k, "s" if k > 1 else "", "s" if k > 1 else "",
+                     ", ".join(r["name"] + (" (%d)" % r["n"] if r["n"] > 1 else "") for r in added))))
+    # mêmes seuils que « À traiter » dans index.html : 90 jours après un export, 30 jours si aucun n'a été fait
+    last = conn.execute("SELECT value FROM meta WHERE key='last_export'").fetchone()
+    since = last["value"] if last else conn.execute("SELECT MIN(date) FROM snapshots").fetchone()[0]
+    if n and since and (D(today()) - D(since)).days > (90 if last else 30):
+        rows.append(("Export", ("dernier le %s" % fr_date(since) if last else "aucun noté") + ", garde une copie ailleurs que sur cet ordinateur"))
+    return "\n".join("%-12s%s" % r for r in rows)
+
+
 def serve(port=None, open_browser=True):
     srv = bind(port or PORT, strict=port is not None)  # --port explicite : ce port ou rien (aperçu de Claude)
     conn = connect()
+    last_flow = conn.execute("SELECT COALESCE(MAX(id),0) FROM flows").fetchone()[0]
     process_recurring(conn)  # rattrape les versements dus à l'ouverture
     snapshot(conn)
+    info = startup_info(conn, last_flow)
     conn.close()
     url = "http://127.0.0.1:%d" % srv.server_address[1]
     print(logo(sys.stdout), end="")
+    print(info + "\n")
     print("Tableau de bord : %s   (Ctrl+C pour arrêter)" % url)
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
