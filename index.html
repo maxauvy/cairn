@@ -2298,8 +2298,8 @@ function jobRow(i,run){
   /* l'écart d'un taux se lit en points, pas en pourcentage de lui-même */
   const v=b.price?(i.unit=="%"?null:(a.qty&&b.qty?a.qty/b.qty:1)*a.price/b.price-1):null,same=b.price!=null&&a.price==b.price;
   const was=b.price==null?"premier cours":same?"inchangé":`avant : ${quote(b.price,i.unit)}`;
-  const p=v==null||same?"":pct(v).replace("-","−");
-  return run||ef==null?`<li>${name}<span class="n">${quote(a.price,i.unit)}</span><small>${was}</small><small class="n ${v==null||same?"":sg(v)}">${p}</small></li>`
+  const flat=v!=null&&Math.abs(v)<5e-4,p=v==null||same?"":flat?"0,0 %":pct(v).replace("-","−");
+  return run||ef==null?`<li>${name}<span class="n">${quote(a.price,i.unit)}</span><small>${was}</small><small class="n ${v==null||same||flat?"":sg(v)}">${p}</small></li>`
     :`<li>${name}<span class="n ${tone(ef)}">${gain(ef)}</span><small>${quote(a.price,i.unit)}${same?", inchangé":""}${a.date<O.today?`, le ${fdate(a.date)}`:""}</small><small class="n">${p}</small></li>`;
 }
 /* Le cairn est créé une fois par actualisation, puis complété : le recréer couperait la chute du galet. */

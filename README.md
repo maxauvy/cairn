@@ -114,6 +114,13 @@ Le menu donne accès à toutes les pages, en trois groupes : **Mon patrimoine** 
 - **À traiter** : dans l'Ensemble, sous le cairn, la liste de ce qui attend une action, avec un bouton qui mène là où la faire. Elle est triée par urgence : d'abord, en rouge, ce qui est à faire (échéance dépassée, compte à compléter, compte plein qui reçoit encore un versement, montant au-delà d'une garantie), puis ce qui arrive bientôt (relevés de plus de 3 mois, cours automatiques anciens, échéance ou plafond dans les six mois), enfin les repères dépassés (concentration, allocation, valeur d'un bien de plus d'un an). « Plus tard » masque un point pendant 30 jours dans ce navigateur ; il revient avant si son urgence augmente, et reste accessible sous la liste. Le menu affiche le nombre de points restants.
 - **Actualisation** : « Actualiser les cours » lance la tâche en arrière-plan et ouvre un panneau où un cairn se monte à mesure que les cours arrivent, avec l'ancien et le nouveau cours de chaque actif. La base reste utilisable pendant ce temps : chaque cours est enregistré dès sa réception. À la fin, le panneau montre l'effet des nouveaux cours sur tes placements, puis les actifs, de celui qui a le plus pesé à celui qui a le moins pesé. Les cours à vérifier passent en premier : actifs sans cours (avec la raison donnée par chaque site), cours obtenus après le rejet d'une page ou d'un cours, et sites qui ont refusé les requêtes. Le journal complet est replié en bas ; `update` affiche ce journal et un récapitulatif dans le terminal.
 
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/panneau-cours-dark.png">
+    <img alt="Panneau de mise à jour des cours. À gauche, pendant la mise à jour : un cairn à quatre galets sur six et, pour chaque actif, l'ancien et le nouveau cours. À droite, une fois terminé : l'effet sur les placements, puis celui de chaque actif." src="docs/panneau-cours-light.png" width="720">
+  </picture>
+
+  <sub>Actifs et cours fictifs.</sub>
+
 Quand un cours est écarté parce qu'il a plus que doublé ou été divisé par plus de deux depuis la veille, le récapitulatif propose de trancher :
 
 - **division (ou regroupement) d'actions** : proposée quand le rapport est proche d'un facteur usuel (2, 3, 4, 5, 8, 10, 20, 25, 50, 100) ; le cours est enregistré, les parts multipliées et le PRU divisé d'autant ;
