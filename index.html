@@ -438,15 +438,16 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   .bar{flex-direction:column;align-items:stretch;gap:18px;min-height:100%;padding:22px 16px}
   .brand{padding:0 12px}.eye{position:absolute;top:12px;right:12px}#bHide{right:54px}
   .actions{flex-direction:column;margin:0}.actions .btn{min-height:44px}
-  #nav{order:3;flex-direction:column;gap:16px;padding:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
+  #nav{order:3;flex-direction:column;gap:14px;padding:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
   #nav .grp{display:flex;flex-direction:column;gap:2px}
-  #nav .grp>span{display:block;padding:0 14px 4px;font-size:13px;color:var(--mut)}
-  #nav a{gap:12px;padding:0 14px;border-radius:14px}
+  #nav .grp>span{display:block;padding:0 14px 6px;font:600 14px/1.3 var(--sans);color:var(--acc)}
+  #nav .grp+.grp{border-top:1px solid var(--line);padding-top:14px}
+  #nav a{gap:12px;min-height:40px;padding:0 14px;border-radius:14px}
   #nav a:hover{color:var(--ink);background:var(--sunk)}#nav a.on:hover{background:var(--on)}
   .undo{padding-top:16px}main{padding-top:24px}#accPick,.piles{top:24px}#accPick{max-height:calc(100vh - 48px)}.fiche{scroll-margin-top:24px}
 }
 /* fenêtre basse : le menu tient sans défiler */
-@media(min-width:1181px) and (max-height:760px){.bar{gap:12px;padding-top:16px}.eye{top:6px}#nav{gap:6px}#nav a{min-height:31px}.actions{gap:6px}.actions .btn{min-height:40px}}
+@media(min-width:1181px) and (max-height:760px){.bar{gap:12px;padding-top:16px}.eye{top:6px}#nav{gap:6px}#nav .grp{gap:0}#nav .grp+.grp{padding-top:6px}#nav .grp>span{padding-bottom:2px}#nav a{min-height:31px}.actions{gap:6px}.actions .btn{min-height:40px}}
 /* fenêtre étroite : la navigation passe dessous et défile */
 @media(max-width:1180px){
   header{position:static}.bar{flex-wrap:wrap}
@@ -528,21 +529,21 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
     <button class="eye" id="bHide" type="button" aria-label="Masquer les montants" title="Masquer les montants" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="slash" d="M4 20 20 4"/></svg></button>
     <a class="eye" id="bSet" href="#set" aria-label="Réglages" title="Réglages"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></a>
     <nav id="nav" aria-label="Pages">
-      <div class="grp" role="group" aria-labelledby="ng0"><span id="ng0">Suivre</span>
+      <div class="grp" role="group" aria-labelledby="ng0"><span id="ng0">Mon patrimoine</span>
         <a href="#over" data-t="over"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>Ensemble<span class="nb hide" id="ndTodo"></span></a>
         <a href="#acc" data-t="acc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM3 10h18"/></svg>Comptes</a>
         <a href="#perf" data-t="perf"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Performance</a>
         <a href="#year" data-t="year"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Bilan annuel</a>
         <a href="#immo" data-t="immo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/></svg>Immobilier</a>
       </div>
-      <div class="grp" role="group" aria-labelledby="ng1"><span id="ng1">Prévoir</span>
+      <div class="grp" role="group" aria-labelledby="ng1"><span id="ng1">Stratégie et avenir</span>
         <a href="#alloc" data-t="alloc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/></svg>Allocation</a>
         <a href="#rep" data-t="rep"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.3-7 9.5-4.1-2.2-7-5.3-7-9.5V6zM9 11.5l2.2 2.2 3.8-4"/></svg>Repères</a>
         <a href="#proj" data-t="proj"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c5 0 6-9 11-9h6M17 5l3 3-3 3"/></svg>Projection</a>
         <a href="#cal" data-t="cal"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3zM3.5 10h17M8 3v4M16 3v4"/></svg>Calendrier</a>
         <a href="#tax" data-t="tax"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M8 5.5a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4M16 14.1a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4"/></svg>Fiscalité</a>
       </div>
-      <div class="grp" role="group" aria-labelledby="ng2"><span id="ng2">Entretenir</span>
+      <div class="grp" role="group" aria-labelledby="ng2"><span id="ng2">Données à tenir à jour</span>
         <a href="#stmt" data-t="stmt"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Relevés et cours</a>
         <a href="#rec" data-t="rec"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"/></svg>Versements récurrents</a>
       </div>
