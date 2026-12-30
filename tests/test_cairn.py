@@ -2438,6 +2438,40 @@ class LigneDeCommande(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.d)
 
+    def test_startup_info(self):
+        c = load_cairn()
+        c.DB = self.db
+        conn = c.connect()
+        self.addCleanup(conn.close)
+        def info(day, last_flow=10**9):
+            with mock.patch.dict(os.environ, {"CAIRN_TODAY": day}):
+                return c.startup_info(conn, last_flow)
+        self.assertEqual(info("2026-04-20").split("\n"), ["%-12s%s (aucun compte ouvert)" % ("Base", self.db)])
+        conn.executescript("""
+            INSERT INTO accounts(id,name) VALUES('pea','PEA'),('per','PER');
+            INSERT INTO accounts(id,name,closed) VALUES('old','Ancien','2025-01-01');
+            INSERT INTO assets(id,name,source) VALUES('a','A','auto'),('b','B','auto'),('m','M','manual');
+            INSERT INTO positions(account,asset,qty) VALUES('pea','a',1),('pea','b',1),('pea','m',1);
+            INSERT INTO prices(asset,date,price) VALUES('a','2026-04-01',1),('a','2026-04-17',1),('b','2026-04-17',1),('m','2025-01-01',1);
+            INSERT INTO flows(account,date,amount) VALUES('pea','2026-01-05',777);
+            INSERT INTO flows(account,date,amount) VALUES('pea','2026-03-05',777),('per','2026-03-05',777),('pea','2026-04-05',777);
+            INSERT INTO snapshots(date,total) VALUES('2026-04-01',1);""")
+        out = info("2026-04-20", 1)
+        self.assertIn("(2 comptes)", out)
+        self.assertIn("Cours       du 17/04/2026\n", out)
+        self.assertIn("Versements  3 programmés ajoutés : PEA (2), PER", out)
+        self.assertNotIn("777", out)  # jamais de montant
+        self.assertNotIn("Export", out)
+        conn.execute("DELETE FROM prices WHERE asset='b'")
+        conn.execute("INSERT INTO prices(asset,date,price) VALUES('b','2026-04-02',1)")
+        out = info("2026-05-20")
+        self.assertIn("du 02/04/2026 au 17/04/2026 selon l'actif", out)
+        self.assertNotIn("Versements", out)
+        self.assertIn("Export      aucun noté", out)
+        conn.execute("INSERT INTO meta VALUES('last_export','2026-04-20')")
+        self.assertNotIn("Export", info("2026-05-25"))
+        self.assertIn("Export      dernier le 20/04/2026", info("2026-08-01"))
+
     def test_logo(self):
         class Out(io.StringIO):
             encoding, tty = "utf-8", True
