@@ -591,6 +591,13 @@ def fmt_s(x):
     return ("%.1f s" % x).replace(".", ",")
 
 
+def quote_of(conn, asset):
+    """Dernier cours connu d'un actif et parts détenues, tous comptes confondus."""
+    lp = latest_price(conn, asset)
+    qty = conn.execute("SELECT COALESCE(SUM(qty),0) FROM positions WHERE asset=?", (asset,)).fetchone()[0]
+    return dict(price=lp[0] if lp else None, date=lp[1] if lp else None, qty=qty)
+
+
 def update_prices(conn, log=_nolog):
     """Cherche les cours en ligne. Aucune écriture n'est en cours pendant les requêtes réseau :
     chaque cours est enregistré (et la base libérée) dès qu'il est reçu."""
@@ -609,11 +616,13 @@ def update_prices(conn, log=_nolog):
         else:
             skipped += 1
     log("%d actif(s) à coter%s" % (len(todo), ", %d ignoré(s) car sans position ni versement récurrent" % skipped if skipped else ""),
-        done=0, total=len(todo))
+        done=0, total=len(todo), items=[
+            dict(asset=a["id"], name=a["name"], state="wait", before=quote_of(conn, a["id"]), after=None,  # pour montrer ce qui a changé
+                 unit="%" if (a["ticker"] or "").startswith("ecb:") else "pts" if (a["ticker"] or "").startswith("sgx:") else "€") for a in todo])
     for i, a in enumerate(todo):
         if not MOCK and i:
             time.sleep(PAUSE)
-        log("%s (%s)" % (a["name"], a["isin"] or a["ticker"]), "asset", current=a["name"])
+        log("%s (%s)" % (a["name"], a["isin"] or a["ticker"]), "asset", current=a["name"], item=dict(asset=a["id"], state="run"))
         t0 = time.time()
         state["rejected"], state["candidates"] = [], []
         state.pop("prev", None)
@@ -634,7 +643,8 @@ def update_prices(conn, log=_nolog):
             if state["rejected"]:
                 res["issues"].append(dict(asset=a["id"], name=a["name"], isin=a["isin"], ok=True, reasons=state["rejected"],
                                           kept="%s%s, %s" % (fmt_eur(price), note, src)))
-            log("%s : %s%s (%s, %s)" % (a["name"], fmt_eur(price), note, src, fmt_s(time.time() - t0)), "ok", done=i + 1)
+            log("%s : %s%s (%s, %s)" % (a["name"], fmt_eur(price), note, src, fmt_s(time.time() - t0)), "ok", done=i + 1,
+                item=dict(asset=a["id"], state="ok", after=quote_of(conn, a["id"])))
         except Exception as e:
             conn.execute("UPDATE assets SET last_status=? WHERE id=?", ("échec " + today() + " : " + str(e)[:300], a["id"]))
             conn.commit()
@@ -643,7 +653,8 @@ def update_prices(conn, log=_nolog):
             reasons = [r for r in str(e).split(" | ") if "non essayé" not in r]  # les sites bloqués sont signalés une seule fois
             res["issues"].append(dict(asset=a["id"], name=a["name"], isin=a["isin"], ok=False, reasons=reasons or [str(e)], kept=None,
                                       decision=price_decision(state["prev"], state["candidates"]) if state["candidates"] else None))
-            log("%s : échec après %s (%s)" % (a["name"], fmt_s(time.time() - t0), str(e)[:300]), "fail", done=i + 1)
+            log("%s : échec après %s (%s)" % (a["name"], fmt_s(time.time() - t0), str(e)[:300]), "fail", done=i + 1,
+                item=dict(asset=a["id"], state="fail"))
     res["blocked"] = ["%s %s" % (k, v) for k, v in sorted(state.get("blocked_why", {}).items())]
     res["issues"].sort(key=lambda x: x["ok"])  # échecs d'abord
     conn.execute("INSERT OR REPLACE INTO meta VALUES('last_price_update',?)", (dt.datetime.now().strftime("%Y-%m-%d %H:%M"),))
@@ -3824,13 +3835,16 @@ def update_all(log=_nolog):
 
 # ---------------------------------------------------------------- actualisation en arrière-plan
 # Une seule à la fois ; l'interface suit sa progression via GET /api/refresh.
-JOB = dict(id=0, running=False, started=None, finished=None, step=None, done=0, total=0, current=None, log=[], result=None, error=None)
+JOB = dict(id=0, running=False, started=None, finished=None, step=None, done=0, total=0, current=None, items=[], log=[], result=None, error=None)
 JOB_LOCK = threading.Lock()
 
 
-def job_resolve(asset, note):
-    """Marque une décision prise dans le récapitulatif de la dernière actualisation."""
+def job_resolve(asset, note, after):
+    """Marque une décision prise dans le récapitulatif de la dernière actualisation ; after : cours et parts qui en résultent."""
     with JOB_LOCK:
+        for x in JOB["items"]:
+            if x["asset"] == asset:
+                x.update(state="ok", after=after)
         for x in ((JOB.get("result") or {}).get("prices") or {}).get("issues", []):
             if x["asset"] == asset:
                 x["resolved"] = note
@@ -3850,6 +3864,12 @@ def _job_log(msg, level="info", **kw):
         for k in ("done", "total", "current"):
             if k in kw:
                 JOB[k] = kw[k]
+        if "items" in kw:
+            JOB["items"] = kw["items"]
+        if "item" in kw:
+            for x in JOB["items"]:
+                if x["asset"] == kw["item"]["asset"]:
+                    x.update(kw["item"])
 
 
 def _run_job():
@@ -3870,7 +3890,7 @@ def start_refresh():
         if JOB["running"]:
             return False
         JOB.update(id=JOB["id"] + 1, running=True, started=dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), finished=None,
-                   step=None, done=0, total=0, current=None, log=[], result=None, error=None)
+                   step=None, done=0, total=0, current=None, items=[], log=[], result=None, error=None)
     threading.Thread(target=_run_job, daemon=True).start()
     return True
 
@@ -3968,7 +3988,7 @@ class H(BaseHTTPRequestHandler):
                 if self.path == "/api/op":
                     note = do_op(conn, d)
                     if d.get("type") == "acceptprice":
-                        job_resolve(d["asset"], note)
+                        job_resolve(d["asset"], note, quote_of(conn, d["asset"]))
                     return self._send(200, json.dumps({"ok": True, "note": note}))
                 if self.path == "/api/preview":
                     return self._send(200, json.dumps(dict(preview_op(conn, d), ok=True)))

@@ -468,19 +468,26 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 .dbody{flex:1;overflow:auto;padding:18px 22px}
 .dfoot{padding:14px 22px 18px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mut);display:flex;flex-direction:column;gap:10px}
 .dfoot .sum{color:var(--ink);font-size:13.5px}
-.steps{list-style:none;margin:0 0 18px;padding:0;display:flex;flex-direction:column;gap:10px}
-.steps li{display:flex;gap:11px;align-items:center;font-size:14px;color:var(--mut)}
-.steps li.run,.steps li.ok{color:var(--ink)}.steps li.run{font-weight:600}.steps li.fail{color:var(--neg);font-weight:600}
-.steps .dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:10px;font-weight:700;line-height:1}
-.steps li.ok .dot{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
-.steps li.fail .dot{background:var(--neg);border-color:var(--neg);color:#fff}
-.steps li.run .dot{border-color:var(--acc);border-right-color:transparent;animation:spin .8s linear infinite}
-.steps em{font-style:normal;font-weight:400;color:var(--mut);margin-left:auto}
-.prog{height:6px;background:var(--sunk);border-radius:3px;overflow:hidden;margin:0 0 6px}
-.prog i{display:block;height:100%;background:var(--acc);transition:width .3s ease}
-#jobProg{margin:-6px 0 18px 29px}
-#jobProg:empty{display:none}
-.log{list-style:none;margin:0;padding:12px 0 0;font-size:12.5px;border-top:1px solid var(--line)}
+.dhead{border:0}
+/* un galet se pose tous les quelques cours reçus ; dessous, sa trace en transparence */
+#jobTop{flex:none;padding:0 22px 14px;text-align:center}#jobTop:empty{display:none}
+#jobTop .pile{position:relative;height:166px;width:190px;margin:0 auto 12px}
+#jobTop .pile img{position:absolute;opacity:.13;transform:rotate(var(--t))}
+#jobTop .pile img.st{opacity:0;transform:translateY(-22px) rotate(var(--t));transition:opacity .3s,transform .45s cubic-bezier(.3,1.3,.6,1)}
+#jobTop .pile img.st.on{opacity:1;transform:rotate(var(--t))}
+#jobTop b{display:block;font-size:17px;font-weight:600}#jobTop .now{min-height:20px;font-size:14px;color:var(--mut)}
+@media(max-height:640px){#jobTop .pile{display:none}}
+.jhero{margin:0 0 20px}.jhero .v{font-size:44px;font-weight:500;letter-spacing:-.035em;line-height:1.1}.jhero p{margin:4px 0 0;font-size:14px;color:var(--mut)}
+.jrows{list-style:none;margin:0;padding:0}
+.jrows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 14px;padding:11px 0;border-top:1px solid var(--line);font-size:15px}
+.jrows li:first-child{border-top:0}
+.jrows b{font-weight:600}.jrows .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.jrows small{font-size:13px;color:var(--mut)}.jrows small.n.pos{color:var(--pos)}.jrows small.n.neg{color:var(--neg)}
+.jrows .wait b{font-weight:400;color:var(--mut)}.jrows .fail .n{color:var(--warn)}
+.jlog{margin-top:14px;border-top:1px solid var(--line)}
+.jlog summary{display:flex;align-items:center;gap:8px;min-height:48px;cursor:pointer;list-style:none;font-size:14px;color:var(--mut)}.jlog summary::-webkit-details-marker{display:none}
+.jlog summary:hover{color:var(--ink)}.jlog summary svg{transition:transform .2s}.jlog[open] summary svg{transform:rotate(90deg)}
+.log{list-style:none;margin:0;padding:0 0 8px;font-size:12.5px}
 .log li{display:grid;grid-template-columns:56px 1fr;gap:6px;padding:2px 0;color:var(--mut)}
 .log time{opacity:.75}
 .log li.step{margin-top:12px;color:var(--ink);font-weight:600}
@@ -491,18 +498,14 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 .log li.fail span{color:var(--neg)}.log li.fail span::before{content:"✕ ";font-weight:700}
 .log li.done{margin-top:12px;color:var(--pos);font-weight:600}
 #jobRecap:empty{display:none}
-.recap{margin:0 0 18px;padding:14px 16px;border-radius:var(--r-m);background:var(--sunk)}
-.recap h3{font:600 15px/1.3 var(--serif);margin:0 0 10px}
-.recap.clean{background:none;padding:0;color:var(--pos);font-size:13.5px}
-.recap>ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
-.recap>ul>li{font-size:13.5px;padding-left:12px;border-left:3px solid var(--warn)}
-.recap>ul>li.fail{border-left-color:var(--neg)}
-.recap .what{display:block;font-size:12.5px;color:var(--warn);margin-top:1px}
-.recap li.fail .what{color:var(--neg)}
-.recap ul ul{margin:5px 0 0;padding:0 0 0 16px;font-size:12.5px;color:var(--mut)}
-.recap ul ul li{margin:2px 0}
-.recap .blk{margin:12px 0 0;font-size:12.5px;color:var(--mut)}
-.recap .go{margin-top:12px}
+.recap{display:flex;flex-direction:column;gap:12px;margin:0 0 18px}
+.recap article{padding:16px;border-radius:var(--r-m);background:color-mix(in srgb,var(--warn-bg) 50%,var(--surf));font-size:14px}
+.recap .decide{margin:0;padding:0;background:none;border:0;font-size:14px}
+.recap article.soft{background:var(--sunk)}
+.recap h3{font:600 15px/1.35 var(--serif);margin:0 0 3px}.recap p{margin:0}
+.recap details{margin-top:8px;font-size:13px}.recap details summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.recap ul{margin:6px 0 0;padding:0 0 0 18px}.recap li{margin:3px 0;overflow-wrap:anywhere}
+.recap .btn{margin-top:12px}
 .decide{margin:10px 0 2px;padding:12px 14px;background:var(--surf);border:1px solid var(--line);border-radius:var(--r-s);font-size:13px}
 .decide p{margin:0 0 8px}
 .decide .opts{display:flex;flex-direction:column;gap:7px;margin:10px 0 12px}
@@ -768,8 +771,10 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 <dialog id="dlg"><form method="dialog" id="opForm"></form></dialog>
 <div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <aside id="job" class="drawer" aria-labelledby="jobT">
-  <div class="dhead"><div><h2 id="jobT">Actualisation</h2><div class="sub" id="jobSub" aria-live="polite"></div></div><button class="btn x" id="jobX" aria-label="Fermer le panneau">×</button></div>
-  <div class="dbody"><ol class="steps" id="jobSteps"></ol><div id="jobProg"></div><div id="jobRecap"></div><ol class="log" id="jobLog"></ol></div>
+  <div class="dhead"><div><h2 id="jobT">Mise à jour des cours</h2><div class="sub" id="jobSub" aria-live="polite"></div></div><button class="btn x" id="jobX" aria-label="Fermer le panneau">×</button></div>
+  <div id="jobTop"></div>
+  <div class="dbody"><div id="jobRecap"></div><ul class="jrows" id="jobRows"></ul>
+    <details class="jlog" id="jobLogD"><summary><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg>Journal détaillé</summary><ol class="log" id="jobLog"></ol></details></div>
   <div class="dfoot" id="jobFoot"></div>
 </aside>
 
@@ -878,7 +883,7 @@ function todoList(){
 function render(){
   const lu=O.meta.last_price_update;
   $("#status").innerHTML=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu.slice(0,10))} à ${E(lu.slice(11))}`:", cours jamais actualisés : utilise « Actualiser les cours »")+
-    `. <button class="link" onclick="jobOpen()">Journal d'actualisation</button>. <button class="link" onclick="exportDialog()">Exporter</button>. <button class="link" onclick="tab('set');scrollTo(0,0)">Réglages</button>${O.meta.last_export?`. Dernier export le ${fdate(O.meta.last_export)}`:""}`;
+    `. <button class="link" onclick="jobOpen()">Dernière mise à jour des cours</button>. <button class="link" onclick="exportDialog()">Exporter</button>. <button class="link" onclick="tab('set');scrollTo(0,0)">Réglages</button>${O.meta.last_export?`. Dernier export le ${fdate(O.meta.last_export)}`:""}`;
   $("#undo").innerHTML=O.undo?`<button class="link" onclick="undoOp()">Annuler</button> la dernière opération : ${txt(O.undo.label)} (${fdate(O.undo.at.slice(0,10))} à ${E(O.undo.at.slice(11))})`:"";
   todoList();
   const none=!O.accounts.length;$("#over0").classList.toggle("hide",!none);$("#over1").classList.toggle("hide",none);
@@ -2273,47 +2278,80 @@ const MAC=/Mac|iPhone|iPad/.test(navigator.platform);$("#bFind kbd").textContent
 addEventListener("keydown",e=>{if((MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=="k"){e.preventDefault();$("#find").open?$("#find").close():findOpen()}});
 /* ---------- actualisation : tâche de fond côté serveur, suivie ici ---------- */
 let J=null,jobT=null;
-const STEPS=["Versements récurrents","Cours","Photo du jour"];
-const tdate=s=>new Date(s.replace(" ","T"));
-const dur=(a,b)=>{const n=Math.max(0,Math.round(((b?tdate(b):new Date())-tdate(a))/1000));return n<60?n+" s":Math.floor(n/60)+" min "+String(n%60).padStart(2,"0")+" s"};
 function jobOpen(){const d=$("#job");d.classList.add("open");renderJob();if(!J)poll();$("#jobX").focus()}
 function jobClose(){$("#job").classList.remove("open");$("#bRefresh").focus()}
-function summary(r){const w=(r.prices.issues||[]).filter(x=>x.ok).length;return `${r.prices.ok} cours à jour${w?` dont ${w} après rejet`:""}, ${r.prices.fail} échec${r.prices.fail>1?"s":""}, ${r.recurring_added} versement${r.recurring_added>1?"s":""} récurrent${r.recurring_added>1?"s":""} ajouté${r.recurring_added>1?"s":""}`}
+const pl=(n,w)=>`${n} ${w}${n>1?"s":""}`;
+/* cours et variations restent lisibles quand les montants sont masqués ; l'effet en euros, non */
+const quote=(x,u)=>x.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" "+u;
+const gain=x=>Math.abs(x)<.5?"0 €":(x>0?"+":"−")+eur(Math.abs(x),0);
+const tone=x=>Math.abs(x)<.5?"mut":sg(x);
+const effect=i=>i.after&&i.unit=="€"&&i.before.price!=null&&i.after.price!=null?i.after.qty*i.after.price-i.before.qty*i.before.price:null;
+const effects=()=>J.items.map(effect).filter(x=>x!=null);
+function summary(r){
+  const e=effects(),t=e.reduce((a,b)=>a+b,0);
+  return `${r.prices.ok} cours à jour${r.prices.fail?`, ${r.prices.fail} à vérifier`:""}${e.length?` : ${gain(t)} sur tes placements`:""}`}
+function jobRow(i,run){
+  const b=i.before,a=i.after,ef=effect(i),name=`<b>${E(i.name)}</b>`;
+  if(i.state=="wait")return `<li class="wait">${name}<span class="n"></span></li>`;
+  if(i.state=="run")return `<li>${name}<small class="n">recherche…</small></li>`;
+  if(i.state=="fail")return `<li class="fail">${name}<span class="n">à vérifier</span>${b.price!=null?`<small>dernier cours : ${quote(b.price,i.unit)}, le ${fdate(b.date)}</small>`:""}</li>`;
+  /* l'écart d'un taux se lit en points, pas en pourcentage de lui-même */
+  const v=b.price?(i.unit=="%"?null:(a.qty&&b.qty?a.qty/b.qty:1)*a.price/b.price-1):null,same=b.price!=null&&a.price==b.price;
+  const was=b.price==null?"premier cours":same?"inchangé":`avant : ${quote(b.price,i.unit)}`;
+  const p=v==null||same?"":pct(v).replace("-","−");
+  return run||ef==null?`<li>${name}<span class="n">${quote(a.price,i.unit)}</span><small>${was}</small><small class="n ${v==null||same?"":sg(v)}">${p}</small></li>`
+    :`<li>${name}<span class="n ${tone(ef)}">${gain(ef)}</span><small>${quote(a.price,i.unit)}${same?", inchangé":""}${a.date<O.today?`, le ${fdate(a.date)}`:""}</small><small class="n">${p}</small></li>`;
+}
+/* Le cairn est créé une fois par actualisation, puis complété : le recréer couperait la chute du galet. */
+function jobPile(){
+  const top=$("#jobTop"),k=Math.min(6,J.total),key=J.id+":"+k;
+  if(top.dataset.k!=key||!top.firstChild){
+    let y=0;const W=[158,137,80,70,46,30],st=[];
+    for(let i=0;i<k;i++){const h=W[i]/ASP[i];st.push(`left:${(95+SHIFT[i]*158-W[i]/2).toFixed(1)}px;bottom:${y.toFixed(1)}px;--t:${i?TILT[i]:0}deg`);y+=h*.86}
+    top.dataset.k=key;
+    top.innerHTML=`<div class="pile" role="progressbar" aria-label="Cours reçus" aria-valuemin="0" aria-valuemax="${J.total}">${st.map((c,i)=>galet(i,W[i],c)+galet(i,W[i],c).replace("<img ",'<img class="st" ')).join("")}</div><b></b><div class="now"></div>`;
+    top.offsetWidth}
+  const bar=top.querySelector(".pile");bar.setAttribute("aria-valuenow",J.done);
+  bar.querySelectorAll(".st").forEach((e,i)=>e.classList.toggle("on",J.done>=Math.ceil((i+1)*J.total/k)));
+  top.querySelector("b").textContent=J.total?`${J.done} cours sur ${J.total}`:"Préparation";
+  top.querySelector(".now").textContent=J.total&&J.done==J.total?"Derniers calculs":J.current||"";
+}
 function renderJob(){
   const b=$("#bRefresh"),run=J&&J.running;
-  b.innerHTML=run?`<span class="spin" aria-hidden="true"></span>Actualisation${J.step=="Cours"&&J.total?` ${J.done}/${J.total}`:"…"}`:'Actualiser<span class="lg"> les cours</span>';
+  b.innerHTML=run?`<span class="spin" aria-hidden="true"></span>Actualisation${J.total?` ${J.done}/${J.total}`:"…"}`:'Actualiser<span class="lg"> les cours</span>';
   b.title=run?"Voir la progression":"";
   if(!$("#job").classList.contains("open"))return;
-  const foot=$("#jobFoot");
-  if(!J||!J.id){
-    $("#jobSub").textContent="Aucune actualisation depuis le lancement du serveur.";
-    $("#jobSteps").innerHTML=STEPS.map(s=>`<li><span class="dot"></span>${s}</li>`).join("");$("#jobProg").innerHTML="";$("#jobRecap").innerHTML="";
-    $("#jobLog").innerHTML=`<li style="display:block">L'actualisation ajoute les versements récurrents dus, cherche le cours de chaque actif automatique par son ISIN (Financial Times, puis Boursorama et Yahoo Finance en secours), puis enregistre la photo du jour. Le serveur garde le journal de la dernière actualisation jusqu'à son arrêt.</li>`;
-    foot.innerHTML=`<div><button class="btn p" onclick="startJob()">Lancer l'actualisation</button></div>`;return}
-  $("#jobSub").textContent=run?`En cours depuis ${dur(J.started)}`:J.error?`Interrompue le ${fdate(J.finished.slice(0,10))} à ${J.finished.slice(11)}`:`Terminée le ${fdate(J.finished.slice(0,10))} à ${J.finished.slice(11)}, en ${dur(J.started,J.finished)}`;
-  const idx=STEPS.indexOf(J.step);
-  $("#jobSteps").innerHTML=STEPS.map((s,i)=>{const st=!run&&!J.error?"ok":i<idx?"ok":i==idx?(run?"run":"fail"):"";
-    const extra=s=="Cours"&&J.total&&i<=idx?`<em>${J.done} / ${J.total}</em>`:"";
-    return `<li class="${st}"><span class="dot">${st=="ok"?"✓":st=="fail"?"!":""}</span>${s}${extra}</li>`}).join("");
-  $("#jobProg").innerHTML=run&&J.step=="Cours"&&J.total?`<div class="prog"><i style="width:${J.done/J.total*100}%"></i></div><div class="sub">${J.current?"En cours : "+E(J.current):""}</div>`:"";
-  $("#jobRecap").innerHTML=run||!J.result?"":recap(J.result.prices);
-  const lg=$("#jobLog"),box=lg.parentNode,atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<40;
-  lg.innerHTML=J.log.map(l=>`<li class="${l.level}"><time>${l.t}</time><span>${txt(l.msg)}</span></li>`).join("");
-  if(atEnd)box.scrollTop=box.scrollHeight;
-  foot.innerHTML=run?`<span>La base reste utilisable pendant l'actualisation : chaque cours est enregistré dès qu'il est reçu. Tu peux fermer ce panneau.</span>`
-    :`${J.result?`<span class="sum">${summary(J.result)}.</span>`:""}<div><button class="btn" onclick="startJob()">Relancer l'actualisation</button></div>`;
+  const foot=$("#jobFoot"),sub=t=>{const e=$("#jobSub");if(e.textContent!=t)e.textContent=t},none=!J||!J.id;
+  $("#jobLogD").hidden=none;
+  if(none){
+    sub("Aucune depuis le lancement de Cairn");$("#jobTop").innerHTML="";$("#jobRows").innerHTML="";
+    $("#jobRecap").innerHTML=`<p>Cairn cherche le cours de chaque actif par son ISIN, ajoute les versements programmés arrivés à échéance, puis enregistre la valeur du jour.</p>`;
+    foot.innerHTML=`<div><button class="btn p" onclick="startJob()">Lancer la mise à jour</button></div>`;return}
+  const at=run?"":`${J.finished.slice(0,10)==O?.today?"Aujourd'hui":"Le "+fdate(J.finished.slice(0,10))} à ${J.finished.slice(11,16)}`;
+  sub(run?"En cours":J.error?`${at}, interrompue`:at);
+  if(run)jobPile();else $("#jobTop").innerHTML="";
+  $("#jobRecap").innerHTML=run?"":hero()+(J.result?recap(J.result.prices):"");
+  const rows=run?J.items:J.items.filter(i=>i.state=="ok").sort((x,y)=>Math.abs(effect(y)??-1)-Math.abs(effect(x)??-1));
+  $("#jobRows").innerHTML=rows.map(i=>jobRow(i,run)).join("");
+  $("#jobLog").innerHTML=J.log.map(l=>`<li class="${l.level}"><time>${l.t}</time><span>${txt(l.msg)}</span></li>`).join("");
+  foot.innerHTML=run?`<span>Tu peux fermer ce panneau, la mise à jour continue.</span>`:`<div><button class="btn" onclick="startJob()">Relancer</button></div>`;
 }
-/* Récapitulatif de fin : ce qu'il faut regarder, sans relire le journal. */
+/* Fin : ce que les nouveaux cours changent, puis ce qu'il faut regarder. */
+function hero(){
+  if(J.error)return `<div class="recap"><article><h3>La mise à jour s'est arrêtée</h3><p>${txt(J.error)}</p><p>Les cours déjà reçus sont enregistrés.</p></article></div>`;
+  const e=effects(),t=e.reduce((a,b)=>a+b,0),n=J.result.recurring_added,add=n?`<p>${pl(n,"versement")} programmé${n>1?"s":""} ajouté${n>1?"s":""}.</p>`:"";
+  if(!J.items.length)return `<div class="jhero"><p>Aucun actif détenu n'a de cours automatique.</p>${add}</div>`;
+  return `<div class="jhero">${e.length?`<div class="v ${tone(t)}">${gain(t)}</div><p>Effet des nouveaux cours sur tes placements${O?`, qui valent ${eur(O.total,0)}`:""}.</p>`:""}${add}</div>`;
+}
 function recap(P){
-  const I=P.issues||[],B=P.blocked||[];
-  if(!I.length&&!B.length)return `<div class="recap clean">✓ Rien à vérifier : chaque cours a été obtenu sans rejet.</div>`;
-  const nf=I.filter(x=>!x.ok).length;
-  return `<div class="recap"><h3>À vérifier</h3><ul>${I.map(x=>`<li class="${x.ok||x.resolved?"":"fail"}"><b>${E(x.name)}</b> <span class="mut">${E(x.isin)}</span>
-    <span class="what">${x.ok?`Cours retenu après rejet : ${E(x.kept)}`:x.resolved?"Cours validé à la main":"Aucun cours obtenu : le dernier cours connu reste affiché"}</span>
-    <ul>${x.reasons.map(r=>`<li>${E(x.decision?r.replace(/ \(dans ce cas, saisis le nouveau cours à la main\)/,""):r)}</li>`).join("")}</ul>${x.decision?decide(x):""}</li>`).join("")}</ul>
-    ${B.length?`<p class="blk">${B.length>1?"Sites ayant":"Site ayant"} refusé les requêtes pendant l'actualisation : ${B.map(E).join(" ; ")}.</p>`:""}
-    ${nf?`<p class="blk">Pour un actif sans cours : vérifie son ISIN, ou passe-le en source « manuel » et saisis son cours.</p>`:""}
-    ${I.length?`<div class="go"><button class="btn" onclick="jobClose();tab('assets')">Ouvrir « Actifs et cours »</button></div>`:""}</div>`;
+  const I=P.issues||[],B=P.blocked||[],why=(x,t)=>`<details><summary>${t}</summary><ul>${x.reasons.map(r=>`<li>${txt(x.decision?r.replace(/ \(dans ce cas, saisis le nouveau cours à la main\)/,""):r)}</li>`).join("")}</ul></details>`;
+  if(!I.length&&!B.length)return "";
+  const bad=I.filter(x=>!x.ok),kept=I.filter(x=>x.ok);
+  return `<div class="recap">${bad.map(x=>`<article class="${x.resolved?"soft":""}"><h3>${E(x.name)}${x.resolved?"":" : cours à vérifier"}</h3>
+    ${x.decision?decide(x):`<p>Aucun cours trouvé, le dernier connu reste affiché. Vérifie son ISIN, ou passe-le en source « manuel » et saisis son cours.</p>`}${x.resolved?"":why(x,"Ce que chaque site a répondu")}
+    ${x.decision?"":`<button class="btn" onclick="jobClose();tab('assets')">Ouvrir « Actifs et cours »</button>`}</article>`).join("")}
+    ${kept.map(x=>`<article class="soft"><h3>${E(x.name)}</h3><p>Cours retenu après un rejet : ${E(x.kept)}.</p>${why(x,"Pourquoi")}</article>`).join("")}
+    ${B.length?`<article class="soft"><p>${B.length>1?"Ces sites ont":"Ce site a"} refusé les requêtes de Cairn : ${B.map(E).join(" ; ")}.</p></article>`:""}</div>`;
 }
 /* Cours écarté par le garde-fou de saut : l'utilisateur tranche (division d'actions, historique faux, vraie variation). */
 function decide(x){
@@ -2346,7 +2384,7 @@ async function poll(){
   clearTimeout(jobT);
   try{const was=J&&J.running;J=await api("/api/refresh");renderJob();
     if(J.running)jobT=setTimeout(poll,600);
-    else if(was){$("#job .dbody").scrollTop=0;toast(J.error?"Actualisation interrompue : "+J.error:"Actualisation terminée : "+summary(J.result));await load()}}
+    else if(was){$("#job .dbody").scrollTop=0;if(!$("#job").classList.contains("open"))toast(J.error?"Mise à jour interrompue : "+J.error:summary(J.result));await load()}}
   catch(e){jobT=setTimeout(poll,2000)}
 }
 async function startJob(){$("#job").classList.add("open");try{J=await api("/api/refresh",{});renderJob();poll()}catch(e){toast("Erreur : "+e.message)}}
