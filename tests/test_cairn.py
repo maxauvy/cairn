@@ -2239,6 +2239,36 @@ class ImmobilierCredits(unittest.TestCase):
 
 
 class Actualisation(unittest.TestCase):
+    def test_job_items_show_what_changed(self):
+        c = load_cairn()
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        c.DB = os.path.join(d, "j.db")
+        conn = c.connect()
+        self.addCleanup(conn.close)
+        conn.executescript("""
+            INSERT INTO accounts(id,name) VALUES('x','X'),('y','Y');
+            INSERT INTO assets(id,name,isin,source) VALUES('a','A','FR1','auto'),('b','B','FR2','auto');
+            INSERT INTO positions(account,asset,qty) VALUES('x','a',2),('y','a',3),('x','b',4);
+            INSERT INTO prices(asset,date,price) VALUES('a','2026-01-02',10),('b','2026-01-02',100);""")
+        def fetch(conn, a, state=None, log=None):
+            seen.append([i["state"] for i in c.job_status()["items"]])
+            if a["id"] == "b":
+                raise RuntimeError("FT : introuvable")
+            return 11.0, None, "FT", None
+        seen = []
+        with mock.patch.object(c, "fetch_one", fetch), mock.patch.object(c, "PAUSE", 0), \
+                mock.patch.object(c, "find_fee", lambda *a, **k: (None, False)):
+            c.update_prices(conn, c._job_log)
+        self.assertEqual(seen, [["run", "wait"], ["ok", "run"]])
+        a, b = c.job_status()["items"]
+        self.assertEqual((a["before"], a["after"]["price"], a["after"]["qty"], a["unit"]), (dict(price=10, date="2026-01-02", qty=5), 11, 5, "€"))
+        self.assertEqual((b["state"], b["after"]), ("fail", None))
+        c.accept_price(conn, "b", 50.0, split=2.0)  # division validée : les parts doublent, la valeur ne bouge pas
+        c.job_resolve("b", "ok", c.quote_of(conn, "b"))
+        b = c.job_status()["items"][1]
+        self.assertEqual((b["state"], b["after"]["price"] * b["after"]["qty"]), ("ok", b["before"]["price"] * b["before"]["qty"]))
+
     def test_background_job_logs_steps_and_keeps_db_writable(self):
         d = tempfile.mkdtemp(); db = os.path.join(d, "p.db")
         run(db, "init", EX)
