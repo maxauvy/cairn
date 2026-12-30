@@ -62,6 +62,9 @@ h1{font:600 22px/1 var(--sans);margin:0;letter-spacing:-.01em}
 #nav a{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;padding:0 16px;min-height:44px;white-space:nowrap;font:500 15px var(--sans);border-radius:999px}
 #nav a svg{flex:none}
 #nav a:hover{color:var(--acc)}
+/* l'export n'est pas une page : un bouton, avec l'ancienneté du dernier */
+#bExp{display:flex;align-items:center;gap:8px;padding:0 16px;min-height:44px;border:0;border-radius:999px;background:none;color:var(--ink);font:500 15px var(--sans);text-align:left;white-space:nowrap;cursor:pointer}
+#bExp:hover{color:var(--acc)}#bExp svg{flex:none}#bExp small{margin-left:8px;font-size:13px;font-weight:400;color:var(--mut)}#bExp small.due{color:var(--warn)}
 #nav a.on{color:var(--ink);background:var(--on);box-shadow:var(--psh)}
 .actions{display:flex;gap:10px;margin-left:auto}
 .actions .btn{min-height:48px;padding:0 20px;font-size:15px;font-weight:500}
@@ -402,7 +405,6 @@ dialog .row:last-of-type{margin:20px 0 0}
 .pv .s th{padding-left:14px;font-weight:400;color:var(--mut)}.pv .s th small{display:block;font-size:12.5px}.pv .t th,.pv .t td{border-top:1px solid var(--line);font-weight:500}
 .pv .w{margin:6px 0 0;color:var(--warn)}.pv .w:first-child{margin:0}
 @media(max-width:560px){.pv td span{display:none}.pv tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:6px 0}.pv th{grid-row:1/3;white-space:normal}.pv tr>*{padding-top:0;padding-bottom:0}.pv td:last-child{grid-column:2;color:var(--mut);font-size:13px}.pv .t{border-top:1px solid var(--line)}.pv .t th,.pv .t td{border:0}}
-dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt label.chk{padding:0}
 #toast{position:fixed;inset:auto auto 22px 50%;margin:0;border:0;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:var(--r-s);display:none;z-index:20;max-width:90%;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 
 /* ---------- historique ---------- */
@@ -444,10 +446,14 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   #nav .grp+.grp{border-top:1px solid var(--line);padding-top:14px}
   #nav a{gap:12px;min-height:40px;padding:0 14px;border-radius:14px}
   #nav a:hover{color:var(--ink);background:var(--sunk)}#nav a.on:hover{background:var(--on)}
+  #bExp{gap:12px;min-height:50px;padding:0 14px;border-radius:14px;line-height:1.3}#bExp:hover{color:var(--ink);background:var(--sunk)}#bExp small{display:block;margin:0}
   .undo{padding-top:16px}main{padding-top:24px}#accPick,.piles{top:24px}#accPick{max-height:calc(100vh - 48px)}.fiche{scroll-margin-top:24px}
 }
 /* fenêtre basse : le menu tient sans défiler */
-@media(min-width:1181px) and (max-height:760px){.bar{gap:12px;padding-top:16px}.eye{top:6px}#nav{gap:6px}#nav .grp{gap:0}#nav .grp+.grp{padding-top:6px}#nav .grp>span{padding-bottom:2px}#nav a{min-height:31px}.actions{gap:6px}.actions .btn{min-height:40px}}
+@media(min-width:1181px) and (max-height:950px){.bar{gap:12px;padding-top:16px}.eye{top:6px}#nav{gap:6px}#nav .grp{gap:0}#nav .grp+.grp{padding-top:6px}#nav .grp>span{padding-bottom:2px}#nav a{min-height:31px}.actions{gap:6px}.actions .btn{min-height:40px}#bExp{min-height:42px;line-height:1.2}}
+@media(min-width:1181px) and (max-height:730px){#bExp{min-height:31px}#bExp small:not(.due){display:none}}
+/* menu horizontal : son dernier bouton est hors de vue, le pied de page le rappelle */
+@media(min-width:1181px){#status .nar{display:none}}
 /* fenêtre étroite : la navigation passe dessous et défile */
 @media(max-width:1180px){
   header{position:static}.bar{flex-wrap:wrap}
@@ -469,6 +475,18 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 .dfoot{padding:14px 22px 18px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mut);display:flex;flex-direction:column;gap:10px}
 .dfoot .sum{color:var(--ink);font-size:13.5px}
 .dhead{border:0}
+/* ---------- panneau d'export ---------- */
+#exp p{margin:0 0 14px}#exp .lead{font-size:15px}#exp form{display:flex;flex-direction:column;gap:14px;margin:20px 0 22px}
+#exp form label:not(.chk){display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mut)}#exp form input:not([type=checkbox]){width:100%;min-height:46px;font-size:16px}
+#exp .opt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;font-size:14px}#exp .chk{display:flex;align-items:center;gap:8px}
+#exp .err{margin:0;color:var(--neg);font-size:14px}#exp .err:empty{display:none}
+#exp .big{width:100%;min-height:52px;font-size:17px;justify-content:center}
+#exp details{border-top:1px solid var(--line);font-size:14px}#exp summary{display:flex;align-items:center;min-height:48px;cursor:pointer;color:var(--mut)}#exp summary:hover{color:var(--ink)}
+#exp a:not(.btn){color:inherit}#exp .chk input{margin:0}
+#exp h3{margin:0 0 4px;font-size:16px}#exp .qr{display:flex;gap:18px;align-items:center;margin-top:12px}#exp .qr svg{flex:none;width:132px;height:132px;border-radius:12px;background:#fff}#exp .qr p{margin:0}
+#exp ol{list-style:none;counter-reset:e;margin:22px 0;padding:0}#exp ol li{counter-increment:e;position:relative;padding:0 0 22px 42px;font-size:15px}#exp ol li p{margin:0;font-size:14px;color:var(--mut)}
+#exp ol li::before{content:counter(e);position:absolute;left:0;top:-3px;width:28px;height:28px;border-radius:50%;background:var(--sunk);font-weight:600;font-size:14px;line-height:28px;text-align:center}
+#exp .file{padding:14px 16px;border-radius:var(--r-m);background:var(--sunk);font-size:14px;overflow-wrap:anywhere}#exp .file b{display:block;font-size:15px}
 /* un galet se pose tous les quelques cours reçus ; dessous, sa trace en transparence */
 #jobTop{flex:none;padding:0 22px 14px;text-align:center}#jobTop:empty{display:none}
 #jobTop .pile{position:relative;height:166px;width:190px;margin:0 auto 12px}
@@ -549,6 +567,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
       <div class="grp" role="group" aria-labelledby="ng2"><span id="ng2">Données à tenir à jour</span>
         <a href="#stmt" data-t="stmt"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Relevés et cours</a>
         <a href="#rec" data-t="rec"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"/></svg>Versements récurrents</a>
+        <button type="button" id="bExp"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M4 14v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/></svg><span>Sauvegarde et téléphone<small id="bExpS"></small></span></button>
       </div>
     </nav>
     <div class="actions"><button class="btn p" id="bAdd">+ Opération</button><button class="btn" id="bFind" aria-haspopup="dialog" title="Rechercher"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg><span class="t">Rechercher</span><kbd></kbd></button><button class="btn" id="bRefresh">Actualiser<span class="lg"> les cours</span></button></div>
@@ -756,7 +775,7 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
 
 <section id="t_set" class="pg hide"><div class="acchead"><div><h2>Réglages</h2>
   <p class="sub">Tes sauvegardes, et où se règle le reste.</p></div></div>
-  <div><h2>Sauvegarder</h2><p class="sub" id="sLast"></p><div class="acts"><button class="btn p" id="sExp">Exporter</button></div></div>
+  <div><h2>Sauvegarder</h2><p class="sub" id="sLast"></p><div class="acts"><button class="btn p" id="sExp">Faire un export</button></div></div>
   <div class="part"><h2>Restaurer un export</h2><p class="sub">Remplace toutes tes données par celles du fichier. Cairn te montre d'abord ce qu'il contient, et garde une copie des données actuelles.</p>
     <div class="acts"><button class="btn" id="sPick">Choisir un fichier</button><input type="file" id="sFile" accept=".json,application/json" class="hide" aria-label="Export à restaurer"></div></div>
   <div class="part"><h2>Copies automatiques</h2><p class="sub" id="sCopy"></p><ul class="setl" id="sList"></ul></div>
@@ -776,6 +795,10 @@ dialog .pwopt{align-items:center;justify-content:space-between}dialog .pwopt lab
   <div class="dbody"><div id="jobRecap"></div><ul class="jrows" id="jobRows"></ul>
     <details class="jlog" id="jobLogD"><summary><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg>Journal détaillé</summary><ol class="log" id="jobLog"></ol></details></div>
   <div class="dfoot" id="jobFoot"></div>
+</aside>
+<aside id="exp" class="drawer" aria-labelledby="expT">
+  <div class="dhead"><div><h2 id="expT" tabindex="-1">Sauvegarde et téléphone</h2><div class="sub" id="expSub"></div></div><button class="btn x" id="expX" aria-label="Fermer le panneau">×</button></div>
+  <div class="dbody" id="expB"></div>
 </aside>
 
 <script>
@@ -842,8 +865,8 @@ function todos(){
   const RA=O.rates;
   if(RA.due)add(2,"rates:"+RA.change,RA.due=="year"?`Barème à vérifier pour ${RA.change.slice(0,4)}`:"Livrets réglementés : taux et plafonds à vérifier",RA.due=="year"?`Impôts, plafonds et garanties ont été vérifiés le ${fdate(RA.checked)}. Contrôle-les, puis confirme.`:`Ils ont pu changer le ${fdate(RA.change)}.`,"Voir le barème","tax",null,"xPar");
   /* export : le seul fichier qui survive à la perte de l'ordinateur ; au tout début, on laisse un mois */
-  const X=O.meta.last_export,since=X||(O.history[0]||{date:O.today}).date;
-  if(O.accounts.length&&ageD(since)>(X?90:30))add(2,"backup:"+(X||""),X?"Sauvegarde à refaire":"Aucune sauvegarde notée",`${X?`Dernier export le ${fdate(X)}.`:"Cairn n'a pas de trace d'un export."} Les copies automatiques sont sur cet ordinateur : garde aussi un export ailleurs.`,"Exporter","export");
+  const X=O.meta.last_export;
+  if(exportDue())add(2,"backup:"+(X||""),X?"Sauvegarde à refaire":"Aucune sauvegarde notée",`${X?`Dernier export le ${fdate(X)}.`:"Cairn n'a pas de trace d'un export."} Les copies automatiques sont sur cet ordinateur : garde aussi un export ailleurs.`,"Exporter","export");
   const old=O.wealth.properties.filter(p=>p.stale).map(p=>p.name);
   if(old.length)add(3,"immo:"+old.join(),old.length>1?`${old.length} biens à réestimer`:`${old[0]} : valeur à réestimer`,`${old.length>1?names(old)+" : dernière":"Dernière"} estimation il y a plus d'un an.`,old.length>1?"Voir les biens":"Voir le bien","immo");
   const CE=O.benchmarks.ceilings;
@@ -876,14 +899,14 @@ function todoList(){
     if(hid(x))delete n[x.id];else{const d=new Date(O.today+"T12:00");d.setDate(d.getDate()+30);n[x.id]={until:d.toISOString().slice(0,10),lvl:x.lvl};toast(`Reporté au ${fdate(n[x.id].until)}`)}
     setSnooze(n);todoList();$("#todo h2").focus({preventScroll:true})});
   box.querySelectorAll("[data-g]").forEach(k=>k.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();
-    const x=all.find(y=>y.i==k.dataset.g);if(x.go[0]=="export")return exportDialog();if(x.go[1])cur=x.go[1];if(x.id=="stale"){AF="check";AQ="";assets()}
+    const x=all.find(y=>y.i==k.dataset.g);if(x.go[0]=="export")return expOpen();if(x.go[1])cur=x.go[1];if(x.id=="stale"){AF="check";AQ="";assets()}
     tab(x.go[0]);if(x.go[0]=="acc")selectAcc();if(x.go[2]){const d=$("#"+x.go[2]).closest("details");d.open=true;d.scrollIntoView()}else scrollTo(0,0)});
   const h=$("#tdH");if(h)h.onclick=()=>{tdLater=!tdLater;todoList();$("#tdH").focus()}}
 
 function render(){
   const lu=O.meta.last_price_update;
   $("#status").innerHTML=`Données au ${fdate(O.today)}`+(lu?`, cours actualisés le ${fdate(lu.slice(0,10))} à ${E(lu.slice(11))}`:", cours jamais actualisés : utilise « Actualiser les cours »")+
-    `. <button class="link" onclick="jobOpen()">Dernière mise à jour des cours</button>. <button class="link" onclick="exportDialog()">Exporter</button>. <button class="link" onclick="tab('set');scrollTo(0,0)">Réglages</button>${O.meta.last_export?`. Dernier export le ${fdate(O.meta.last_export)}`:""}`;
+    `. <button class="link" onclick="jobOpen()">Dernière mise à jour des cours</button>. <span class="nar"><button class="link" onclick="expOpen()">Sauvegarde et téléphone</button>. </span><button class="link" onclick="tab('set');scrollTo(0,0)">Réglages</button>`;expState();
   $("#undo").innerHTML=O.undo?`<button class="link" onclick="undoOp()">Annuler</button> la dernière opération : ${txt(O.undo.label)} (${fdate(O.undo.at.slice(0,10))} à ${E(O.undo.at.slice(11))})`:"";
   todoList();
   const none=!O.accounts.length;$("#over0").classList.toggle("hide",!none);$("#over1").classList.toggle("hide",none);
@@ -1434,32 +1457,67 @@ function genPass(){const A="23456789abcdefghjkmnpqrstuvwxyz",r=crypto.getRandomV
   return Array.from(r,(x,i)=>(i&&i%5==0?"-":"")+A[x%A.length]).join("")}
 function download(text,name){const u=URL.createObjectURL(new Blob([text],{type:"application/json"})),a=document.createElement("a");
   a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-function exportDialog(){
+/* Panneau « Sauvegarde et téléphone ». Son contenu n'est créé qu'à l'ouverture et à la fin d'un export :
+   un rafraîchissement de la page n'efface pas une phrase de passe en cours de saisie. */
+const MOBILE="https://maxauvy.github.io/cairn/"; /* le QR code ci-dessous contient cette adresse : les changer ensemble */
+const QR='<svg viewBox="0 0 31 31" role="img" aria-label="QR code de la version mobile" shape-rendering="crispEdges"><path fill="#17201F" d="M1 1h7v1h-7zM10 1h1v1h-1zM14 1h1v1h-1zM17 1h5v1h-5zM23 1h7v1h-7zM1 2h1v1h-1zM7 2h1v1h-1zM9 2h1v1h-1zM11 2h2v1h-2zM15 2h3v1h-3zM19 2h2v1h-2zM23 2h1v1h-1zM29 2h1v1h-1zM1 3h1v1h-1zM3 3h3v1h-3zM7 3h1v1h-1zM11 3h5v1h-5zM17 3h1v1h-1zM19 3h3v1h-3zM23 3h1v1h-1zM25 3h3v1h-3zM29 3h1v1h-1zM1 4h1v1h-1zM3 4h3v1h-3zM7 4h1v1h-1zM10 4h2v1h-2zM14 4h3v1h-3zM19 4h2v1h-2zM23 4h1v1h-1zM25 4h3v1h-3zM29 4h1v1h-1zM1 5h1v1h-1zM3 5h3v1h-3zM7 5h1v1h-1zM9 5h5v1h-5zM15 5h1v1h-1zM18 5h3v1h-3zM23 5h1v1h-1zM25 5h3v1h-3zM29 5h1v1h-1zM1 6h1v1h-1zM7 6h1v1h-1zM13 6h2v1h-2zM18 6h1v1h-1zM20 6h2v1h-2zM23 6h1v1h-1zM29 6h1v1h-1zM1 7h7v1h-7zM9 7h1v1h-1zM11 7h1v1h-1zM13 7h1v1h-1zM15 7h1v1h-1zM17 7h1v1h-1zM19 7h1v1h-1zM21 7h1v1h-1zM23 7h7v1h-7zM11 8h5v1h-5zM17 8h5v1h-5zM1 9h1v1h-1zM3 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM10 9h1v1h-1zM13 9h1v1h-1zM15 9h2v1h-2zM18 9h1v1h-1zM25 9h1v1h-1zM28 9h1v1h-1zM2 10h4v1h-4zM10 10h2v1h-2zM13 10h1v1h-1zM15 10h2v1h-2zM21 10h1v1h-1zM23 10h1v1h-1zM26 10h1v1h-1zM29 10h1v1h-1zM1 11h3v1h-3zM6 11h2v1h-2zM9 11h1v1h-1zM11 11h2v1h-2zM14 11h1v1h-1zM18 11h1v1h-1zM21 11h5v1h-5zM27 11h3v1h-3zM1 12h2v1h-2zM4 12h3v1h-3zM8 12h2v1h-2zM16 12h1v1h-1zM18 12h3v1h-3zM24 12h1v1h-1zM28 12h1v1h-1zM1 13h3v1h-3zM5 13h1v1h-1zM7 13h1v1h-1zM13 13h1v1h-1zM17 13h7v1h-7zM26 13h1v1h-1zM28 13h2v1h-2zM1 14h1v1h-1zM4 14h2v1h-2zM8 14h2v1h-2zM11 14h1v1h-1zM14 14h1v1h-1zM16 14h2v1h-2zM21 14h1v1h-1zM23 14h1v1h-1zM26 14h1v1h-1zM29 14h1v1h-1zM2 15h6v1h-6zM12 15h1v1h-1zM15 15h4v1h-4zM21 15h3v1h-3zM25 15h2v1h-2zM28 15h2v1h-2zM1 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h5v1h-5zM14 16h2v1h-2zM17 16h10v1h-10zM28 16h1v1h-1zM2 17h2v1h-2zM5 17h1v1h-1zM7 17h2v1h-2zM10 17h2v1h-2zM13 17h1v1h-1zM15 17h4v1h-4zM22 17h3v1h-3zM26 17h1v1h-1zM28 17h2v1h-2zM2 18h1v1h-1zM4 18h1v1h-1zM9 18h1v1h-1zM11 18h1v1h-1zM15 18h2v1h-2zM18 18h1v1h-1zM21 18h1v1h-1zM23 18h1v1h-1zM26 18h2v1h-2zM29 18h1v1h-1zM1 19h1v1h-1zM3 19h7v1h-7zM11 19h1v1h-1zM13 19h2v1h-2zM18 19h2v1h-2zM24 19h2v1h-2zM28 19h2v1h-2zM2 20h1v1h-1zM5 20h1v1h-1zM8 20h3v1h-3zM13 20h1v1h-1zM17 20h4v1h-4zM24 20h1v1h-1zM26 20h1v1h-1zM28 20h1v1h-1zM1 21h1v1h-1zM4 21h2v1h-2zM7 21h2v1h-2zM10 21h4v1h-4zM16 21h3v1h-3zM20 21h6v1h-6zM9 22h3v1h-3zM14 22h1v1h-1zM18 22h1v1h-1zM20 22h2v1h-2zM25 22h1v1h-1zM27 22h3v1h-3zM1 23h7v1h-7zM11 23h3v1h-3zM15 23h1v1h-1zM17 23h1v1h-1zM19 23h3v1h-3zM23 23h1v1h-1zM25 23h2v1h-2zM28 23h2v1h-2zM1 24h1v1h-1zM7 24h1v1h-1zM13 24h3v1h-3zM17 24h3v1h-3zM21 24h1v1h-1zM25 24h2v1h-2zM28 24h1v1h-1zM1 25h1v1h-1zM3 25h3v1h-3zM7 25h1v1h-1zM9 25h2v1h-2zM12 25h2v1h-2zM15 25h4v1h-4zM21 25h5v1h-5zM29 25h1v1h-1zM1 26h1v1h-1zM3 26h3v1h-3zM7 26h1v1h-1zM11 26h5v1h-5zM17 26h1v1h-1zM21 26h2v1h-2zM24 26h2v1h-2zM27 26h3v1h-3zM1 27h1v1h-1zM3 27h3v1h-3zM7 27h1v1h-1zM9 27h1v1h-1zM13 27h2v1h-2zM17 27h1v1h-1zM19 27h3v1h-3zM24 27h3v1h-3zM29 27h1v1h-1zM1 28h1v1h-1zM7 28h1v1h-1zM10 28h2v1h-2zM18 28h4v1h-4zM23 28h1v1h-1zM28 28h1v1h-1zM1 29h7v1h-7zM9 29h2v1h-2zM14 29h2v1h-2zM18 29h1v1h-1zM20 29h2v1h-2zM24 29h1v1h-1zM28 29h2v1h-2z"/></svg>';
+function exportDue(){const X=O.meta.last_export;return O.accounts.length>0&&ageD(X||(O.history[0]||{date:O.today}).date)>(X?90:30)}
+const ago=d=>{const n=ageD(d);return n<1?"aujourd'hui":n<2?"hier":n<60?`il y a ${Math.floor(n)} jours`:`il y a ${Math.floor(n/30.44)} mois`};
+function expState(){
+  const X=O.meta.last_export,e=$("#bExpS"),due=exportDue();
+  e.textContent=due?(X?`à refaire, ${ago(X)}`:"à faire"):X?`fait ${ago(X)}`:"";e.classList.toggle("due",due);
+  $("#expSub").textContent=X?`Dernier export ${ago(X)}, le ${fdate(X)}`:"Aucun export noté"}
+let expBack=null;
+function expOpen(){
+  if($("#job").classList.contains("open"))$("#job").classList.remove("open");
+  if(!$("#exp").classList.contains("open")){expBack=document.activeElement;expForm()}
+  $("#exp").classList.add("open");($("#xP")||$("#expX")).focus({preventScroll:true})}
+function expClose(focus=true){
+  $("#exp").classList.remove("open");$("#expB").innerHTML=""; /* la phrase de passe ne reste pas dans la page */
+  if(focus)(expBack&&expBack.isConnected&&expBack!=document.body?expBack:$("#bExp")).focus({preventScroll:true})}
+function expForm(){
   const ok=!!(window.crypto&&crypto.subtle);
-  $("#opForm").innerHTML=`<h2>Exporter</h2>
-  <p class="sub">L'export est chiffré par une phrase de passe : sans elle, le fichier est illisible, même s'il passe par un cloud ou une messagerie. Il s'ouvre dans la version mobile et sert aussi de sauvegarde : la page Réglages le restaure avec la phrase de passe. Note-la (gestionnaire de mots de passe) : elle n'est enregistrée nulle part et ne peut pas être retrouvée.</p>
-  ${ok?`<div class="row"><label style="flex:1">Phrase de passe (12 caractères au moins)<input type="password" id="xP" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label>
-  <label style="flex:1">Confirmation<input type="password" id="xP2" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label></div>
-  <div class="row pwopt"><label class="chk"><input type="checkbox" id="xS"> Afficher les deux saisies</label><button class="link" type="button" id="xG">Proposer une phrase de passe</button></div>`
+  $("#expB").innerHTML=`<p class="lead">Un seul fichier contient tout. Il te sert de sauvegarde, et s'ouvre sur ton téléphone.</p>
+  ${ok?`<form id="xF"><label>Phrase de passe, 12 caractères au moins<input type="password" id="xP" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="xE"></label>
+  <label id="xL2">Encore une fois, pour éviter une faute de frappe<input type="password" id="xP2" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label>
+  <div class="opt"><label class="chk"><input type="checkbox" id="xS"> Afficher</label><button class="link" type="button" id="xG">Proposer une phrase</button></div>
+  <p class="hint hide" id="xK">Note-la avant d'exporter, par exemple dans ton gestionnaire de mots de passe. <button class="link" type="button" id="xPhr">Copier</button></p>
+  <p class="err" id="xE" role="alert"></p>
+  <button class="btn p big" id="xEnc">Exporter</button></form>`
   :`<p class="hint">Chiffrement indisponible dans ce navigateur : ouvre le tableau de bord à l'adresse 127.0.0.1 ou localhost.</p>`}
-  <div class="row">${ok?`<button class="btn p" id="xEnc" value="ok">Exporter chiffré</button>`:""}<button class="btn" value="cancel">Annuler</button></div>
-  <p class="note">Au besoin : <a class="link" href="/api/export" download id="xRaw">export sans chiffrement</a>, en JSON lisible. Garde-le hors des clouds non chiffrés.</p>`;
-  $("#dlg").showModal();
-  const done=()=>api("/api/exported",{}).then(load).catch(()=>toast("Export fait, mais sa date n'a pas pu être notée"));
-  $("#xRaw").onclick=()=>{$("#dlg").close();done()};
+  <details><summary>À quoi sert la phrase de passe ?</summary><p>Elle chiffre le fichier : sans elle, il est illisible, même s'il passe par un cloud ou une messagerie. Elle n'est enregistrée nulle part et ne peut pas être retrouvée. Il te la faudra pour ouvrir le fichier sur le téléphone, ou pour le restaurer depuis les Réglages.</p></details>
+  <details><summary>Exporter sans chiffrement</summary><p>Le fichier est lisible par n'importe qui. Garde-le hors des clouds non chiffrés.</p><p><a class="btn" href="/api/export" download id="xRaw">Exporter en clair</a></p></details>`;
+  $("#xRaw").onclick=()=>setTimeout(()=>expDone(null)); /* après le clic, pour ne pas retirer le lien avant le téléchargement */
   if(!ok)return;
-  const show=v=>{$("#xP").type=$("#xP2").type=v?"text":"password";$("#xS").checked=v};
+  const err=t=>$("#xE").textContent=t;
+  /* phrase affichée : elle se relit, la seconde saisie est inutile */
+  const show=v=>{$("#xP").type=v?"text":"password";$("#xS").checked=v;$("#xL2").classList.toggle("hide",v);err("")};
   $("#xS").onchange=e=>show(e.target.checked);
-  $("#xG").onclick=()=>{$("#xP").value=$("#xP2").value=genPass();show(true);$("#xP").select()};
-  $("#xEnc").onclick=async ev=>{ev.preventDefault();const p=$("#xP").value.trim(),b=ev.target;
-    if(p.length<12){toast("Phrase de passe trop courte : 12 caractères au moins");return}
-    if(p!=$("#xP2").value.trim()){toast("Les deux saisies diffèrent");return}
+  $("#xP").oninput=$("#xP2").oninput=()=>err("");
+  $("#xG").onclick=()=>{$("#xP").value=genPass();$("#xP2").value="";show(true);$("#xK").classList.remove("hide");$("#xP").select()};
+  $("#xPhr").onclick=async e=>{try{await navigator.clipboard.writeText($("#xP").value.trim());e.target.textContent="Copiée"}catch(x){$("#xP").select();err("Copie refusée par le navigateur : copie la phrase à la main.")}};
+  $("#xF").onsubmit=async ev=>{ev.preventDefault();const f=ev.target,p=$("#xP").value.trim(),b=$("#xEnc");
+    if(p.length<12){err("Trop courte : il faut 12 caractères au moins.");$("#xP").focus();return}
+    if(!$("#xS").checked&&p!=$("#xP2").value.trim()){err("Les deux saisies sont différentes.");$("#xP2").focus();return}
     b.disabled=true;b.textContent="Chiffrement…";
     try{const r=await fetch("/api/export");if(!r.ok)throw new Error("HTTP "+r.status);
-      download(await encryptExport(await r.text(),p),`export-cairn-${O.today}-chiffre.json`);
-      $("#dlg").close();toast("Export chiffré téléchargé : ouvre-le dans la version mobile avec ta phrase de passe");done()}
-    catch(e){toast("Erreur : "+e.message)}finally{b.disabled=false;b.textContent="Exporter chiffré"}};
+      const name=`export-cairn-${O.today}-chiffre.json`,data=await encryptExport(await r.text(),p);
+      if(!f.isConnected)return; /* panneau fermé entre-temps : rien à télécharger */
+      download(data,name);expDone(name)}
+    catch(e){if(f.isConnected){err("L'export a échoué : "+e.message);b.disabled=false;b.textContent="Exporter"}}};
 }
+/* Fichier parti en téléchargement (name : null s'il est en clair) : la suite, sur le téléphone ou pour le mettre à l'abri. */
+function expDone(name){
+  $("#expB").innerHTML=`<div class="file"><b>${name?"Export chiffré téléchargé":"Export en clair téléchargé"}</b>${name?E(name):"Lisible par n'importe qui : évite de l'envoyer par messagerie."}</div>
+  <ol><li><h3>Envoie-le sur ton téléphone</h3><p>Par AirDrop, iCloud Drive ou un câble. Il est dans le dossier de téléchargement de ton navigateur.</p></li>
+  <li><h3>Ouvre la version mobile</h3><div class="qr">${QR}<p>Scanne ce code avec l'appareil photo, ou va sur <a href="${MOBILE}" target="_blank" rel="noopener noreferrer">${MOBILE.replace(/^https:\/\/|\/$/g,"")}</a>.</p></div></li>
+  <li><h3>Choisis le fichier</h3><p>« Ouvrir un export Cairn »${name?", puis saisis ta phrase de passe":""}.</p></li></ol>
+  <p class="sub">Pour qu'il serve de sauvegarde, garde aussi ce fichier ailleurs que sur cet ordinateur : disque externe ou cloud.</p>
+  <p><button class="btn" type="button" id="xAgain">Faire un autre export</button></p>`;
+  $("#expB").scrollTop=0;$("#expT").focus({preventScroll:true});
+  $("#xAgain").onclick=()=>{expForm();($("#xP")||$("#expX")).focus()};
+  api("/api/exported",{}).then(load).catch(()=>toast("Export fait, mais sa date n'a pas pu être notée"))}
+$("#bExp").onclick=expOpen;$("#expX").onclick=()=>expClose();
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function decryptExport(j,pass){
   if(!(window.crypto&&crypto.subtle))throw new Error("déchiffrement indisponible dans ce navigateur : ouvre le tableau de bord à l'adresse 127.0.0.1 ou localhost");
@@ -1473,7 +1531,7 @@ let setN=0;
 async function setTab(){
   const n=++setN,X=O.meta.last_export;
   $("#sLast").innerHTML=(X?`Dernier export le ${fdate(X)}.`:"Aucun export noté.")+" Un export contient tout : garde-le ailleurs que sur cet ordinateur. Il s'ouvre aussi dans la version mobile.";
-  $("#sExp").onclick=exportDialog;$("#sPick").onclick=()=>$("#sFile").click();
+  $("#sExp").onclick=expOpen;$("#sPick").onclick=()=>$("#sFile").click();
   $("#sFile").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)restoreFile(f)};
   const L=[["Cibles par classe","Allocation","alloc"],["Épargne de précaution, horizon, concentration","Repères","rep"],["Rendements supposés, inflation, objectif","Projection","proj"],["Impôts, plafonds et garanties","Fiscalité","tax","xPar"]];
   $("#sLinks").innerHTML=L.map(([w,p],i)=>`<li><span>${w}</span><button class="btn" data-sl="${i}">${p}</button></li>`).join("");
@@ -1885,10 +1943,10 @@ function taxTab(){
   $("#xSum").textContent=`tranche à ${fr(S.tmi)} %, versements PER ${S.per_deducted?"déduits":"non déduits"}`;
   $("#xForm").innerHTML=`<label class="w">Tranche marginale d'imposition (%)<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
   <label class="w">Versements PER déduits du revenu<select id="xD"><option value="1" ${S.per_deducted?"selected":""}>oui</option><option value="0" ${S.per_deducted?"":"selected"}>non</option></select></label>
-  <label class="chk w"><input type="checkbox" id="xC" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>`;
+  <label class="chk w"><input type="checkbox" id="xCopy" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>`;
   const rates={ps:"Prélèvements sociaux (%)",ps_av:"… sur assurance-vie (%)",ps_immo:"… sur immobilier (%)",pfu_ir:"Impôt flat tax (%)",av_ir_8y:"Impôt assurance-vie > 8 ans (%)",av_premium_cap:"Assurance-vie : seuil du taux réduit (€ versés)",av_ir_8y_high:"Assurance-vie : impôt au-delà du seuil (%)",av_abatt:"Abattement assurance-vie (€)",immo_ir:"Impôt plus-value immobilière (%)"};
   $("#xRates").innerHTML=Object.entries(rates).map(([k,l])=>`<label>${l}<input data-x="${k}" value="${fr(S[k])}" inputmode="decimal"></label>`).join("");
-  $("#xC").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
+  $("#xCopy").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
   $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"});
   document.querySelectorAll("[data-x]").forEach(i=>{i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value});if(i.dataset.x==was)i.focus({preventScroll:true})});
   $("#xLim").innerHTML=Object.entries(LIMITS).map(([k,l])=>`<label>${l}<input data-lim="${k}" value="${fr(O.settings.limits[k])}" inputmode="decimal"></label>`).join("");
@@ -2244,7 +2302,7 @@ function findAll(txt){
       ["Actualiser les cours",lu?`Dernière fois le ${fdate(lu.slice(0,10))} à ${lu.slice(11)}`:"Jamais actualisés","","prix",startJob],["Saisir un cours","Pour un seul actif","","operation prix",()=>opDialog("setprice")],
       ["Nouvel actif","Fonds, action, produit structuré…","","ajouter creer",()=>opDialog("addasset")],["Nouveau compte","PEA, assurance-vie, livret…","","ajouter creer",()=>opDialog("addaccount")],
       ["Ajouter un bien","Immobilier","","nouveau maison appartement",()=>{tab("immo");propDialog()}],["Ajouter un crédit","Immobilier","","nouveau pret emprunt",()=>{tab("immo");loanDialog()}],
-      ...(O.undo?[["Annuler la dernière opération",hid(O.undo.label),"","defaire",undoOp]]:[]),["Simuler un retrait","Impôt et reste, compte par compte","","retirer argent besoin fiscalite",()=>{tab("tax");$("#wd").scrollIntoView();$("#wdA").focus({preventScroll:true})}],["Exporter les données","Fichier de sauvegarde ou version mobile","","telecharger sauvegarde",exportDialog],[HIDE?"Afficher les montants":"Masquer les montants","","","cacher discret oeil",hideToggle],["Journal d'actualisation","","","cours",jobOpen]]],
+      ...(O.undo?[["Annuler la dernière opération",hid(O.undo.label),"","defaire",undoOp]]:[]),["Simuler un retrait","Impôt et reste, compte par compte","","retirer argent besoin fiscalite",()=>{tab("tax");$("#wd").scrollIntoView();$("#wdA").focus({preventScroll:true})}],["Exporter les données","Sauvegarde et téléphone","","telecharger sauvegarde mobile iphone",expOpen],[HIDE?"Afficher les montants":"Masquer les montants","","","cacher discret oeil",hideToggle],["Journal d'actualisation","","","cours",jobOpen]]],
     ["Comptes",byValue().map(a=>[a.name,[KIND[a.kind]||a.kind,a.avail].filter(Boolean).join(", "),eur(a.value),`${a.kind} ${a.institution||""}`,()=>goAcc(a.id)]).concat(O.closed.map(a=>[a.name,`clôturé le ${fdate(a.closed)}`,"",a.kind,()=>goAcc(a.id)]))],
     ["Actifs",A.assets.map(a=>{const h=O.accounts.filter(c=>c.positions.some(p=>p.asset==a.id)).map(c=>c.name);
       return[a.name,[a.cls,h.length?"dans "+h.join(", "):"non détenu"].join(", "),a.price==null?"":a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price)+" €",a.isin||"",()=>{AF="all";AQ=a.name;OPEN.add("a"+a.id);tab("assets");assets();scrollTo(0,0)}]})],
@@ -2278,7 +2336,7 @@ const MAC=/Mac|iPhone|iPad/.test(navigator.platform);$("#bFind kbd").textContent
 addEventListener("keydown",e=>{if((MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=="k"){e.preventDefault();$("#find").open?$("#find").close():findOpen()}});
 /* ---------- actualisation : tâche de fond côté serveur, suivie ici ---------- */
 let J=null,jobT=null;
-function jobOpen(){const d=$("#job");d.classList.add("open");renderJob();if(!J)poll();$("#jobX").focus()}
+function jobOpen(){expClose(false);const d=$("#job");d.classList.add("open");renderJob();if(!J)poll();$("#jobX").focus()}
 function jobClose(){$("#job").classList.remove("open");$("#bRefresh").focus()}
 const pl=(n,w)=>`${n} ${w}${n>1?"s":""}`;
 /* cours et variations restent lisibles quand les montants sont masqués ; l'effet en euros, non */
@@ -2387,10 +2445,11 @@ async function poll(){
     else if(was){$("#job .dbody").scrollTop=0;if(!$("#job").classList.contains("open"))toast(J.error?"Mise à jour interrompue : "+J.error:summary(J.result));await load()}}
   catch(e){jobT=setTimeout(poll,2000)}
 }
-async function startJob(){$("#job").classList.add("open");try{J=await api("/api/refresh",{});renderJob();poll()}catch(e){toast("Erreur : "+e.message)}}
+async function startJob(){expClose(false);$("#job").classList.add("open");try{J=await api("/api/refresh",{});renderJob();poll()}catch(e){toast("Erreur : "+e.message)}}
 $("#bRefresh").onclick=()=>J&&J.running?jobOpen():startJob();
 $("#jobX").onclick=jobClose;
 addEventListener("keydown",e=>{if(e.key=="Escape"&&$("#job").classList.contains("open")&&!$("#dlg").open)jobClose()});
+addEventListener("keydown",e=>{if(e.key=="Escape"&&$("#exp").classList.contains("open")&&!$("#dlg").open&&!$("#find").open)expClose()});
 poll();
 load().then(route).catch(e=>toast("Erreur de chargement : "+e.message));
 </script>
