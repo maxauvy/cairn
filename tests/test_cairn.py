@@ -2269,6 +2269,62 @@ class Actualisation(unittest.TestCase):
         b = c.job_status()["items"][1]
         self.assertEqual((b["state"], b["after"]["price"] * b["after"]["qty"]), ("ok", b["before"]["price"] * b["before"]["qty"]))
 
+    def test_auto_export(self):
+        """Fichier chiffré réécrit après chaque mise à jour ; phrase de passe au trousseau (simulé ici), jamais sur le disque."""
+        c = load_cairn()
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        c.DB, c.ICLOUD = os.path.join(d, "cairn.db"), os.path.join(d, "icloud")
+        os.mkdir(c.ICLOUD)
+        ring, pw, logs = {}, "une phrase à garder", []
+        conn = c.connect()
+        self.addCleanup(conn.close)
+        read = lambda p: open(p, encoding="utf-8").read()
+        on = lambda **k: c.auto_enable(conn, pw, **k)
+        with mock.patch.multiple(c, keychain_get=lambda: ring.get("p"), keychain_set=lambda p: ring.update(p=p), keychain_delete=ring.clear,
+                                 SECURITY=sys.executable), mock.patch.object(c.sys, "platform", "darwin"):
+            self.assertFalse(c.auto_status()["on"])
+            for bad, folder in (("court", None), (pw, "relatif"), (pw, os.path.join(d, "absent", "sous"))):
+                with self.assertRaises(ValueError):
+                    c.auto_enable(conn, bad, folder)
+            os.mkdir(os.path.join(d, "autre"))
+            other = os.path.join(d, "autre", "Cairn.json")
+            with open(other, "w") as f:
+                f.write("{}")
+            with self.assertRaises(ValueError):  # un fichier étranger n'est jamais écrasé, même si on confirme
+                on(folder=os.path.dirname(other), replace=True)
+            self.assertEqual((ring, c.auto_config(), read(other)), ({}, None, "{}"))
+            with mock.patch.object(c.os, "replace", side_effect=PermissionError), self.assertRaisesRegex(ValueError, "refuse l'accès"):
+                on()
+            self.assertEqual((ring, c.auto_config(), os.listdir(os.path.join(c.ICLOUD, "Cairn"))), ({}, None, []))
+
+            self.assertEqual(on(), {})
+            path = os.path.join(c.ICLOUD, "Cairn", "Cairn.json")
+            self.assertEqual(json.loads(c.decrypt_export(json.loads(read(path)), pw))["format"], c.FORMAT)
+            st = c.auto_status()
+            self.assertEqual((st["on"], st["folder"], st["cloud"], st["error"]), (True, "iCloud Drive › Cairn", True, None))
+            self.assertNotIn(pw, read(c._auto_path()) + read(path))
+            self.assertNotIn("icloud", json.dumps(c.export_data(conn)))
+            self.assertEqual(conn.execute("SELECT value FROM meta WHERE key='last_export'").fetchone()[0], c.today())
+
+            log = lambda m, level="info", **k: logs.append((level, m))
+            before = read(path)
+            with mock.patch.object(c, "update_benchmark", lambda *a: None):
+                c.update_all(log)
+                self.assertNotEqual(read(path), before)
+                self.assertTrue(any(l == "ok" and "iCloud Drive › Cairn" in m for l, m in logs), logs)
+                ring.clear()  # échec : la mise à jour aboutit, l'erreur est gardée, le dernier fichier aussi
+                before = read(path)
+                self.assertIn("prices", c.update_all(log))
+            self.assertIn("trousseau", c.auto_status()["error"])
+            self.assertEqual((logs[-1][0], read(path)), ("fail", before))
+
+            c.auto_disable()
+            self.assertEqual((c.auto_config(), os.path.exists(path)), (None, True))
+            self.assertIn("exists", on())  # un export déjà là : confirmation demandée, rien n'est écrit
+            self.assertEqual((ring, read(path)), ({}, before))
+            self.assertEqual(on(replace=True), {})
+
     def test_background_job_logs_steps_and_keeps_db_writable(self):
         d = tempfile.mkdtemp(); db = os.path.join(d, "p.db")
         run(db, "init", EX)

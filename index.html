@@ -486,7 +486,8 @@ dialog .row:last-of-type{margin:20px 0 0}
 #exp h3{margin:0 0 4px;font-size:16px}#exp .qr{display:flex;gap:18px;align-items:center;margin-top:12px}#exp .qr svg{flex:none;width:132px;height:132px;border-radius:12px;background:#fff}#exp .qr p{margin:0}
 #exp ol{list-style:none;counter-reset:e;margin:22px 0;padding:0}#exp ol li{counter-increment:e;position:relative;padding:0 0 22px 42px;font-size:15px}#exp ol li p{margin:0;font-size:14px;color:var(--mut)}
 #exp ol li::before{content:counter(e);position:absolute;left:0;top:-3px;width:28px;height:28px;border-radius:50%;background:var(--sunk);font-weight:600;font-size:14px;line-height:28px;text-align:center}
-#exp .file{padding:14px 16px;border-radius:var(--r-m);background:var(--sunk);font-size:14px;overflow-wrap:anywhere}#exp .file b{display:block;font-size:15px}
+#exp .file{padding:14px 16px;border-radius:var(--r-m);background:var(--sunk);font-size:14px;overflow-wrap:anywhere}#exp .file b{display:block;font-size:15px}#exp .file p{margin:4px 0 12px}#exp .file.auto{margin-bottom:22px}
+#exp .file.bad{background:var(--warn-bg)}#exp .file.bad p{margin-bottom:8px}
 /* un galet se pose tous les quelques cours reçus ; dessous, sa trace en transparence */
 #jobTop{flex:none;padding:0 22px 14px;text-align:center}#jobTop:empty{display:none}
 #jobTop .pile{position:relative;height:166px;width:190px;margin:0 auto 12px}
@@ -866,7 +867,8 @@ function todos(){
   if(RA.due)add(2,"rates:"+RA.change,RA.due=="year"?`Barème à vérifier pour ${RA.change.slice(0,4)}`:"Livrets réglementés : taux et plafonds à vérifier",RA.due=="year"?`Impôts, plafonds et garanties ont été vérifiés le ${fdate(RA.checked)}. Contrôle-les, puis confirme.`:`Ils ont pu changer le ${fdate(RA.change)}.`,"Voir le barème","tax",null,"xPar");
   /* export : le seul fichier qui survive à la perte de l'ordinateur ; au tout début, on laisse un mois */
   const X=O.meta.last_export;
-  if(exportDue())add(2,"backup:"+(X||""),X?"Sauvegarde à refaire":"Aucune sauvegarde notée",`${X?`Dernier export le ${fdate(X)}.`:"Cairn n'a pas de trace d'un export."} Les copies automatiques sont sur cet ordinateur : garde aussi un export ailleurs.`,"Exporter","export");
+  if(O.auto.on&&O.auto.error)add(2,"auto:"+O.auto.error,"Export automatique en échec",E(O.auto.error)+".","Voir l'export","export");
+  else if(exportDue())add(2,"backup:"+(X||""),X?"Sauvegarde à refaire":"Aucune sauvegarde notée",`${X?`Dernier export le ${fdate(X)}.`:"Cairn n'a pas de trace d'un export."} Les copies automatiques sont sur cet ordinateur : garde aussi un export ailleurs.`,"Exporter","export");
   const old=O.wealth.properties.filter(p=>p.stale).map(p=>p.name);
   if(old.length)add(3,"immo:"+old.join(),old.length>1?`${old.length} biens à réestimer`:`${old[0]} : valeur à réestimer`,`${old.length>1?names(old)+" : dernière":"Dernière"} estimation il y a plus d'un an.`,old.length>1?"Voir les biens":"Voir le bien","immo");
   const CE=O.benchmarks.ceilings;
@@ -1443,7 +1445,8 @@ function termsDialog(a){
     await sendDlg($("#kOk"),{type:"editasset",asset:a.id,terms},"Conditions enregistrées")};
 }
 /* Export chiffré pour la version mobile : PBKDF2-SHA256 puis AES-256-GCM (WebCrypto), dans ce navigateur.
-   Même format que celui que mobile/app.js déchiffre : ne modifier l'un sans l'autre. Le serveur ne voit jamais la phrase de passe. */
+   Même format que celui que mobile/app.js déchiffre : ne modifier l'un sans l'autre. Le serveur ne voit pas la phrase de passe,
+   sauf pour l'export automatique : il la range dans le trousseau de macOS et chiffre lui-même. */
 const ENC_FORMAT="cairn-chiffre",ENC_ITER=600000;
 const b64=u=>{let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
 async function encryptExport(text,pass){
@@ -1465,7 +1468,8 @@ function exportDue(){const X=O.meta.last_export;return O.accounts.length>0&&ageD
 const ago=d=>{const n=ageD(d);return n<1?"aujourd'hui":n<2?"hier":n<60?`il y a ${Math.floor(n)} jours`:`il y a ${Math.floor(n/30.44)} mois`};
 function expState(){
   const X=O.meta.last_export,e=$("#bExpS"),due=exportDue();
-  e.textContent=due?(X?`à refaire, ${ago(X)}`:"à faire"):X?`fait ${ago(X)}`:"";e.classList.toggle("due",due);
+  const bad=O.auto.on&&O.auto.error;
+  e.textContent=bad?"automatique, en échec":due?(X?`à refaire, ${ago(X)}`:"à faire"):X?`fait ${ago(X)}`:"";e.classList.toggle("due",!!bad||due);
   $("#expSub").textContent=X?`Dernier export ${ago(X)}, le ${fdate(X)}`:"Aucun export noté"}
 let expBack=null;
 function expOpen(){
@@ -1475,21 +1479,15 @@ function expOpen(){
 function expClose(focus=true){
   $("#exp").classList.remove("open");$("#expB").innerHTML=""; /* la phrase de passe ne reste pas dans la page */
   if(focus)(expBack&&expBack.isConnected&&expBack!=document.body?expBack:$("#bExp")).focus({preventScroll:true})}
-function expForm(){
-  const ok=!!(window.crypto&&crypto.subtle);
-  $("#expB").innerHTML=`<p class="lead">Un seul fichier contient tout. Il te sert de sauvegarde, et s'ouvre sur ton téléphone.</p>
-  ${ok?`<form id="xF"><label>Phrase de passe, 12 caractères au moins<input type="password" id="xP" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="xE"></label>
+/* Champs de la phrase de passe, communs à l'export à la main et à l'export automatique. go(phrase, formulaire, erreur) fait l'export. */
+const passForm=(go,extra="")=>`<form id="xF"><label>Phrase de passe, 12 caractères au moins<input type="password" id="xP" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="xE"></label>
   <label id="xL2">Encore une fois, pour éviter une faute de frappe<input type="password" id="xP2" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label>
   <div class="opt"><label class="chk"><input type="checkbox" id="xS"> Afficher</label><button class="link" type="button" id="xG">Proposer une phrase</button></div>
   <p class="hint hide" id="xK">Note-la avant d'exporter, par exemple dans ton gestionnaire de mots de passe. <button class="link" type="button" id="xPhr">Copier</button></p>
-  <p class="err" id="xE" role="alert"></p>
-  <button class="btn p big" id="xEnc">Exporter</button></form>`
-  :`<p class="hint">Chiffrement indisponible dans ce navigateur : ouvre le tableau de bord à l'adresse 127.0.0.1 ou localhost.</p>`}
-  <details><summary>À quoi sert la phrase de passe ?</summary><p>Elle chiffre le fichier : sans elle, il est illisible, même s'il passe par un cloud ou une messagerie. Elle n'est enregistrée nulle part et ne peut pas être retrouvée. Il te la faudra pour ouvrir le fichier sur le téléphone, ou pour le restaurer depuis les Réglages.</p></details>
-  <details><summary>Exporter sans chiffrement</summary><p>Le fichier est lisible par n'importe qui. Garde-le hors des clouds non chiffrés.</p><p><a class="btn" href="/api/export" download id="xRaw">Exporter en clair</a></p></details>`;
-  $("#xRaw").onclick=()=>setTimeout(()=>expDone(null)); /* après le clic, pour ne pas retirer le lien avant le téléchargement */
-  if(!ok)return;
-  const err=t=>$("#xE").textContent=t;
+  ${extra}<p class="err" id="xE" role="alert"></p>
+  <button class="btn p big" id="xEnc">${go}</button></form>`;
+function passWire(go){
+  const err=t=>$("#xE").textContent=t,label=$("#xEnc").textContent;
   /* phrase affichée : elle se relit, la seconde saisie est inutile */
   const show=v=>{$("#xP").type=v?"text":"password";$("#xS").checked=v;$("#xL2").classList.toggle("hide",v);err("")};
   $("#xS").onchange=e=>show(e.target.checked);
@@ -1500,12 +1498,66 @@ function expForm(){
     if(p.length<12){err("Trop courte : il faut 12 caractères au moins.");$("#xP").focus();return}
     if(!$("#xS").checked&&p!=$("#xP2").value.trim()){err("Les deux saisies sont différentes.");$("#xP2").focus();return}
     b.disabled=true;b.textContent="Chiffrement…";
-    try{const r=await fetch("/api/export");if(!r.ok)throw new Error("HTTP "+r.status);
-      const name=`export-cairn-${O.today}-chiffre.json`,data=await encryptExport(await r.text(),p);
-      if(!f.isConnected)return; /* panneau fermé entre-temps : rien à télécharger */
-      download(data,name);expDone(name)}
-    catch(e){if(f.isConnected){err("L'export a échoué : "+e.message);b.disabled=false;b.textContent="Exporter"}}};
+    try{await go(p,f)}catch(e){if(f.isConnected)err("L'export a échoué : "+e.message)}
+    if(f.isConnected){b.disabled=false;b.textContent=b.dataset.t||label}}}
+function expForm(manual=false){
+  const ok=!!(window.crypto&&crypto.subtle),A=O.auto;
+  if(A.on&&!manual)return autoView();
+  $("#expB").innerHTML=`${A.on?`<p><button class="link" type="button" id="xBack">Revenir à l'export automatique</button></p>`:""}<p class="lead">Un seul fichier contient tout. Il te sert de sauvegarde, et s'ouvre sur ton téléphone.</p>
+  ${ok?passForm("Exporter"):`<p class="hint">Chiffrement indisponible dans ce navigateur : ouvre le tableau de bord à l'adresse 127.0.0.1 ou localhost.</p>`}
+  ${A.available&&!A.on?`<div class="file auto"><b>Export automatique</b><p>Cairn peut déposer ce fichier dans ${A.icloud?"iCloud Drive":"un dossier"} après chaque mise à jour des cours${A.icloud?" : ton téléphone l'y retrouve, sans rien envoyer":""}.</p><button class="btn" type="button" id="xAuto">Le mettre en place</button></div>`:""}
+  <details><summary>À quoi sert la phrase de passe ?</summary><p>Elle chiffre le fichier : sans elle, il est illisible, même s'il passe par un cloud ou une messagerie. Cairn ne l'enregistre pas et ne peut pas la retrouver. Il te la faudra pour ouvrir le fichier sur le téléphone, ou pour le restaurer depuis les Réglages.</p></details>
+  <details><summary>Exporter sans chiffrement</summary><p>Le fichier est lisible par n'importe qui. Garde-le hors des clouds non chiffrés.</p><p><a class="btn" href="/api/export" download id="xRaw">Exporter en clair</a></p></details>`;
+  $("#expB").scrollTop=0;
+  $("#xRaw").onclick=()=>setTimeout(()=>expDone(null)); /* après le clic, pour ne pas retirer le lien avant le téléchargement */
+  if($("#xBack"))$("#xBack").onclick=()=>{autoView();$("#expT").focus()};
+  if($("#xAuto"))$("#xAuto").onclick=autoForm;
+  if(ok)passWire(async(p,f)=>{const r=await fetch("/api/export");if(!r.ok)throw new Error("HTTP "+r.status);
+    const name=`export-cairn-${O.today}-chiffre.json`,data=await encryptExport(await r.text(),p);
+    if(!f.isConnected)return; /* panneau fermé entre-temps : rien à télécharger */
+    download(data,name);expDone(name)});
 }
+/* Export automatique : le serveur écrit le fichier chiffré, toujours sous le même nom, après chaque mise à jour des cours. */
+function autoForm(){
+  const ic=O.auto.icloud;let replace=false;
+  $("#expB").innerHTML=`<p><button class="link" type="button" id="xHand">Revenir à l'export à la main</button></p>
+  <p class="lead">Après chaque mise à jour des cours, Cairn réécrit le même fichier chiffré, ${E(O.auto.file)}, ${ic?"dans iCloud Drive":"dans le dossier de ton choix"}.</p>
+  ${passForm("Activer et exporter",`<div id="xDir">${ic?`<div class="opt"><span>Dossier : iCloud Drive › Cairn</span><button class="link" type="button" id="xCh">Changer</button></div>`:""}<label class="${ic?"hide":""}" id="xDL">Chemin du dossier<input id="xFold" placeholder="~/Documents/Cairn" autocomplete="off" spellcheck="false" autocapitalize="off"></label></div>`)}
+  <p class="sub">La phrase de passe sera gardée dans le trousseau de ce Mac. Une personne qui a accès à ta session pourrait l'y lire. Note-la aussi ailleurs : sans elle, le fichier ne s'ouvre pas sur un autre ordinateur.</p>`;
+  $("#expB").scrollTop=0;$("#xP").focus({preventScroll:true});
+  $("#xHand").onclick=()=>{expForm();($("#xP")||$("#expX")).focus()};
+  const again=()=>{replace=false;delete $("#xEnc").dataset.t;$("#xEnc").textContent="Activer et exporter"};
+  if(ic)$("#xCh").onclick=()=>{$("#xDL").classList.remove("hide");$("#xCh").parentNode.remove();$("#xFold").value="~/Documents/Cairn";$("#xFold").select();again()};
+  $("#xFold").oninput=()=>{$("#xE").textContent="";if(replace)again()};
+  passWire(async(p,f)=>{
+    const folder=$("#xDL").classList.contains("hide")?"":$("#xFold").value.trim();
+    if(!folder&&!ic)throw new Error("indique un dossier");
+    const r=await api("/api/autoexport",{action:"on",pass:p,folder,replace});
+    if(r.exists){if(f.isConnected){replace=true;$("#xEnc").dataset.t="Remplacer et activer";$("#xE").textContent=`${r.folder} contient déjà un export du ${fdate(r.exists)}. Il sera remplacé.`}return}
+    await load();if(f.isConnected){autoView(true);$("#expT").focus({preventScroll:true})}else toast("Export automatique activé")})}
+function autoView(fresh=false){
+  const A=O.auto,when=A.last?`${ago(A.last.slice(0,10))} à ${E(A.last.slice(11))}`:"";
+  $("#expB").innerHTML=`<div class="file${A.error?" bad":""}"><b>${A.error?"Le dernier export automatique a échoué":"Export automatique activé"}</b>${A.error?`<p>${E(A.error)}.</p>`:""}
+    ${E(A.folder)} › ${E(A.file)}<br>${A.error?"Dernier réussi":"Écrit"} ${when}</div>
+  <p style="margin-top:14px">Le fichier est réécrit après chaque mise à jour des cours.</p>
+  <p class="err" id="xAE" role="alert"></p>
+  <button class="btn p big" type="button" id="xRun">Exporter maintenant</button>
+  <details${fresh?" open":""} style="margin-top:22px"><summary>L'ouvrir sur le téléphone</summary>
+  <ol><li><h3>Ouvre la version mobile</h3><div class="qr">${QR}<p>Scanne ce code avec l'appareil photo, ou va sur <a href="${MOBILE}" target="_blank" rel="noopener noreferrer">${MOBILE.replace(/^https:\/\/|\/$/g,"")}</a>.</p></div></li>
+  <li><h3>Choisis le fichier</h3><p>« Ouvrir un export Cairn », puis ${A.cloud?`${E(A.folder)} › ${E(A.file)}`:`le fichier ${E(A.file)}, une fois envoyé sur le téléphone`}. Saisis ensuite ta phrase de passe.</p></li>
+  <li><h3>Pour mettre à jour</h3><p>Rouvre le même fichier depuis le menu « … ». La page mobile ne le relit pas toute seule.</p></li></ol></details>
+  <details><summary>Télécharger un fichier à part</summary><p>Pour une copie sur un disque externe, par exemple, avec la phrase de passe de ton choix.</p><p><button class="btn" type="button" id="xMan">Exporter à la main</button></p></details>
+  <details><summary>Arrêter l'export automatique</summary><p>Cairn oubliera le dossier et retirera la phrase de passe du trousseau. Le fichier déjà écrit reste où il est.</p><p><button class="btn" type="button" id="xOff">Arrêter</button></p></details>`;
+  $("#expB").scrollTop=0;
+  const act=(b,a,busy,done)=>b.onclick=async()=>{const t=b.textContent;b.disabled=true;b.textContent=busy;$("#xAE").textContent="";
+    let e=null;try{await api("/api/autoexport",{action:a})}catch(x){e=x}
+    await load().catch(()=>{});
+    if(!b.isConnected){if(e)toast("Erreur : "+e.message);return}
+    if(e&&!O.auto.error){b.disabled=false;b.textContent=t;$("#xAE").textContent=e.message;return}
+    done();if(!e)toast(a=="run"?"Export écrit":"Export automatique arrêté")};
+  act($("#xRun"),"run","Chiffrement…",()=>{autoView();$("#xRun").focus({preventScroll:true})});
+  act($("#xOff"),"off","Arrêt…",()=>{expForm();$("#expT").focus()});
+  $("#xMan").onclick=()=>{expForm(true);($("#xP")||$("#expX")).focus()}}
 /* Fichier parti en téléchargement (name : null s'il est en clair) : la suite, sur le téléphone ou pour le mettre à l'abri. */
 function expDone(name){
   $("#expB").innerHTML=`<div class="file"><b>${name?"Export chiffré téléchargé":"Export en clair téléchargé"}</b>${name?E(name):"Lisible par n'importe qui : évite de l'envoyer par messagerie."}</div>
@@ -1515,7 +1567,7 @@ function expDone(name){
   <p class="sub">Pour qu'il serve de sauvegarde, garde aussi ce fichier ailleurs que sur cet ordinateur : disque externe ou cloud.</p>
   <p><button class="btn" type="button" id="xAgain">Faire un autre export</button></p>`;
   $("#expB").scrollTop=0;$("#expT").focus({preventScroll:true});
-  $("#xAgain").onclick=()=>{expForm();($("#xP")||$("#expX")).focus()};
+  $("#xAgain").onclick=()=>{expForm(true);($("#xP")||$("#expX")).focus()};
   api("/api/exported",{}).then(load).catch(()=>toast("Export fait, mais sa date n'a pas pu être notée"))}
 $("#bExp").onclick=expOpen;$("#expX").onclick=()=>expClose();
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));

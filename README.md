@@ -45,6 +45,7 @@ Python 3.8+, aucune dépendance à installer.
 - [Produits structurés](#produits-structurés)
 - [Échéances et calendrier fiscal](#échéances-et-calendrier-fiscal)
 - [Import / export](#import--export)
+- [Export automatique (Mac)](#export-automatique-mac)
 - [Version mobile (lecture seule)](#version-mobile-lecture-seule)
 - [Règles de calcul](#règles-de-calcul) · [Limites](#limites) · [Tests](#tests) · [Sécurité](#sécurité) · [Licence](#licence)
 
@@ -273,10 +274,19 @@ Avant chaque opération (sauf les réglages d'allocation, de projection et de fi
 
 ### Chiffrement
 
-PBKDF2-SHA256 (600 000 itérations, sel aléatoire) puis AES-256-GCM, qui détecte aussi toute modification du fichier. Phrase de passe de 12 caractères au moins, débarrassée des espaces de début et de fin ; elle n'est enregistrée nulle part : perdue, l'export est illisible. Le même format est produit par `export --encrypt` et par le tableau de bord, et lu par `import` et par la version mobile.
+PBKDF2-SHA256 (600 000 itérations, sel aléatoire) puis AES-256-GCM, qui détecte aussi toute modification du fichier. Phrase de passe de 12 caractères au moins, débarrassée des espaces de début et de fin ; elle n'est enregistrée nulle part, sauf dans le trousseau de macOS si tu actives l'[export automatique](#export-automatique-mac) : perdue, l'export est illisible. Le même format est produit par `export --encrypt` et par le tableau de bord, et lu par `import` et par la version mobile.
 
-- Tableau de bord et version mobile : WebCrypto, le chiffrement natif du navigateur. Le serveur Python ne voit jamais la phrase de passe.
+- Tableau de bord et version mobile : WebCrypto, le chiffrement natif du navigateur. Le serveur Python ne voit pas la phrase de passe, sauf pour l'export automatique.
 - `./cairn` : la bibliothèque standard de Python n'a pas AES ; il est implémenté dans `cairn.py` d'après sa spécification (FIPS-197, NIST SP 800-38D), vérifié par les vecteurs de test officiels et par un aller-retour avec WebCrypto (`tests/test_cairn.py`). Environ 1 s par Mo d'export.
+
+## Export automatique (Mac)
+
+« Sauvegarde et téléphone », puis « Le mettre en place » : après chaque mise à jour des cours (tableau de bord ou `./cairn update`), Cairn réécrit le même fichier chiffré, `Cairn.json`, dans `iCloud Drive/Cairn` ou dans le dossier de ton choix. « Exporter maintenant » le réécrit à la demande. Sur le téléphone, rouvre ce fichier dans la version mobile pour voir les derniers chiffres.
+
+- **Phrase de passe** : gardée dans le trousseau de macOS, jamais dans la base ni dans le réglage. Tout programme lancé dans ta session peut l'y lire, comme il peut déjà lire la base, qui n'est pas chiffrée. Note-la aussi ailleurs : sans elle, le fichier ne s'ouvre pas sur un autre ordinateur.
+- **Réglage** : dans `cairn-export-auto.json`, à côté de la base ; il est propre à cet ordinateur, donc ni exporté ni restauré.
+- **Échec** (dossier supprimé, accès refusé par macOS, trousseau verrouillé dans une tâche planifiée) : la mise à jour des cours aboutit quand même, et l'échec est signalé dans « À traiter » et dans le menu.
+- **Arrêter** : dans le même panneau. La phrase de passe est retirée du trousseau, le fichier déjà écrit reste.
 
 ## Version mobile (lecture seule)
 
