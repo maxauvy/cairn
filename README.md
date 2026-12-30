@@ -14,6 +14,7 @@ Cairn suit tes placements (PEA, PER, assurance-vie, SCPI, livrets, comptes à te
 <!--
 Pour refaire la capture : base d'exemple dans un fichier à part (CAIRN_DB=…), puis
 `CAIRN_MOCK=1 CAIRN_TODAY=<date> python3 cairn.py update` une fois par semaine sur un an pour l'historique,
+`export` vers un fichier temporaire (sinon un rappel de sauvegarde décale la page),
 `serve` sur cette base, et Chrome headless à 1400×1478, échelle 2, réduit à 1920 px de large
 (--blink-settings=preferredColorScheme=1 pour le clair, 0 pour le sombre).
 -->
