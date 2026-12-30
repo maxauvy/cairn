@@ -90,7 +90,8 @@ Le menu donne accès à toutes les pages, en trois groupes : **Mon patrimoine** 
 
 - **Masquer les montants** : le bouton œil, à côté du nom, remplace les euros et les nombres de parts par des points ; les pourcentages et les cours restent lisibles. Le choix est gardé dans ce navigateur. Les montants saisis dans une fenêtre d'opération restent visibles.
 - **Variation sur 30 jours** : sous le patrimoine, ce que tu as versé est séparé de ce que les placements ont gagné ou perdu. Si un mouvement plus ancien a été ajouté ou corrigé entre-temps, seul le total est affiché.
-- **Réglages** : le bouton à côté de l'œil, ou le lien en bas de page. On y exporte, on y restaure un export (chiffré ou non) ou une des copies automatiques. Cairn compare d'abord les données actuelles et celles à restaurer, puis copie la base avant de la remplacer.
+- **Sauvegarde et téléphone** : dans le menu, avec l'ancienneté du dernier export (en orange s'il est à refaire : plus de 90 jours, ou aucun au bout de 30). Le panneau demande une phrase de passe, télécharge un fichier chiffré, puis montre comment l'ouvrir sur le téléphone, avec un QR code vers la version mobile.
+- **Réglages** : le bouton à côté de l'œil, ou le lien en bas de page. On y restaure un export (chiffré ou non) ou une des copies automatiques. Cairn compare d'abord les données actuelles et celles à restaurer, puis copie la base avant de la remplacer.
 - **Rechercher** : ⌘K (Ctrl K hors Mac), ou le bouton du menu, ouvre une page, un compte, un actif ou un bien, et lance une action. Une phrase ouvre la saisie préremplie : « versement 200 pea », « retrait 1 250,50 livret », « dividende 12 pea », « cours scpi 205 ». Rien n'est enregistré sans validation.
 - **Opérations** : bouton « + Opération » (versement, retrait, revenu perçu, cours manuel, nouvel actif, nouveau compte). Pour un mouvement, un revenu ou un cours, un aperçu montre avant d'enregistrer la valeur du compte, des supports touchés et du patrimoine. Il est calculé sur une copie de la base en mémoire, avec les mêmes règles que l'enregistrement, et signale sans bloquer un montant déjà saisi à trois jours près, un plafond dépassé ou un cours inhabituel. Un retrait au prorata prend dans les supports, puis dans les liquidités. Un retrait supérieur à ce que contient le compte, ou l'actif choisi, est refusé : si la valeur a changé depuis, saisis d'abord un relevé.
 - **Annuler** : la dernière opération est rappelée sous l'en-tête, avec un lien « Annuler » ; on peut remonter ainsi les 50 dernières, une par une (réglages compris). Seules les valeurs changées par l'opération sont rétablies : les cours reçus depuis sont gardés. Si ces valeurs ont changé entre-temps (parts achetées par un versement récurrent, par exemple), l'annulation est refusée et rien n'est modifié. La photo du jour est refaite, pas celles des jours précédents. L'annulation ne s'annule pas, mais une copie de la base est faite avant.
@@ -249,8 +250,8 @@ Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` a
 
 | Commande | Effet |
 |---|---|
-| `export [fichier]` | écrit toute la base en JSON (par défaut `data/export-AAAA-MM-JJ.json`) ; aussi par « Exporter » → « export sans chiffrement » dans le tableau de bord |
-| `export --encrypt [fichier]` | idem, chiffré par une phrase de passe (par défaut `data/export-AAAA-MM-JJ-chiffre.json`) ; même fichier que « Exporter chiffré » du tableau de bord |
+| `export [fichier]` | écrit toute la base en JSON (par défaut `data/export-AAAA-MM-JJ.json`) ; aussi par « Sauvegarde et téléphone » → « Exporter sans chiffrement » dans le tableau de bord |
+| `export --encrypt [fichier]` | idem, chiffré par une phrase de passe (par défaut `data/export-AAAA-MM-JJ-chiffre.json`) ; même fichier que « Exporter » du tableau de bord |
 | `import fichier` | charge un export (chiffré ou non) ou un seed dans une base **vide** ; refuse sinon |
 | `import fichier --replace` | remplace la base ; copie `.bak-<date>` faite avant |
 
@@ -281,8 +282,8 @@ PBKDF2-SHA256 (600 000 itérations, sel aléatoire) puis AES-256-GCM, qui détec
 
 [maxauvy.github.io/cairn](https://maxauvy.github.io/cairn/) affiche un export sur le téléphone : patrimoine, biens et crédits, points « À traiter », courbe et projection avec les jalons, valeur face aux versements, répartition et son évolution par enveloppe, comptes et supports (établissement, titulaire, plafond, garantie), allocation et tolérance, repères (épargne de précaution, horizon, concentration, plafonds, garanties), fiscalité, calendrier, variation sur 30 jours, bilan annuel et simulation de retraite (réglée sur l'ordinateur). Le cairn de l'accueil se touche ou se parcourt du doigt : chaque pierre est une classe, une enveloppe ou une disponibilité, de surface proportionnelle au montant ; avec un bien immobilier, les placements sont posés sur un rocher dont la part enterrée est ce qui reste dû à la banque. La courbe porte un galet à chaque date à venir ; « Versé » ouvre le gain ou la perte par rapport aux versements et la valeur par enveloppe ; « Performance » trace tes placements face à l'indice ; le calendrier montre le chemin déjà fait vers chaque date. L'œil, en haut, masque les montants. Rien ne s'y modifie : les réglages (cibles, dépenses, année du besoin…) se font sur l'ordinateur.
 
-1. Sur l'ordinateur : « Exporter » en bas du tableau de bord, puis « Exporter chiffré » avec une phrase de passe (12 caractères au moins, ou « Proposer une phrase de passe »).
-2. Envoyer le fichier sur le téléphone (AirDrop, iCloud Drive, câble…) et l'ouvrir dans la page avec « Ouvrir un export Cairn », puis saisir la phrase de passe.
+1. Sur l'ordinateur : « Sauvegarde et téléphone » dans le menu, une phrase de passe (12 caractères au moins, ou « Proposer une phrase »), puis « Exporter ».
+2. Envoyer le fichier sur le téléphone (AirDrop, iCloud Drive, câble…), scanner le QR code affiché pour aller sur la page, et l'y ouvrir avec « Ouvrir un export Cairn », puis saisir la phrase de passe.
 3. Pour mettre à jour : refaire un export et l'ouvrir à la place (menu « … »).
 
 - **Chiffrement** : voir [Chiffrement](#chiffrement). `./cairn export --encrypt` produit aussi un fichier lisible par la version mobile. Phrase de passe perdue : il suffit de refaire un export avec une nouvelle.

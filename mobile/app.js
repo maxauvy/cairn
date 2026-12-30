@@ -1,6 +1,6 @@
-/* Cairn mobile : lecteur en lecture seule d'un export Cairn (python3 cairn.py export, ou « Exporter » dans le tableau de bord).
+/* Cairn mobile : lecteur en lecture seule d'un export Cairn (python3 cairn.py export, ou « Sauvegarde et téléphone » dans le tableau de bord).
    L'export porte sous "view" le tableau de bord déjà calculé par le desktop (build() dans cairn.py) : rien n'est recalculé ici.
-   Export chiffré (« Exporter chiffré » du tableau de bord) : gardé chiffré dans localStorage, déchiffré à l'ouverture avec la
+   Export chiffré (« Sauvegarde et téléphone » du tableau de bord) : gardé chiffré dans localStorage, déchiffré à l'ouverture avec la
    phrase de passe ; le contenu déchiffré ne vit que dans sessionStorage (effacé à la fermeture de l'onglet ou de l'app).
    Export en clair : gardé tel quel dans localStorage. La page ne fait aucune requête hors de son propre site. */
 "use strict";
@@ -244,7 +244,7 @@ function welcome() {
   <h1>Cairn</h1>
   <p class="lead">Ton patrimoine, dans la poche</p>
   <ol>
-    <li>Sur l'ordinateur, dans Cairn : « Exporter chiffré ».</li>
+    <li>Sur l'ordinateur, dans Cairn : « Sauvegarde et téléphone ».</li>
     <li>Envoie le fichier ici, par AirDrop ou iCloud Drive.</li>
     <li>Ouvre-le et saisis ta phrase de passe.</li>
   </ol>
