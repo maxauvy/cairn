@@ -4005,6 +4005,35 @@ def bind(port, strict):
     sys.exit("Aucun port libre de %d à %d : choisis-en un avec --port ou CAIRN_PORT." % (port, port + PORT_TRIES - 1))
 
 
+LOGO = (  # trois galets en demi-blocs, comme docs/marque/symbole.svg ; les deux premières lignes sont la pierre ocre
+    "       ▄█████▄",
+    "       ▀████▀▀",
+    "         ▄▄▄▄▄▄▄▄▄",
+    "      ████████████▀",
+    "       ▀▀▀▀▀▀▀▀",
+    "  ▄▄▄████████████▄▄▄",
+    " ████████████████████",
+    "   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀",
+)
+
+
+def logo(out):
+    """Logo à afficher au lancement ; vide si la sortie n'est pas un terminal assez large ou ne sait pas l'écrire."""
+    if not out.isatty() or os.environ.get("TERM") == "dumb" or shutil.get_terminal_size().columns < 60:
+        return ""
+    try:
+        "".join(LOGO).encode(out.encoding or "ascii")
+    except (UnicodeEncodeError, LookupError):
+        return ""
+    # couleurs parmi les 256 : lisibles sur fond clair ou sombre, et le Terminal de macOS n'a pas toujours les autres
+    color = not os.environ.get("NO_COLOR") and (os.name != "nt" or "WT_SESSION" in os.environ)
+    paint = lambda code, s: "\033[%sm%s\033[0m" % (code, s) if color else s
+    side = {3: paint("1", "Cairn"), 4: "Ton patrimoine, pierre par pierre."}
+    return "\n".join([""] + [
+        ("  " + paint("38;5;172" if i < 2 else "38;5;29", s.ljust(24) if i in side else s) + side.get(i, ""))
+        for i, s in enumerate(LOGO)] + ["", ""])
+
+
 def serve(port=None, open_browser=True):
     srv = bind(port or PORT, strict=port is not None)  # --port explicite : ce port ou rien (aperçu de Claude)
     conn = connect()
@@ -4012,6 +4041,7 @@ def serve(port=None, open_browser=True):
     snapshot(conn)
     conn.close()
     url = "http://127.0.0.1:%d" % srv.server_address[1]
+    print(logo(sys.stdout), end="")
     print("Tableau de bord : %s   (Ctrl+C pour arrêter)" % url)
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()

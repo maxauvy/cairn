@@ -1,5 +1,6 @@
 """Tests sans réseau : python3 -m unittest discover -s tests"""
 import contextlib, http.client, importlib.util, io, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples", "exemple.json")
@@ -2436,6 +2437,25 @@ class LigneDeCommande(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.d)
+
+    def test_logo(self):
+        class Out(io.StringIO):
+            encoding, tty = "utf-8", True
+            isatty = lambda self: self.tty
+        def logo(env=(), **attrs):
+            out = Out()
+            for k, v in attrs.items():
+                setattr(out, k, v)
+            with mock.patch.dict(os.environ, dict({"TERM": "xterm", "COLUMNS": "80", "WT_SESSION": "1"}, **dict(env))):
+                if "NO_COLOR" not in dict(env):
+                    os.environ.pop("NO_COLOR", None)
+                return load_cairn().logo(out)
+        self.assertIn("\033[38;5;172m", logo())
+        plain = logo({"NO_COLOR": "1"})
+        self.assertNotIn("\033", plain)
+        self.assertIn("Cairn", plain)
+        self.assertLessEqual(max(map(len, plain.split("\n"))), 60)
+        self.assertEqual([logo(tty=False), logo(encoding="ascii"), logo({"TERM": "dumb"}), logo({"COLUMNS": "40"})], [""] * 4)
 
     def test_help(self):
         general = run(self.db, "--help")
