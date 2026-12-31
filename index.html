@@ -924,7 +924,7 @@ function kpis(){
   const g=O.tracked_gain,w=O.wealth,T=perfOf(null),go=(t,l)=>`<a href="#${t}" onclick="tab('${t}');return false">${l}</a>`;
   /* variation sur ~30 jours, d'après les photos du patrimoine : versements et gains séparés quand c'est possible */
   const M=O.month,d=M&&M.delta,P=M&&M.split,big=x=>Math.abs(x)>=1;
-  const parts=P?[big(P.deposits)&&`${sEur(P.deposits)} ${P.deposits>0?"versés":"retirés"}`,`${sEur(big(P.gain)?P.gain:0)} de ${P.gain<=-1?"pertes":"gains"}`,
+  const parts=P?[big(P.deposits)&&`${wEur(P.deposits)} ${P.deposits>0?"versés":"retirés"}`,`${wEur(big(P.gain)?P.gain:0)} de ${P.gain<=-1?"pertes":"gains"}`,
     big(P.paid_out)&&`${sEur(-P.paid_out)} de revenus sortis`,big(P.other)&&`${sEur(P.other)} sur les livrets et autres comptes`].filter(Boolean).join(", "):"versements compris";
   const fig=(l,v,s,c="",ti="")=>`<div><dt${ti?` title="${ti}"`:""}>${l}</dt><dd class="${c}">${v}<span>${s}</span></dd></div>`;
   $("#kpis").innerHTML=`<div class="l">${w.any?"Patrimoine net":"Patrimoine"}</div><div class="v">${eur(w.any?w.net:O.total,0)}</div>`+
@@ -2018,6 +2018,8 @@ function taxTab(){
 const LIMITS={livretA:"Livret A",ldds:"LDDS",lep:"LEP",enfant:"Livret Enfant",pea:"PEA (versements)",peapme:"PEA + PEA-PME",g_depots:"Garantie des dépôts",g_livrets:"Garantie Livret A, LDDS, LEP",g_titres:"Garantie des titres",g_fgap:"Garantie des assurances"},lim=k=>eur(O.settings.limits[k],0);
 
 /* ---------- performance face au Livret A et à un ETF Monde, et frais ---------- */
+/* montant suivi de « retirés » ou « pertes » : le mot dit déjà le sens, pas de signe moins */
+const wEur=x=>x<0?eur(-x,0):sEur(x);
 const sEur=x=>(x>0?"+":x<0?"−":"")+eur(Math.abs(x),0),pc2f=x=>x.toLocaleString("fr-FR",{maximumFractionDigits:2})+" %";
 /* Périodes comparées par le serveur (compare.periods) : une année, ou null depuis l'ouverture des comptes. */
 let PER="all";try{PER=localStorage.getItem("cairn.per")||"all"}catch(e){}
@@ -2071,7 +2073,7 @@ function yearTab(){
   $("#yBy").querySelectorAll("button").forEach(b=>b.onclick=()=>{pick(b.dataset.y);$(`#yBy [data-y="${YR}"]`).focus({preventScroll:true})});
   const g=y.gain??y.since,net=y.deposits-y.withdrawals;
   $("#yTot").innerHTML=`<div class="l">${y.gain!=null||g==null?`Gains de ${y.year}`:`Gains cumulés fin ${y.year}`}${y.partial?", année en cours":""}${y.est?" "+est:""}</div><div class="v ${g==null?"":sg(g)}"${g==null?' style="font-size:34px;line-height:1.4"':""}>${g==null?"inconnus":sEur(g)}</div>
-    <div class="parts">${y.gain!=null?`${eur(y.start,0)} au départ, ${sEur(net)} ${net<0?"retirés":"versés"} et ${sEur(y.gain)} de ${y.gain<0?"pertes":"gains"}${Math.abs(y.start+net+y.gain-y.end)>=1?`, moins ${eur(y.start+net+y.gain-y.end,0)} de revenus sortis des comptes`:""} : ${eur(y.end,0)} ${end}.${perfOf(y.year)?` Sur un Livret A, le même argent aurait rapporté ${sEur(perfOf(y.year).livret.gain)}.`:""}`:
+    <div class="parts">${y.gain!=null?`${eur(y.start,0)} au départ, ${wEur(net)} ${net<0?"retirés":"versés"} et ${wEur(y.gain)} de ${y.gain<0?"pertes":"gains"}${Math.abs(y.start+net+y.gain-y.end)>=1?`, moins ${eur(y.start+net+y.gain-y.end,0)} de revenus sortis des comptes`:""} : ${eur(y.end,0)} ${end}.${perfOf(y.year)?` Sur un Livret A, le même argent aurait rapporté ${sEur(perfOf(y.year).livret.gain)}.`:""}`:
       g!=null?`Depuis l'ouverture des comptes : leur valeur au 31 décembre ${y.year-1} n'est pas connue.`:"La valeur de tes comptes à cette époque n'est pas connue."}</div>`;
   const st=(l,v,n="",c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}<span>${n}</span></dd></div>`;
   $("#yStats").innerHTML=st("Versé",eur(y.deposits,0),y.withdrawals?`et ${eur(y.withdrawals,0)} retirés`:"aucun retrait")+st("Performance",y.rate==null?"—":pct(y.rate),"gains rapportés au capital moyen placé",y.rate==null?"":sg(y.rate))+
