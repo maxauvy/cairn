@@ -399,7 +399,7 @@ function homeState() {
 function month30() {
   const M = O.month, P = M && M.split, big = x => Math.abs(x) >= 1;
   if (!M || !(big(M.delta) || P && (big(P.gain) || big(P.deposits)))) return "";
-  const parts = P ? [big(P.deposits) && `${seur(P.deposits)} ${P.deposits > 0 ? "versés" : "retirés"}`, `${big(P.gain) ? seur(P.gain) : eur(0)} de ${P.gain <= -1 ? "pertes" : "gains"}`,
+  const parts = P ? [big(P.deposits) && `${P.deposits < 0 ? eur(-P.deposits) : seur(P.deposits)} ${P.deposits > 0 ? "versés" : "retirés"}`, `${big(P.gain) ? P.gain < 0 ? eur(-P.gain) : seur(P.gain) : eur(0)} de ${P.gain <= -1 ? "pertes" : "gains"}`,
     big(P.paid_out) && `${seur(-P.paid_out)} de revenus sortis`, big(P.other) && `${seur(P.other)} sur les livrets et autres comptes`].filter(Boolean).join(", ") : "versements compris";
   return `<p class="m30">${wealth() ? "Placements : " : ""}${seur(M.delta)} sur 30 jours${P ? " : " : ", "}${parts}</p>`;
 }
