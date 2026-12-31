@@ -1053,7 +1053,7 @@ def settle_buys(conn, log=_nolog):
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
     try:
-        pending, lines = pending_buys(conn), []  # relu : une opération a pu passer pendant les requêtes
+        pending, redone = pending_buys(conn), {}  # relu : une opération a pu passer pendant les requêtes
         for acct, buys in pending.items():
             name, shift, left = conn.execute("SELECT name FROM accounts WHERE id=?", (acct,)).fetchone()["name"], 0.0, []
             for b in buys:
@@ -1079,8 +1079,7 @@ def settle_buys(conn, log=_nolog):
                     if p or q:
                         conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (acct, b["asset"], q, cost))
                 if price and abs(price / b["price"] - 1) > 1e-6:
-                    lines.append("%s : versement du %s investi au cours de ce jour-là, %s au lieu de %s" % (
-                        name, fr_date(b["date"]), fmt_eur(price), fmt_eur(b["price"])))
+                    redone.setdefault(name, []).append(b["date"])
                 b.update(price=new, qty=qty)
                 # clôture pas encore publiée (versement du jour, valeur liquidative tardive) : on réessaiera
                 if not price and b["tries"] < BUY_TRIES and (not rows or (D(today()) - D(b["date"])).days <= STALE_DAYS):
@@ -1093,9 +1092,11 @@ def settle_buys(conn, log=_nolog):
     except Exception:
         conn.rollback()
         raise
-    for x in lines:
-        log(x, "ok")
-    return len(lines)
+    for name, days in redone.items():  # une ligne par compte : un versement peut acheter des dizaines de supports
+        due = [fr_date(d) for d in sorted(set(days))]
+        log("%s : %d achat%s au cours du jour du versement (%s)" % (
+            name, len(days), "s refaits" if len(days) > 1 else " refait", ", ".join(due) if len(due) < 4 else "du %s au %s" % (due[0], due[-1])), "ok")
+    return sum(map(len, redone.values()))
 
 
 def process_recurring(conn, upto=None, log=_nolog):
