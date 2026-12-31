@@ -992,6 +992,8 @@ Promise.all([document.fonts.load("500 14px Geologica"),document.fonts.load("14px
 const mi=s=>{const[y,m,d]=s.split("-").map(Number);return y*12+m-1+((d||15)-1)/30.4};
 const kfmt=v=>HIDE?DOTS:Math.abs(v)>=1e6?(v/1e6).toLocaleString("fr-FR",{maximumFractionDigits:2})+" M€":(v/1000).toLocaleString("fr-FR",{maximumFractionDigits:1})+" k€";
 const mlabel=t=>new Date(Math.floor(t/12),Math.floor(t%12),15).toLocaleDateString("fr-FR",{month:"short",year:"numeric"});
+/* tronçons d'une courbe, relevés ou estimés : un segment est estimé si l'un de ses bouts l'est */
+const runs=P=>{const r=[];for(let i=1;i<P.length;i++){const e=!!(P[i-1].est||P[i].est),l=r[r.length-1];l&&l.e==e?l.j=i:r.push({i:i-1,j:i,e})}return r};
 function prof(){
   const H=O.history,P=O.projection,c=$("#cH"),tip=$("#tip"),C=(P&&P.curve)||[];
   const maxY=Math.floor((C.length-1)/12);
@@ -1003,7 +1005,7 @@ function prof(){
   if(!past&&!HZ){c.classList.add("hide");$("#hKey").innerHTML=$("#hMs").innerHTML=$("#hSub").textContent="";tip.style.display="none";
     $("#hNote").textContent="La courbe se construit au fil des jours : une photo du patrimoine est enregistrée à chaque ouverture ou actualisation.";return}
   c.classList.remove("hide");
-  const PH=past?H.map(h=>({t:mi(h.date),v:h.total,inv:h.tracked_invested,d:h.date})):[];
+  const PH=past?H.map(h=>({t:mi(h.date),v:h.total,inv:h.tracked_invested,d:h.date,est:h.est})):[],gaps=PH.some(p=>p.est);
   const F=HZ?C.slice(0,HZ*12+1).map((r,m)=>({t:now+m,v:r[1],lo:r[2],hi:r[3],k:r[0]})):[];
   const t0=past?Math.min(PH[0].t,now):now,t1=HZ?now+HZ*12:Math.max(PH[PH.length-1].t,t0+1);
   const goalLine=HZ&&P.goal&&!P.goal_real,spread=+String(O.settings.projection.spread??0).replace(",",".");
@@ -1012,6 +1014,7 @@ function prof(){
   const hasInv=PH.some(p=>p.inv);
   /* légende et note */
   const k=[`<span><i></i>${O.wealth.any?"placements (hors immobilier et crédits)":"patrimoine"}</span>`];
+  if(gaps)k.push(`<span><i style="border-top-style:dashed"></i>période sans photo, estimée</span>`);
   if(hasInv)k.push(`<span><i class="d"></i>versé sur les investissements</span>`);
   if(HZ){k.push(`<span><i style="border-top-style:dashed"></i>projection</span>`);if(spread)k.push(`<span><i class="f"></i>fourchette ± ${fr(spread)} points</span>`)}
   if(goalLine)k.push(`<span><i class="g" style="border-top-style:dotted"></i>objectif</span>`);
@@ -1019,7 +1022,7 @@ function prof(){
   const end=F[F.length-1];
   $("#hSub").textContent=end?`${eur(end.v,0)} en ${new Date(Math.floor(end.t/12),Math.floor(end.t%12),15).toLocaleDateString("fr-FR",{month:"long",year:"numeric"})} si tes hypothèses se vérifient`:"Ce qui a été parcouru jusqu'ici";
   $("#hKey").innerHTML=k.join("");
-  $("#hNote").innerHTML=(past?`${H.length} relevés depuis le ${fdate(H[0].date)}.`:"La courbe passée se construit au fil des jours.")+
+  $("#hNote").innerHTML=(past?`${H.filter(h=>!h.est).length} relevés depuis le ${fdate(H[0].date)}.${gaps?" Entre deux relevés éloignés, la valeur est estimée d'après les cours passés.":""}`:"La courbe passée se construit au fil des jours.")+
     (HZ?` Projection selon les hypothèses de l'onglet <a href="#proj" onclick="tab('proj');return false" style="color:inherit">Projection</a> : ce n'est pas une prévision.`:"");
   /* dimensions et échelles */
   const dpr=window.devicePixelRatio||1,W=c.clientWidth,Hh=c.clientHeight;if(!W)return;
@@ -1062,7 +1065,7 @@ function prof(){
     /* passé */
     if(past){const g=x.createLinearGradient(0,pt,0,Hh-pb);g.addColorStop(0,acc+"44");g.addColorStop(1,acc+"00");
       x.beginPath();PH.forEach((p,i)=>i?x.lineTo(X(p.t),Y(p.v)):x.moveTo(X(p.t),Y(p.v)));x.lineTo(X(PH[PH.length-1].t),Hh-pb);x.lineTo(X(PH[0].t),Hh-pb);x.closePath();x.fillStyle=g;x.fill();
-      x.beginPath();PH.forEach((p,i)=>i?x.lineTo(X(p.t),Y(p.v)):x.moveTo(X(p.t),Y(p.v)));x.strokeStyle=acc;x.lineWidth=2.5;x.lineJoin="round";x.stroke();
+      x.strokeStyle=acc;x.lineWidth=2.5;x.lineJoin="round";runs(PH).forEach(r=>{x.setLineDash(r.e?[7,5]:[]);x.beginPath();for(let i=r.i;i<=r.j;i++)i>r.i?x.lineTo(X(PH[i].t),Y(PH[i].v)):x.moveTo(X(PH[i].t),Y(PH[i].v));x.stroke()});x.setLineDash([]);
       if(hasInv){x.setLineDash([4,4]);x.beginPath();let s=0;PH.forEach(p=>{if(!p.inv)return;s++?x.lineTo(X(p.t),Y(p.inv)):x.moveTo(X(p.t),Y(p.inv))});x.strokeStyle=mut;x.lineWidth=1.5;x.stroke();x.setLineDash([])}}
     if(F.length){x.setLineDash([7,5]);x.beginPath();F.forEach((p,i)=>i?x.lineTo(X(p.t),Y(p.v)):x.moveTo(X(p.t),Y(p.v)));x.strokeStyle=acc;x.lineWidth=2;x.stroke();x.setLineDash([])}
     /* montants, sous leur ligne, détourés du fond */
@@ -1088,7 +1091,7 @@ function prof(){
     if(hov!=null){const p=pts[hov],px=X(p.t),py=Y(p.v);x.strokeStyle=mut;x.lineWidth=1;x.beginPath();x.moveTo(px,pt);x.lineTo(px,Hh-pb);x.stroke();
       x.beginPath();x.arc(px,py,4.5,0,7);x.fillStyle=acc;x.fill();x.lineWidth=2;x.strokeStyle=bg;x.stroke();
       tip.style.display="block";tip.style.left=Math.min(Math.max(px,100),W-100)+"px";tip.style.top=py+"px";
-      tip.innerHTML=p.kind=="past"?`<b>${eur(p.v,0)}</b>${fdate(p.d)}${p.inv?`<br>versé : ${eur(p.inv,0)}`:""}`:
+      tip.innerHTML=p.kind=="past"?`<b>${eur(p.v,0)}</b>${fdate(p.d)}${p.est?", estimé":""}${p.inv?`<br>versé : ${eur(p.inv,0)}`:""}`:
         `<b>${eur(p.v,0)}</b>${mlabel(p.t)}, projection<br>entre ${eur(p.lo,0)} et ${eur(p.hi,0)}`}
     else if(hm!=null){const l=lab[hm];tip.style.display="block";tip.style.left=Math.min(Math.max(l.x,100),W-100)+"px";tip.style.top=l.y-8+"px";
       tip.innerHTML=`<b>${E(l.name)}</b>${E(l.ev)}<br>${l.when}`}
@@ -2104,19 +2107,19 @@ function evFrame(P,series,H,n=4){
   return {X,Y,hits,svg,x0:0,x1:W};
 }
 function evoCards(){
-  const V=O.evolution,all=V.points,est=all.some(p=>p.est),L=all[all.length-1];
+  const V=O.evolution,all=V.points,est=all.some(p=>p.est),L=all[all.length-1],back=!!V.info,gaps=all.some((p,i)=>p.est&&all.slice(0,i).some(q=>!q.est));
   const from=new Date(O.today+"T12:00");from.setFullYear(from.getFullYear()-1);
   const long=all.length&&new Date(all[0].date+"T12:00")<from,P=long&&EVH=="1"?all.filter(p=>new Date(p.date+"T12:00")>=from):all;
   const hz=long?[["1","1 an"],["0","Tout"]].map(([v,l])=>`<button data-ev="${v}" class="${v==EVH?"on":""}" aria-pressed="${v==EVH}">${l}</button>`).join(""):"";
   $("#t_perf .evhz").innerHTML=hz;$("#t_perf .evhz").classList.toggle("hide",!hz);
-  const go=evBusy?`<span class="spin" aria-hidden="true"></span>Reconstitution en cours…`:`<button class="link" data-eg>Recalculer</button> · <button class="link" data-ex>Effacer l'estimation</button>`;
+  const go=evBusy?`<span class="spin" aria-hidden="true"></span>Reconstitution en cours…`:`${back?'<button class="link" data-eg>Recalculer</button> · ':""}<button class="link" data-ex>Effacer l'estimation</button>`;
   if(!L){$("#evSub").textContent="Aucun compte de placement avec des versements datés.";$("#evKey").innerHTML=$("#evChart").innerHTML=$("#evGain").innerHTML=$("#evNote").innerHTML=$("#evStart").innerHTML=$("#evKind").innerHTML=$("#kList").innerHTML="";$("#kindCard").classList.add("hide");return}
   const gain=L.value+L.paid-L.invested;
   $("#evSub").innerHTML=`Tous tes placements, hors livrets et espèces : <b>${eur(L.value,0)}</b> pour ${eur(L.invested,0)} versés, soit <b class="${sg(gain)}">${sEur(gain)}</b>${L.paid?`, revenus versés hors des comptes compris`:""}.`;
   const miss=(V.info&&V.info.missing)||[];
-  $("#evNote").innerHTML=(est?`En pointillés : estimation du ${fdate(V.info.at)}, d'après tes versements, les cours passés et ta composition actuelle ; les arbitrages passés n'y sont pas. `+(miss.length?`Sans cours passés, tracés en ligne droite : ${E(miss.join(", "))}. `:""):
-    "")+(est?go:"");
-  $("#evStart").innerHTML=est?"":`<p>${all.length>1?"Le passé d'avant ces relevés n'est pas connu, mais Cairn peut l'estimer":"La courbe se construit au fil des jours, mais Cairn peut aussi estimer le passé"} d'après tes versements et les cours en ligne.</p><button class="btn p" data-eg ${evBusy?"disabled":""}>${evBusy?'<span class="spin" aria-hidden="true"></span>Reconstitution en cours…':"Reconstituer le passé"}</button><small>Une quinzaine de secondes. Seuls les ISIN et les dates sont envoyés&nbsp;; tes relevés ne changent pas, et l'estimation s'efface d'un clic.</small>`;
+  $("#evNote").innerHTML=(est&&back?`En pointillés : estimation du ${fdate(V.info.at)}, d'après tes versements, les cours passés et ta composition actuelle ; les arbitrages passés n'y sont pas. `+(miss.length?`Sans cours passés, tracés en ligne droite : ${E(miss.join(", "))}. `:""):
+    "")+(gaps?`${back?"Les":"En pointillés : les"} périodes de plus de 7 jours sans photo sont estimées entre deux relevés, d'après les cours passés. `:"")+(est?go:"");
+  $("#evStart").innerHTML=est&&back?"":`<p>${all.length>1?"Le passé d'avant ces relevés n'est pas connu, mais Cairn peut l'estimer":"La courbe se construit au fil des jours, mais Cairn peut aussi estimer le passé"} d'après tes versements et les cours en ligne.</p><button class="btn p" data-eg ${evBusy?"disabled":""}>${evBusy?'<span class="spin" aria-hidden="true"></span>Reconstitution en cours…':"Reconstituer le passé"}</button><small>Une quinzaine de secondes. Seuls les ISIN et les dates sont envoyés&nbsp;; tes relevés ne changent pas, et l'estimation s'efface d'un clic.</small>`;
   const two=P.length>1;
   $("#evKey").innerHTML=two?(P.some(p=>p.est)?`<span><i style="border-top-style:dashed"></i>valeur estimée</span>`:"")+(P.filter(p=>!p.est).length>1?`<span><i></i>valeur relevée</span>`:"")+`<span><i style="border-color:var(--ref)"></i>versé</span><span><i class="sw" style="opacity:.35"></i>au-dessus des versements</span><span><i class="sw t" style="opacity:.35"></i>en dessous</span>`:"";
   if(!two)$("#evChart").innerHTML=$("#evGain").innerHTML="";
@@ -2127,8 +2130,8 @@ function evoCards(){
       if(da*db<0){const f=da/(da-db),xm=x0+(x1-x0)*f,ym=Y(a.value+(b.value-a.value)*f);poly([[x0,Y(a.value)],[xm,ym],[x0,Y(a.invested)]],da>0);poly([[xm,ym],[x1,Y(b.value)],[x1,Y(b.invested)]],db>0)}
       else poly([[x0,Y(a.value)],[x1,Y(b.value)],[x1,Y(b.invested)],[x0,Y(a.invested)]],da+db>=0)}
     s=`<g opacity=".3">${s}</g>`;
-    const line=(pts,c,w,d)=>pts.length>1?`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${pts.join(" ")}"/>`:"",at=(k,i)=>X(i).toFixed(1)+","+Y(P[i][k]).toFixed(1),n=P.filter(p=>p.est).length,ix=P.map((p,i)=>i);
-    s+=line(ix.map(i=>at("invested",i)),"var(--ref)",1.8,"")+line(ix.slice(0,n+1).map(i=>at("value",i)),"var(--acc)",n?2.6:0,"8 5")+line(ix.slice(n).map(i=>at("value",i)),"var(--acc)",2.8,"");
+    const line=(pts,c,w,d)=>pts.length>1?`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${pts.join(" ")}"/>`:"",at=(k,i)=>X(i).toFixed(1)+","+Y(P[i][k]).toFixed(1),ix=P.map((p,i)=>i);
+    s+=line(ix.map(i=>at("invested",i)),"var(--ref)",1.8,"")+runs(P).map(r=>line(ix.slice(r.i,r.j+1).map(i=>at("value",i)),"var(--acc)",r.e?2.6:2.8,r.e?"8 5":"")).join("");
     $("#evChart").innerHTML=F.svg(s,`Valeur ${eur(L.value,0)}, versé ${eur(L.invested,0)}`,F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : valeur ${eur(p.value,0)}, versé ${eur(p.invested,0)}, écart ${sEur(p.value+p.paid-p.invested)}`));
     /* l'écart seul, à son échelle : sur celle des montants, il se voit à peine */
     const D=P.map(p=>p.value+p.paid-p.invested),G=evFrame(P,D,190,3);let q="";
@@ -2144,11 +2147,11 @@ function evoCards(){
   if(!two)$("#evKind").innerHTML="";
   else{
     const F=evFrame(P,P.map(p=>p.value),300),{X,Y}=F;let base=P.map(()=>0),s=`<defs><pattern id="evh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" x2="0" y1="0" y2="7" stroke="var(--bg)" stroke-width="3"/></pattern></defs>`;
-    const nE=P.filter(p=>p.est).length;
-    order.forEach(k=>{const top=base.map((b,i)=>b+(P[i].kinds[k]||0)),pg=n=>P.slice(0,n).map((p,i)=>X(i).toFixed(1)+","+Y(top[i]).toFixed(1)).concat(P.slice(0,n).map((p,i)=>X(i).toFixed(1)+","+Y(base[i]).toFixed(1)).reverse()).join(" ");
-      s+=`<polygon points="${pg(P.length)}" fill="${col(k)}" stroke="var(--bg)" stroke-width="1.5"/>`+(soft(k)&&nE?`<polygon points="${pg(nE+1)}" fill="url(#evh)" opacity=".55"/>`:"");base=top});
+    const nE=Math.max(0,P.findIndex(p=>!p.est)),er=runs(P).filter(r=>r.e);
+    order.forEach(k=>{const top=base.map((b,i)=>b+(P[i].kinds[k]||0)),pg=(a,b)=>{const q=P.map((p,i)=>i).slice(a,b+1),l=y=>q.map(i=>X(i).toFixed(1)+","+Y(y[i]).toFixed(1));return l(top).concat(l(base).reverse()).join(" ")};
+      s+=`<polygon points="${pg(0,P.length-1)}" fill="${col(k)}" stroke="var(--bg)" stroke-width="1.5"/>`+(soft(k)?er.map(r=>`<polygon points="${pg(r.i,r.j)}" fill="url(#evh)" opacity=".55"/>`).join(""):"");base=top});
     $("#evKind").innerHTML=`<div class="head" style="margin-top:36px"><div><h3>Évolution</h3><div class="sub">Hors livrets et espèces${nE?`. ${evBadge} jusqu'au ${fdate(P[nE-1].date)}`:""}</div></div>${hz?`<div class="seg2" role="group" aria-label="Période">${hz}</div>`:""}</div><div class="bleed">${F.svg(s,"Évolution de la valeur par enveloppe",F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""}\n`+order.slice().reverse().filter(k=>p.kinds[k]).map(k=>`${KIND[k]||k} : ${eur(p.kinds[k],0)}`).join("\n")))}</div>
-      <div class="note">${est&&order.some(soft)?`Hachuré : ${E(order.filter(soft).map(k=>KIND[k]||k).join(", "))}, dont l'estimation repose surtout sur des valeurs saisies, reliées en ligne droite. `:""}${est?`<a href="#perf" onclick="tab('perf');return false" style="color:inherit">Gérer l'estimation</a>`:`Pour voir plus loin en arrière : <a href="#perf" onclick="tab('perf');return false" style="color:inherit">reconstituer le passé</a>.`}</div>`}
+      <div class="note">${est&&order.some(soft)?`Hachuré : ${E(order.filter(soft).map(k=>KIND[k]||k).join(", "))}, dont l'estimation repose surtout sur des valeurs saisies, reliées en ligne droite. `:""}${est&&back?`<a href="#perf" onclick="tab('perf');return false" style="color:inherit">Gérer l'estimation</a>`:`Pour voir plus loin en arrière : <a href="#perf" onclick="tab('perf');return false" style="color:inherit">reconstituer le passé</a>.`}</div>`}
   const call=async remove=>{if(evBusy)return;evBusy=!remove;evoCards();
     try{const r=await api("/api/estimate",remove?{remove:true}:{});toast(remove?"Estimation effacée":"Passé reconstitué"+(r.info.missing.length?`, ${r.info.missing.length} support${r.info.missing.length>1?"s":""} sans cours passés`:""))}
     catch(e){toast("Erreur : "+e.message)}
