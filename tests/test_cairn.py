@@ -199,9 +199,8 @@ class T(unittest.TestCase):
         "benchmarks.guarantees.rows[].people[].excess",
         "evolution.soft", "evolution.info.missing", "evolution.points[].date", "evolution.points[].est", "evolution.points[].value",
         "evolution.points[].invested", "evolution.points[].paid", "evolution.points[].kinds",
-        "income.total", "income.last12", "accounts[].paid_out", "compare.name", "compare.etf", "compare.curve", "compare.missing", "compare.total.diff", "compare.mix.total.diff", "compare.mix.curve",
-        "compare.total.value", "compare.total.irr", "compare.total.index_value", "compare.total.index_irr", "compare.rows[].id",
-        "compare.rows[].diff", "fees.base", "fees.yearly", "fees.contract", "fees.support", "fees.impact", "fees.years", "fees.missing",
+        "income.total", "income.last12", "accounts[].paid_out", *("compare.periods[]." + k for k in "year gain rate livret.gain livret.diff livret.rate index.gain index.diff index.rate curve".split()),
+        *("compare.periods[].rows[]." + k for k in "id name closed gain livret index".split()), "fees.base", "fees.yearly", "fees.contract", "fees.support", "fees.impact", "fees.years", "fees.missing",
         "income.labels", "income.years[].year", "income.years[].total", "income.years[].kinds", "income.accounts[].name",
         "income.accounts[].rate", "wealth.points[].net", "wealth.points[].debt", "wealth.any", "wealth.net", "wealth.property", "wealth.debt", "wealth.properties[].name", "wealth.properties[].usage_label",
         "wealth.properties[].share", "wealth.properties[].stale", "wealth.properties[].value_date", "wealth.properties[].mine", "wealth.properties[].net",
@@ -1922,6 +1921,72 @@ class BilanAnnuel(unittest.TestCase):
         self.assertAlmostEqual(Y[2025]["gain"], 200)
         self.day = "2026-04-01"
         self.assertNotIn(2026, self.years())  # compte clôturé : plus rien à dire
+
+
+class LivretEtPeriodes(BilanAnnuel):
+    """Mêmes versements sur un Livret A ou sur l'ETF, par année et depuis le début."""
+    test_years = test_unknown_values = test_closed_and_estimated = None
+
+    def periods(self):
+        return {p["year"]: p for p in self.c.build(self.conn)["compare"]["periods"]}
+
+    def bench(self, *rows):
+        self.conn.executemany("INSERT OR REPLACE INTO benchmark VALUES(?,?)", rows)
+        self.conn.commit()
+
+    def test_livret_growth(self):
+        D, g = self.c.D, self.c.livret_growth
+        self.assertEqual([d for d, r in self.c.LIVRET_RATES], sorted(d for d, r in self.c.LIVRET_RATES))
+        self.assertEqual(g(D("2024-03-01"), D("2024-03-01")), 1)
+        self.assertAlmostEqual(g(D("2022-12-31"), D("2023-12-31")), 1 + (32 * 2 + 333 * 3) / 36500)
+        y23, y24 = g(D("2022-12-31"), D("2023-12-31")), g(D("2023-12-31"), D("2024-12-31"))
+        self.assertAlmostEqual(y24, 1 + 0.03 * 366 / 365)
+        self.assertAlmostEqual(g(D("2022-12-31"), D("2024-12-31")), y23 * y24)  # capitalisation au 31 décembre
+        self.assertAlmostEqual(g(D("2025-01-31"), D("2025-02-02")), 1 + (3 + 2.4) / 36500)  # changement de taux
+
+    def test_since_opening(self):
+        self.bench(("2024-03-01", 100), ("2025-02-28", 110))
+        self.day = "2025-03-01"
+        self.op("setprice", asset="parts", price=10.5)
+        p = self.periods()[None]
+        g = self.c.livret_growth(self.c.D("2024-03-01"), self.c.D("2025-03-01"))
+        self.assertAlmostEqual(p["gain"], 50)
+        self.assertAlmostEqual(p["livret"]["gain"], 1000 * (g - 1))
+        self.assertAlmostEqual(p["index"]["gain"], 100)
+        self.assertAlmostEqual(p["livret"]["diff"], 50 - p["livret"]["gain"])
+        self.assertAlmostEqual(p["index"]["rate"], 0.1, 3)
+        self.assertEqual(p["rows"][0]["livret"], p["livret"]["gain"])
+
+    def test_year_starts_from_known_value(self):
+        self.day = "2024-12-31"
+        self.op("setprice", asset="parts", price=12)
+        self.day = "2025-06-30"
+        self.op("deposit", account="titres", amount=600, date="2025-03-31", mode="asset:parts")
+        self.op("income", account="titres", amount=50, date="2025-05-01", kind="dividend", dest="out")
+        self.bench(("2024-12-31", 100), ("2025-03-31", 80), ("2025-04-30", 100), ("2025-06-30", 110))
+        p, y, D, g = self.periods()[2025], self.years()[2025], self.c.D, self.c.livret_growth
+        end = D("2025-06-30")
+        self.assertAlmostEqual(p["gain"], y["gain"])
+        self.assertAlmostEqual(p["rate"], y["rate"])
+        self.assertAlmostEqual(p["index"]["gain"], 1200 * 1.1 + 600 * 110 / 80 - 50 * 1.1 + 50 - 1800)
+        self.assertAlmostEqual(p["livret"]["gain"], sum(e * (g(D(d), end) - 1) for d, e in (("2024-12-31", 1200), ("2025-03-31", 600), ("2025-05-01", -50))))
+        self.assertEqual(p["curve"][0][:4], ["2024-12-31", 0, 0, 0])
+        self.assertEqual(p["curve"][-1][:2], ["2025-06-30", round(p["gain"], 2)])
+
+    def test_missing_prices_and_unknown_year(self):
+        self.day = "2026-02-01"  # valeur fin 2025 inconnue, aucun cours de l'ETF
+        P = self.periods()
+        self.assertEqual(list(P), [None])
+        self.assertIsNone(P[None]["index"])
+        self.assertIsNone(P[None]["rows"][0]["index"])
+        self.assertGreater(P[None]["livret"]["gain"], 0)
+
+    def test_closed_account_stops_at_closing(self):
+        self.day = "2025-03-01"
+        self.op("closeaccount", account="titres", amount="1000", date="2025-03-01")
+        a = self.periods()[None]["livret"]["gain"]
+        self.day = "2026-12-01"
+        self.assertAlmostEqual(self.periods()[None]["livret"]["gain"], a)
 
 
 class VariationEtExport(unittest.TestCase):

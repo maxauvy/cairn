@@ -264,15 +264,16 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .ph input{width:120px;text-align:right}.ph td,.ph th{padding:6px 10px 6px 0;text-align:left}#wd .much{max-width:460px}#wdR tr.lk td{color:var(--mut)}#wdR th[scope=colgroup]{text-align:left;padding-top:26px}
 #tTax td,#tWd td{padding-top:13px;padding-bottom:13px;font-size:15.5px}#tTax th,#tWd th{font-size:14px;font-weight:400}#tTax b,#tWd b{font-weight:500}
 #tTax tr>:first-child,#tWd tr>:first-child{padding-left:0}#tTax td.ru,#tWd td.ru{white-space:normal;text-align:left;min-width:260px;padding-left:28px;font-size:14px}#tTax th.ru,#tWd th.ru{text-align:left;padding-left:28px}
-/* performance : un compte, deux barres, la sienne et celle de l'indice */
+/* performance : les trois scénarios, en tableau */
 #t_perf .head{align-items:end}#t_perf .head .sub{font-size:15px;margin-top:6px}#t_perf .key{font-size:14px;margin-top:12px}
 #t_perf .stats,#t_year .stats{margin:0}#pRt .total .v{font-size:clamp(38px,5vw,64px)}.ytab td small{display:block;font-size:12px;color:var(--mut)}.ytab td{padding-top:12px;padding-bottom:12px;font-size:15.5px}.ytab b{font-weight:500}.ytab th{font-size:14px;font-weight:400}.ytab tr>:first-child{padding-left:0;white-space:normal;min-width:150px}
 .vs{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 64px}
 .vs .ln{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px}.vs .ln>:last-child{white-space:nowrap;text-align:right}
 .vs h3{font:500 17px/1.3 var(--sans);margin:0;min-width:0;overflow-wrap:break-word}.vs .ln b{font-weight:500}
-.vs .b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;margin:10px 0 6px;font-size:14px}
-.vs .b i{display:block;height:12px;border-radius:6px;background:var(--acc);min-width:6px}.vs .b i.x{background:var(--ref)}.vs .b span{text-align:right;white-space:nowrap}
 .vs small{font-size:14px;color:var(--mut)}
+#cAlt td,#cAlt th{white-space:normal}#cAlt td{padding-top:14px;padding-bottom:14px;font-size:16px}#cAlt th{font-size:14px;font-weight:400}#cAlt tr>:first-child{padding-left:0}#cAlt b{font-weight:500}#cAlt small{display:block;font-size:13.5px;color:var(--mut)}#cAlt td+td,#cAlt th+th,#cTot b{white-space:nowrap}
+#cAlt i,#cKey i{border-top:3px solid var(--acc)}#cAlt i{display:inline-block;width:16px;vertical-align:4px;margin-right:8px}#cAlt i.l,#cKey i.l{border-color:#A08860}#cAlt i.x,#cKey i.x{border-color:#6E7F92}#cKey i.e{border-top-style:dashed}
+#cMix p,#cHow p{max-width:760px}
 .bleed svg{width:100%;height:auto;display:block}.bleed svg text.o{fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-opacity:.6;stroke-width:3px;stroke-linejoin:round}
 .kinds{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:0 40px}
 .kinds li{display:flex;align-items:center;gap:14px;min-height:58px;border-top:1px solid var(--line)}.kinds i{flex:0 0 58px;display:flex;justify-content:center}.kinds b{flex:1;font-weight:500}.kinds span{text-align:right}.kinds small{display:block;font-size:13.5px;color:var(--mut)}
@@ -604,11 +605,14 @@ dialog .row:last-of-type{margin:20px 0 0}
 </section>
 
 <section id="t_perf" class="pg hide"><div class="acchead"><div><h2>Performance</h2>
-  <p class="sub">Tes placements font-ils mieux qu'un simple ETF Monde, combien t'ont-ils versé, et combien te coûtent-ils chaque année ?</p></div></div>
-  <div class="duo2 pjh"><div class="total" id="cTot"></div><dl class="stats" id="cStats"></dl></div>
-  <div class="part"><div class="head"><div><h2>Face à l'indice</h2><div class="sub" id="cSub"></div></div><div class="seg2" id="cmpBy" role="group" aria-label="Indice de comparaison"><button type="button" data-c="mix">À ta répartition</button><button type="button" data-c="pure">100 % actions</button></div></div>
-    <div class="bleed" id="cChart"></div><div class="key" id="cKey"></div><ul class="vs" id="cVs"></ul><p class="note hide" id="cMiss"></p>
-    <p class="note" style="margin-top:28px">« À ta répartition » dit si tes supports sont bien choisis ; « 100 % actions » dit ce que ta prudence a coûté ou évité, car un compte prudent rapporte moins quand les marchés montent et baisse moins quand ils chutent. La répartition prise en compte est celle d'aujourd'hui, même pour les anciens versements. Comparaison avant impôts ; les frais de l'ETF sont compris, pas ceux du contrat qui l'hébergerait. Un revenu versé hors d'un compte est aussi retiré de l'indice, à la même date.</p></div>
+  <p class="sub">Ce que tes placements t'ont rapporté, et ce que le même argent aurait donné ailleurs.</p></div><div class="seg2" id="cPer" role="group" aria-label="Période"></div></div>
+  <div class="duo2 pjh"><div class="total" id="cTot"></div><div id="cAltW"><div class="scroll"><table id="cAlt"></table></div><p class="note" id="cAltN"></p></div></div>
+  <div class="part" id="cChartW"><h2>Gains au fil du temps</h2><p class="sub">Trois façons de placer le même argent, aux mêmes dates.</p>
+    <div class="bleed" id="cChart"></div><div class="key" id="cKey"></div><p class="note" id="cChartN"></p></div>
+  <div class="part" id="cAccW"><h2>Compte par compte</h2><p class="sub">Les gains de chaque compte, et ceux du même argent sur un Livret A ou un ETF Monde.</p>
+    <div class="scroll"><table class="ytab" id="cAcc"></table></div></div>
+  <div class="part" id="cMore"><details class="fold" id="cMixW"><summary>Et avec le même dosage d'actions que toi ?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div id="cMix"></div></details>
+    <details class="fold"><summary>Comment c'est calculé<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div id="cHow"></div></details></div>
   <div class="part"><div class="head"><div><h2>Valeur et versements</h2><div class="sub" id="evSub"></div></div><div class="seg2 evhz" role="group" aria-label="Période"></div></div>
     <div class="bleed" id="evChart"></div><div class="key" id="evKey"></div><div id="evGain"></div><div id="evStart"></div><div class="note" id="evNote"></div></div>
   <div class="part" id="kindCard"><h2>Par enveloppe</h2><ul class="kinds" id="kList"></ul><div id="evKind"></div></div>
@@ -917,7 +921,7 @@ function render(){
   selectAcc();perfTab();yearTab();evoCards();immoTab();releves();assets();rec();allocTab();projTab();netCard();taxTab();if(page=="set")setTab();
 }
 function kpis(){
-  const g=O.tracked_gain,w=O.wealth,T=cmpOf("mix").total,go=(t,l)=>`<a href="#${t}" onclick="tab('${t}');return false">${l}</a>`;
+  const g=O.tracked_gain,w=O.wealth,T=perfOf(null),go=(t,l)=>`<a href="#${t}" onclick="tab('${t}');return false">${l}</a>`;
   /* variation sur ~30 jours, d'après les photos du patrimoine : versements et gains séparés quand c'est possible */
   const M=O.month,d=M&&M.delta,P=M&&M.split,big=x=>Math.abs(x)>=1;
   const parts=P?[big(P.deposits)&&`${sEur(P.deposits)} ${P.deposits>0?"versés":"retirés"}`,`${sEur(big(P.gain)?P.gain:0)} de ${P.gain<=-1?"pertes":"gains"}`,
@@ -931,7 +935,7 @@ function kpis(){
     fig("Versé",eur(O.tracked_invested,0),`et ${eur(O.monthly,0)} programmés par mois`,"","sur les comptes d'investissement, hors tontines dont la valeur n'est connue qu'au dénouement")+
     fig(w.any?"Placements nets d'impôts":"Net d'impôts",O.tax?eur(O.tax.net,0):"—",O.tax?`${eur(O.tax.tax,0)} d'${go("tax","impôts estimés")}`:"","","si tout était retiré aujourd'hui"+(w.any?", hors immobilier et crédits":""))+
     fig("Performance annualisée",O.irr==null?"—":pct(O.irr),O.irr==null?"affichée quand la moitié du capital a plus d'un an":"depuis l'ouverture des comptes",O.irr==null?"":sg(O.irr))+
-    fig("Écart avec l'indice",T?sEur(T.diff):"—",T?`mêmes versements, ${go("perf","indice à ta répartition")}`:"calculé après « Actualiser les cours »",T?sg(T.diff):"")+`</dl>`;
+    fig("Par rapport à un Livret A",T?sEur(T.livret.diff):"—",T?`de gains, avec les ${go("perf","mêmes versements")}`:"affiché avec tes premiers versements",T?sg(T.livret.diff):"")+`</dl>`;
 }
 const share=(v,t)=>(v/t*100).toFixed(1).replace(".",",")+" %";
 const entries=obj=>{const e=Object.entries(obj).filter(([k,v])=>v>0.5).sort((a,b)=>b[1]-a[1]);return[e,e.reduce((s,[k,v])=>s+v,0)]};
@@ -1103,7 +1107,7 @@ function prof(){
     if(near>=0)return draw(null,near);let bi=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.abs(X(p.t)-mp);if(d<bd){bd=d;bi=i}});draw(bi)};
   c.onmouseleave=()=>draw();
 }
-addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length){prof();cairn()}if(O&&O.projection)projChart();if(O){evoCards();cmpChart(cmpOf().curve);recLine()}},120)});
+addEventListener("resize",()=>{clearTimeout(prof.t);prof.t=setTimeout(()=>{if(O&&O.accounts.length){prof();cairn()}if(O&&O.projection)projChart();if(O){evoCards();cmpChart();recLine()}},120)});
 function selectAcc(){
   const s=$("#accPick"),L=byValue(),Z=O.closed,none=!L.length&&!Z.length;$("#accDetail").classList.toggle("hide",none);
   $("#accSum").textContent=none?"Aucun compte pour l'instant.":`${L.length} compte${L.length>1?"s":""}, ${eur(O.total,0)}${Z.length?`, et ${Z.length} clôturé${Z.length>1?"s":""}`:""}`;
@@ -2013,30 +2017,40 @@ function taxTab(){
 }
 const LIMITS={livretA:"Livret A",ldds:"LDDS",lep:"LEP",enfant:"Livret Enfant",pea:"PEA (versements)",peapme:"PEA + PEA-PME",g_depots:"Garantie des dépôts",g_livrets:"Garantie Livret A, LDDS, LEP",g_titres:"Garantie des titres",g_fgap:"Garantie des assurances"},lim=k=>eur(O.settings.limits[k],0);
 
-/* ---------- performance face à l'indice, et frais ---------- */
+/* ---------- performance face au Livret A et à un ETF Monde, et frais ---------- */
 const sEur=x=>(x>0?"+":x<0?"−":"")+eur(Math.abs(x),0),pc2f=x=>x.toLocaleString("fr-FR",{maximumFractionDigits:2})+" %";
-/* Deux comparaisons : la répartition actuelle de chaque compte (par défaut, la plus juste), ou l'indice seul, 100 % actions. */
-let CMP="mix";try{if(localStorage.getItem("cairn.cmp")=="pure")CMP="pure"}catch(e){}
-const cmpOf=(k=CMP)=>k=="mix"?{...O.compare,...O.compare.mix}:O.compare;
-document.querySelectorAll("#cmpBy button").forEach(b=>b.onclick=()=>{CMP=b.dataset.c;try{localStorage.setItem("cairn.cmp",CMP)}catch(e){}perfTab()});
+/* Périodes comparées par le serveur (compare.periods) : une année, ou null depuis l'ouverture des comptes. */
+let PER="all";try{PER=localStorage.getItem("cairn.per")||"all"}catch(e){}
+const perfOf=y=>O.compare.periods.find(p=>p.year==y);
+const than=(d,l)=>Math.abs(d)<1?`autant que ${l}`:`<b>${eur(Math.abs(d),0)} de ${d>0?"plus":"moins"}</b> que ${l}`;
 function perfTab(){
-  document.querySelectorAll("#cmpBy button").forEach(b=>{const on=b.dataset.c==CMP;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});
-  const C=cmpOf(),T=C.total,mix=CMP=="mix",ix=mix?"indice à ta répartition":"indice",F=O.fees,yr=x=>x==null?"—":pct(x);
-  const st=(l,v,s,c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}<span>${s}</span></dd></div>`;
-  $("#cTot").innerHTML=`<div class="l">Écart avec ${mix?"un indice à ta répartition":"le "+E(C.name)}</div><div class="v ${T?sg(T.diff):""}"${T?"":' style="font-size:34px;line-height:1.4"'}>${T?sEur(T.diff):"pas encore connu"}</div><div class="parts">${T?`${T.diff>=0?`Tes placements font mieux que l'${ix}`:`L'${ix} aurait fait mieux`} : ${eur(T.value,0)}, contre ${eur(T.index_value,0)} avec les mêmes versements.`:"L'historique de l'indice se charge avec « Actualiser les cours »."}</div>`;
-  $("#cStats").innerHTML=st("Performance par an",T?pct(T.irr):"—",!T?"en attente de l'indice":T.irr==null?"affichée quand la moitié du capital a plus d'un an":"depuis l'ouverture des comptes",T&&T.irr!=null?sg(T.irr):"")+
-    st("L'indice, par an",T?pct(T.index_irr):"—","avec tes dates et tes montants")+
-    st("Frais par an",eur(F.yearly,0),`${pc2f(F.rate*100)} des placements`+(F.missing.length?", estimation incomplète":""))+
-    st(`Coût des frais sur ${F.years} ans`,eur(F.impact,0),"capital en moins à l'arrivée");
-  $("#cSub").innerHTML=C.date?`Les mêmes versements et retraits, aux mêmes dates, placés ${mix?`selon la répartition actuelle de chaque compte : la part en actions (${pc0(C.share)} de l'ensemble) sur l'ETF ${E(C.etf)}, le reste au rendement supposé de sa classe dans <a href="#proj" style="color:inherit" onclick="tab('proj');scrollTo(0,0);return false">Projection</a>`:`sur l'ETF ${E(C.etf)}`}. Indice au ${fdate(C.date)}.${O.closed.some(a=>a.track_perf&&a.gain!=null)?" Les comptes clôturés comptent dans le total.":""}`:"";
-  const mx=Math.max(...C.rows.flatMap(r=>[r.value,r.index_value]),1),w=v=>Math.max(0,v/mx*100).toFixed(1);
-  $("#cVs").innerHTML=[...C.rows].sort((a,b)=>b.value-a.value).map(r=>`<li><div class="ln"><h3>${E(r.name)}</h3><b class="${sg(r.diff)}">${sEur(r.diff)}</b></div>
-    <div class="b"><i style="width:${w(r.value)}%"></i><span>${eur(r.value,0)}</span><i class="x" style="width:${w(r.index_value)}%"></i><span class="mut">${eur(r.index_value,0)}</span></div>
-    <small>${eur(r.invested,0)} versés${r.irr==null?", moins d'un an de recul":` ; ${yr(r.irr)} par an, l'indice ${yr(r.index_irr)}`}</small></li>`).join("");
-  const none=!C.rows.length;$("#cVs").classList.toggle("hide",none);$("#cMiss").classList.toggle("hide",!none&&!C.missing.length);
-  $("#cMiss").textContent=C.missing.length?none?"Historique de l'indice indisponible aux dates de tes versements : actualise les cours.":`Non comparés, faute d'historique de l'indice à la date de leurs versements : ${C.missing.join(", ")}.`:C.date?"Aucun compte à comparer : il faut un suivi de performance et des versements datés.":"Pas encore de comparaison.";
-  $("#fSub").textContent=`${eur(F.yearly,0)} par an, soit ${pc2f(F.rate*100)} de tes placements.`;
-  cmpChart(C.curve);incCard();
+  const C=O.compare,F=O.fees,Y=+O.today.slice(0,4),has=y=>O.years.some(x=>x.year==y),opts=[["all","Depuis le début"],...(has(Y-1)?[["last","Année passée"]]:[]),...(has(Y)?[["now","Cette année"]]:[])];
+  const k=opts.some(o=>o[0]==PER)?PER:"all",year=k=="all"?null:k=="now"?Y:Y-1,p=perfOf(year),L=p&&p.livret,X=p&&p.index,etf="un ETF Monde";
+  $("#cPer").classList.toggle("hide",opts.length<2);
+  $("#cPer").innerHTML=opts.map(([v,l])=>`<button type="button" data-p="${v}" class="${v==k?"on":""}" aria-pressed="${v==k}">${l}</button>`).join("");
+  $("#cPer").querySelectorAll("button").forEach(b=>b.onclick=()=>{PER=b.dataset.p;try{localStorage.setItem("cairn.per",PER)}catch(e){}perfTab();$(`#cPer [data-p="${PER}"]`).focus({preventScroll:true})});
+  $("#cTot").innerHTML=`<div class="l">${year?`Gains de ${year}${p&&p.partial?", année en cours":""}`:"Gains depuis le début"}${p&&p.est?" "+evBadge:""}</div><div class="v ${p?sg(p.gain):""}"${p?"":' style="font-size:34px;line-height:1.4"'}>${p?sEur(Math.abs(p.gain)<.5?0:p.gain):"pas encore connus"}</div><div class="parts">${p?`C'est ${than(L.diff,"sur un Livret A")}${X?`, et ${than(X.diff,"sur "+etf)}`:""}.`:
+    year?`La valeur de tes comptes au 31 décembre ${year-1} n'est pas connue. ${O.evolution.info?"":`Tu peux <a href="#perf" onclick="$('#evStart').scrollIntoView();return false">reconstituer les valeurs passées</a>.`}`:"Il faut au moins un compte dont la performance est suivie, avec des versements datés."}</div>`;
+  ["cAltW","cChartW","cAccW","cMore"].forEach(i=>$("#"+i).classList.toggle("hide",!p));
+  const old=C.missing.length,noX=C.date?`Pas de cours de l'ETF aux dates des versements de : ${E(C.missing.join(", "))}.`:"L'historique de l'ETF Monde se charge avec « Actualiser les cours ».";
+  if(p){
+    const r=(c,n,s,x)=>`<tr><td><i class="${c}"></i><b>${n}</b><small>${s}</small></td><td>${x?`<span class="${sg(x.gain)}">${sEur(x.gain)}</span>`:"—"}</td><td>${x&&x.rate!=null?pct(x.rate):"—"}</td></tr>`,cap=O.settings.limits.livretA+O.settings.limits.ldds;
+    $("#cAlt").innerHTML=`<thead><tr><th>Le même argent, aux mêmes dates</th><th>Gains</th><th>${year?"Sur l'année":"Par an"}</th></tr></thead><tbody>`+r("","Tes placements","avant impôts",p)+r("l","Livret A ou LDDS","sans risque ni impôt",L)+r("x","ETF Monde","100 % actions, avant impôts",X)+`</tbody>`;
+    $("#cAltN").innerHTML=[!X?noX:"",!year&&p.rate==null?"Le rendement par an s'affiche quand la moitié du capital a plus d'un an.":"",p.base>cap?`En vrai, un Livret A et un LDDS n'acceptent que ${eur(cap,0)} de versements par personne : ce plafond est ignoré ici.`:"",
+      O.today>C.livret_until?`Taux du Livret A connu jusqu'au ${fdate(C.livret_until)}, prolongé depuis à ${pc2f(C.livret_rate)}.`:""].filter(Boolean).join(" ");
+    const c=v=>v==null?'<span class="mut">—</span>':`<span class="${Math.abs(v)<.5?"mut":sg(v)}">${sEur(Math.abs(v)<.5?0:v)}</span>`;
+    $("#cAcc").innerHTML=`<thead><tr><th>Compte</th><th>Tes gains</th><th>Sur un Livret A</th><th>Sur un ETF Monde</th></tr></thead><tbody>`+p.rows.map(r=>`<tr><td><b>${E(r.name)}</b>${r.closed?"<small>clôturé</small>":""}</td><td>${c(r.gain)}</td><td>${c(r.livret)}</td><td>${c(r.index)}</td></tr>`).join("")+`</tbody>`;
+    const M=C.mix,T=M.total;$("#cMixW").classList.toggle("hide",!T);
+    if(T)$("#cMix").innerHTML=`<p>Un ETF Monde est composé à 100 % d'actions : il monte et baisse plus qu'un placement prudent. Pour une comparaison à risque proche, Cairn garde ici ta part d'actions (${pc0(M.share)}) sur l'ETF, et fait progresser le reste au rendement supposé dans <a href="#proj" style="color:inherit" onclick="tab('proj');scrollTo(0,0);return false">Projection</a>.</p>
+      <p>Depuis le début, tes comptes ont rapporté ${than(T.diff,"dans ce scénario")} : ils valent ${eur(T.value,0)}, contre ${eur(T.index_value,0)}.${old?` Sans ${E(C.missing.join(", "))}, faute de cours assez anciens.`:""}</p>
+      <p class="note">À lire avec prudence : ta répartition d'aujourd'hui est appliquée à tout le passé, et une partie du résultat vient de tes propres hypothèses.</p>`;
+    $("#cHow").innerHTML=`<p>${year?`Chaque scénario part de la valeur de tes comptes au 31 décembre ${year-1}, puis reprend tes versements et retraits de l'année, aux mêmes dates.`:"Chaque scénario reprend tes versements et retraits, aux mêmes dates."} Un revenu versé hors d'un compte en est retiré aussi, à la même date.</p>
+      <p><b style="font-weight:500">Livret A ou LDDS</b> : ils ont le même taux. Cairn applique les taux officiels successifs (${pc2f(C.livret_rate)} depuis le dernier changement), avec des intérêts comptés au jour le jour et ajoutés au capital chaque 31 décembre. Avec la vraie règle des quinzaines, le livret rapporterait un peu moins.</p>
+      <p><b style="font-weight:500">ETF Monde</b> : ${E(C.etf)}, qui suit l'indice ${E(C.name)}${C.date?`, au ${fdate(C.date)}`:""}. Ses frais et ses dividendes sont compris, pas les frais du contrat qui l'hébergerait.</p>
+      <p>Seuls les comptes dont la performance est suivie sont comptés, y compris clôturés : ni livrets, ni espèces, ni comptes à terme. Les impôts à payer en cas de retrait réduiraient ton avance sur le livret, qui n'est pas imposé.</p>`;
+  }
+  cmpChart(p?p.curve:[]);incCard();
+  $("#fSub").textContent=`${eur(F.yearly,0)} par an, soit ${pc2f(F.rate*100)} de tes placements. Sur ${F.years} ans, c'est ${eur(F.impact,0)} de capital en moins.${F.missing.length?" Estimation incomplète.":""}`;
   const fee=(k,id,v,ph,l)=>`<input data-fee="${k}" data-id="${E(id)}" value="${v==null?"":fr(v)}" placeholder="${ph}" inputmode="decimal" style="width:76px" aria-label="Frais annuels de ${E(l)}, en %">`;
   $("#tFeeS").innerHTML=`<tr><th>Support</th><th>Valeur</th><th>Frais (% par an)</th><th>Coût par an</th></tr>`+(F.assets.map(x=>`<tr><td style="white-space:normal">${E(x.name)}<small>${E(x.cls)}</small></td><td>${eur(x.value,0)}</td>
     <td>${fee("asset",x.id,x.manual?x.fee:null,x.fee_auto!=null?fr(x.fee_auto):"à saisir",x.name)}<small class="${x.missing?"warn":"mut"}">${x.manual?"saisi":x.missing?"non trouvé":"trouvé en ligne"}</small></td><td>${x.missing?"—":eur(x.cost,0)}</td></tr>`).join("")||`<tr><td colspan="4" class="mut">Aucun fonds ni ETF détenu.</td></tr>`);
@@ -2057,7 +2071,7 @@ function yearTab(){
   $("#yBy").querySelectorAll("button").forEach(b=>b.onclick=()=>{pick(b.dataset.y);$(`#yBy [data-y="${YR}"]`).focus({preventScroll:true})});
   const g=y.gain??y.since,net=y.deposits-y.withdrawals;
   $("#yTot").innerHTML=`<div class="l">${y.gain!=null||g==null?`Gains de ${y.year}`:`Gains cumulés fin ${y.year}`}${y.partial?", année en cours":""}${y.est?" "+est:""}</div><div class="v ${g==null?"":sg(g)}"${g==null?' style="font-size:34px;line-height:1.4"':""}>${g==null?"inconnus":sEur(g)}</div>
-    <div class="parts">${y.gain!=null?`${eur(y.start,0)} au départ, ${sEur(net)} ${net<0?"retirés":"versés"} et ${sEur(y.gain)} de ${y.gain<0?"pertes":"gains"}${Math.abs(y.start+net+y.gain-y.end)>=1?`, moins ${eur(y.start+net+y.gain-y.end,0)} de revenus sortis des comptes`:""} : ${eur(y.end,0)} ${end}.`:
+    <div class="parts">${y.gain!=null?`${eur(y.start,0)} au départ, ${sEur(net)} ${net<0?"retirés":"versés"} et ${sEur(y.gain)} de ${y.gain<0?"pertes":"gains"}${Math.abs(y.start+net+y.gain-y.end)>=1?`, moins ${eur(y.start+net+y.gain-y.end,0)} de revenus sortis des comptes`:""} : ${eur(y.end,0)} ${end}.${perfOf(y.year)?` Sur un Livret A, le même argent aurait rapporté ${sEur(perfOf(y.year).livret.gain)}.`:""}`:
       g!=null?`Depuis l'ouverture des comptes : leur valeur au 31 décembre ${y.year-1} n'est pas connue.`:"La valeur de tes comptes à cette époque n'est pas connue."}</div>`;
   const st=(l,v,n="",c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}<span>${n}</span></dd></div>`;
   $("#yStats").innerHTML=st("Versé",eur(y.deposits,0),y.withdrawals?`et ${eur(y.withdrawals,0)} retirés`:"aucun retrait")+st("Performance",y.rate==null?"—":pct(y.rate),"gains rapportés au capital moyen placé",y.rate==null?"":sg(y.rate))+
@@ -2159,14 +2173,18 @@ function evoCards(){
   document.querySelectorAll("[data-ev]").forEach(b=>b.onclick=()=>{EVH=b.dataset.ev;localStorage.setItem("cairn.evo",EVH);evoCards()});
   const g=$("[data-eg]"),x=$("[data-ex]");if(g)g.onclick=()=>call(false);if(x)x.onclick=()=>call(true);
 }
-function cmpChart(C){
-  const box=$("#cChart"),P=C.map(([date,v,x])=>({date,v,x}));$("#cKey").innerHTML="";
-  if(P.length<2){box.innerHTML="";return}
-  $("#cKey").innerHTML=`<span><i></i>tes placements</span><span><i class="d"></i>mêmes versements sur l'indice</span>`;
-  const F=evFrame(P,P.flatMap(p=>[p.v,p.x]),340),L=P[P.length-1],pts=k=>P.map((p,i)=>F.X(i).toFixed(1)+","+F.Y(p[k]).toFixed(1)).join(" "),y0=F.Y(0);
-  const s=`<defs><linearGradient id="cmpg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".26"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs><polygon points="0,${y0} ${pts("v")} ${F.x1},${y0}" fill="url(#cmpg)"/>`+
-    [["x","var(--mut)",1.8,"5 4"],["v","var(--acc)",2.8,""]].map(([k,c,w,d])=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${pts(k)}"/>`).join("");
-  box.innerHTML=F.svg(s,`Placements ${eur(L.v,0)}, mêmes versements sur l'indice ${eur(L.x,0)}`,F.hits(p=>`${fdate(p.date)} : placements ${eur(p.v,0)}, indice ${eur(p.x,0)}`));
+/* Gains des trois scénarios : [date, toi, Livret A, ETF, estimé]. L'ETF peut manquer. */
+let CURVE=[];
+function cmpChart(C=CURVE){
+  CURVE=C;
+  const box=$("#cChart"),P=C.map(([date,v,l,x,est])=>({date,v,l,x,est})),L=P[P.length-1],few=P.length<3;
+  $("#cKey").innerHTML=box.innerHTML="";$("#cChartN").textContent=few?"La courbe se dessine au fil des valeurs enregistrées.":Math.abs(P[0].l)>=1?`La courbe commence le ${fdate(P[0].date)}, première date où la valeur de tous tes comptes est connue ; les gains d'avant sont déjà comptés.`:"";
+  if(few)return;
+  const ks=[...(L.x==null?[]:["x"]),"l","v"],F=evFrame(P,P.flatMap(p=>ks.map(k=>p[k])),340),at=(k,a=0,b=P.length-1)=>P.slice(a,b+1).map((p,i)=>F.X(a+i).toFixed(1)+","+F.Y(p[k]).toFixed(1)).join(" ");
+  const ln=(pts,c,w,d="")=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${pts}"/>`,all=p=>`toi ${sEur(p.v)}, Livret A ${sEur(p.l)}${p.x==null?"":`, ETF Monde ${sEur(p.x)}`}`;
+  $("#cKey").innerHTML=`<span><i></i>tes placements</span>${P.some(p=>p.est)?`<span><i class="e"></i>valeur estimée</span>`:""}<span><i class="l"></i>Livret A</span>${L.x==null?"":`<span><i class="x"></i>ETF Monde</span>`}`;
+  const s=`<line x1="0" x2="${F.x1}" y1="${F.Y(0)}" y2="${F.Y(0)}" stroke="var(--mut)"/>`+(L.x==null?"":ln(at("x"),"#6E7F92",2))+ln(at("l"),"#A08860",2.4)+runs(P).map(r=>ln(at("v",r.i,r.j),"var(--acc)",2.8,r.e?"8 5":"")).join("");
+  box.innerHTML=F.svg(s,`Gains : ${all(L)}`,F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : ${all(p)}`));
 }
 
 /* ---------- immobilier et crédits ---------- */
@@ -2335,7 +2353,7 @@ $("#bAdd").onclick=()=>opDialog("deposit");
 /* ---------- recherche (⌘K) : pages, comptes, actifs, biens, actions, et phrases comme « versement 200 pea » ---------- */
 const plain=t=>String(t).toLowerCase().normalize("NFD").replace(/\p{M}/gu,""),wordsOf=t=>plain(t).split(/[^a-z0-9]+/).filter(Boolean);
 const hits=(q,t)=>{const h=wordsOf(t);return q.every(w=>h.some(x=>x.startsWith(w)))};
-const KEYS={over:"accueil patrimoine cairn a traiter",perf:"indice frais revenus dividendes msci",year:"annee versements gains revenus decembre recapitulatif",immo:"biens credits prets maison appartement",alloc:"cible repartir versement",rep:"plafonds garanties concentration precaution reequilibrage horizon faillite",
+const KEYS={over:"accueil patrimoine cairn a traiter",perf:"livret a ldds etf monde comparaison indice frais revenus dividendes msci",year:"annee versements gains revenus decembre recapitulatif",immo:"biens credits prets maison appartement",alloc:"cible repartir versement",rep:"plafonds garanties concentration precaution reequilibrage horizon faillite",
   proj:"objectif simulation futur hypotheses retraite pension rente retraits",cal:"echeances dates",tax:"impots bareme plafonds taux garanties regles net",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques",set:"sauvegarde restaurer importer export copies parametres preferences"};
 const goAcc=id=>{cur=id;tab("acc");selectAcc();scrollTo(0,0)};
 /* « retrait 1 250,50 livret » : verbe, montant, puis un compte (ou un actif pour un cours). Vide si la phrase n'est pas comprise. */
