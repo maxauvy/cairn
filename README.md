@@ -6,7 +6,7 @@ Cairn suit tes placements (PEA, PER, assurance-vie, SCPI, livrets, comptes à te
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/apercu-dark.png">
-  <img alt="Page Ensemble de Cairn, avec le menu à gauche : patrimoine, versé, montant net d'impôts, performance et écart avec l'indice ; répartition par classe d'actifs en cairn de galets ; liste « À traiter » ; courbe du patrimoine passé et projeté sur trois ans, avec les dates fiscales." src="docs/apercu-light.png">
+  <img alt="Page Ensemble de Cairn, avec le menu à gauche : patrimoine, versé, montant net d'impôts, performance et écart avec un Livret A ; répartition par classe d'actifs en cairn de galets ; liste « À traiter » ; courbe du patrimoine passé et projeté sur trois ans, avec les dates fiscales." src="docs/apercu-light.png">
 </picture>
 
 <sub>Capture faite sur la base d'exemple (`examples/exemple.json`) avec un an de cours simulés : aucune donnée réelle.</sub>
