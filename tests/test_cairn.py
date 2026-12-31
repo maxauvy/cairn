@@ -2355,6 +2355,117 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class VersementsRattrapes(unittest.TestCase):
+    """Deux semaines sans ouvrir Cairn : le versement échu est investi au cours de son jour, pas au dernier connu."""
+    CLOSES = [("2026-06-05", 101.0), ("2026-06-09", 103.0), ("2026-06-10", 104.0), ("2026-06-12", 110.0), ("2026-06-15", 108.0)]
+
+    def setUp(self):
+        self.c = c = load_cairn()
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        c.DB, c.MOCK = os.path.join(d, "v.db"), False
+        self.conn = c.connect()
+        self.addCleanup(self.conn.close)
+        self.asked, self.day = [], "2026-06-15"
+        for p in (mock.patch.object(c, "today", lambda: self.day), mock.patch.object(c, "ft_closes", self.closes)):
+            p.start(); self.addCleanup(p.stop)
+        self.conn.executescript("""
+            INSERT INTO accounts(id,name,kind,cash) VALUES('x','X','PEA',0);
+            INSERT INTO assets(id,name,isin,source) VALUES('a','A','FR1','auto');
+            INSERT INTO positions VALUES('x','a',10,90);
+            INSERT INTO prices VALUES('a','2026-06-01',100,'FT');
+            INSERT INTO recurring(account,amount,day,next_due,alloc) VALUES('x',520,10,'2026-06-10','asset:a');""")
+        self.conn.commit()
+        self.rows = self.CLOSES
+
+    def closes(self, asset, start):
+        self.asked.append((asset["id"], start))
+        return self.rows
+
+    def pos(self):
+        return tuple(self.conn.execute("SELECT qty, avg_cost FROM positions WHERE account='x' AND asset='a'").fetchone())
+
+    def cash(self):
+        return self.conn.execute("SELECT cash FROM accounts WHERE id='x'").fetchone()[0]
+
+    def pending(self):
+        return self.c.pending_buys(self.conn)
+
+    def test_price_of_the_due_day(self):
+        self.c.process_recurring(self.conn)
+        self.assertAlmostEqual(self.pos()[0], 15.2)  # provisoire, au cours du 1er juin
+        self.assertEqual(self.asked, [])  # aucune requête à l'ouverture
+        self.assertEqual(self.c.settle_buys(self.conn), 1)
+        q, cost = self.pos()
+        self.assertAlmostEqual(q, 15); self.assertAlmostEqual(cost, (900 + 520) / 15)
+        self.assertEqual((self.pending(), self.asked), ({}, [("a", "2026-05-31")]))
+        self.c.settle_buys(self.conn)  # une seule fois
+        self.assertAlmostEqual(self.pos()[0], 15); self.assertEqual(len(self.asked), 1)
+
+    def test_closed_market_takes_previous_close(self):
+        self.conn.execute("UPDATE recurring SET next_due='2026-06-14', day=14")
+        self.c.process_recurring(self.conn); self.c.settle_buys(self.conn)
+        self.assertAlmostEqual(self.pos()[0], 10 + 520 / 110)
+
+    def test_several_months(self):
+        self.day, self.rows = "2026-07-15", self.CLOSES + [("2026-07-10", 130.0), ("2026-07-15", 131.0)]
+        self.c.process_recurring(self.conn); self.c.settle_buys(self.conn)
+        self.assertAlmostEqual(self.pos()[0], 10 + 5 + 4)
+
+    def test_due_today_waits_for_todays_price(self):
+        self.day, self.rows = "2026-06-10", self.CLOSES[:2]
+        self.c.process_recurring(self.conn); self.c.settle_buys(self.conn)
+        self.assertAlmostEqual(self.pos()[0], 15.2); self.assertIn("x", self.pending())
+        self.conn.execute("INSERT INTO prices VALUES('a','2026-06-10',104,'FT')")
+        self.asked.clear(); self.c.settle_buys(self.conn)
+        self.assertAlmostEqual(self.pos()[0], 15); self.assertEqual((self.asked, self.pending()), ([], {}))
+
+    def test_user_entry_wins(self):
+        for change in ("UPDATE positions SET qty=14.9", "UPDATE positions SET qty=30.4, avg_cost=45", "DELETE FROM positions",
+                       "INSERT INTO meta VALUES('releve:x:a','2026-06-12')", "UPDATE accounts SET closed='2026-06-15'"):
+            with self.subTest(change):
+                self.conn.execute("SAVEPOINT s")
+                self.c.save_buys(self.conn, {"x": [dict(asset="a", date="2026-06-10", whole=False, money=520, price=100, qty=5.2, tries=0)]})
+                self.conn.execute(change)
+                self.assertEqual(self.pending(), {})
+                self.conn.execute("ROLLBACK TO s")
+
+    def test_without_history_keeps_price_then_gives_up(self):
+        self.rows = []
+        self.c.process_recurring(self.conn)
+        for left in (True, True, False):
+            self.c.settle_buys(self.conn)
+            self.assertEqual("x" in self.pending(), left)
+        self.assertAlmostEqual(self.pos()[0], 15.2)
+
+    def test_absurd_close_is_ignored(self):
+        self.rows = [(d, v / 10) for d, v in self.CLOSES]  # division d'actions pendant l'absence
+        self.c.process_recurring(self.conn); self.c.settle_buys(self.conn)
+        self.assertAlmostEqual(self.pos()[0], 15.2); self.assertEqual(self.pending(), {})
+
+    def test_whole_units_conserve_money(self):
+        self.conn.execute("UPDATE assets SET whole_units=1")
+        self.day, self.rows = "2026-07-15", self.CLOSES + [("2026-07-10", 130.0), ("2026-07-15", 131.0)]
+        self.c.process_recurring(self.conn)
+        self.assertEqual((self.pos()[0], self.cash()), (20, 40))
+        self.c.settle_buys(self.conn)  # 5 parts à 104 €, puis 4 à 130 €
+        self.assertEqual((self.pos()[0], self.cash()), (19, 0))
+        self.assertAlmostEqual(self.pos()[1], (900 + 1040) / 19)
+
+    def test_manual_asset_is_left_alone(self):
+        self.conn.execute("UPDATE assets SET source='manual'")
+        self.c.process_recurring(self.conn); self.c.settle_buys(self.conn)
+        self.assertAlmostEqual(self.pos()[0], 15.2); self.assertEqual((self.asked, self.pending()), ([], {}))
+
+    def test_refresh_settles_before_the_snapshot(self):
+        def prices(conn, log=None):
+            conn.execute("INSERT INTO prices VALUES('a','2026-06-15',108,'FT')"); conn.commit()
+            return {"ok": 1}
+        with mock.patch.multiple(self.c, update_prices=prices, update_benchmark=lambda *a: None, auto_config=lambda: None):
+            self.assertEqual(self.c.update_all()["recurring_added"], 1)
+        self.assertAlmostEqual(self.conn.execute("SELECT total FROM snapshots WHERE date='2026-06-15'").fetchone()[0], 15 * 108)
+
+
 class ProduitsStructures(unittest.TestCase):
     """Conditions d'un autocall, simulation sur une trajectoire du sous-jacent, source SGX."""
     EL = dict(type="athena", underlying="idx_ezms10dg", initial_level=1000, start="2026-07-03", first_obs="2027-07-05",

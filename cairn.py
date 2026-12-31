@@ -981,9 +981,127 @@ def withdraw(conn, acct, amount, mode):
         apply_buy(conn, acct, None, sold - amount)
 
 
+# Un versement échu est d'abord investi au dernier cours connu, peut-être ancien. Ces achats restent provisoires (meta 'achats')
+# jusqu'à l'actualisation, qui les refait à la clôture du jour du versement (settle_buys).
+# {compte: {"buys": [achat, dans l'ordre], "state": parts et liquidités laissées par ces achats}}
+BUY_TRIES = 3  # actualisations sans aucun historique de cours avant de garder l'achat tel quel
+
+
+def buys_state(conn, acct, buys):
+    """Parts des actifs achetés et, si l'un s'achète en parts entières, liquidités du compte."""
+    qty = {r["asset"]: r["qty"] for r in conn.execute("SELECT asset, qty FROM positions WHERE account=?", (acct,))}
+    out = {b["asset"]: qty.get(b["asset"], 0.0) for b in buys}
+    if any(b["whole"] for b in buys):
+        out[""] = conn.execute("SELECT cash FROM accounts WHERE id=?", (acct,)).fetchone()["cash"]
+    return out
+
+
+def pending_buys(conn):
+    """Achats encore provisoires. Un compte dont les parts ont changé depuis (relevé, retrait, division d'actions…) en sort :
+    la saisie de l'utilisateur prime. De même pour un achat déjà couvert par un relevé."""
+    m = conn.execute("SELECT value FROM meta WHERE key='achats'").fetchone()
+    out = {}
+    for acct, p in (json.loads(m["value"]) if m else {}).items():
+        if not conn.execute("SELECT 1 FROM accounts WHERE id=? AND closed IS NULL", (acct,)).fetchone():
+            continue
+        now = buys_state(conn, acct, p["buys"])
+        if any(abs(now.get(k, 0.0) - v) > 1e-6 for k, v in p["state"].items()):
+            continue
+        seen = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM meta WHERE key LIKE 'releve:%'")}
+        buys = [b for b in p["buys"] if seen.get("releve:%s:%s" % (acct, b["asset"]), "") < b["date"]]
+        if buys:
+            out[acct] = buys
+    return out
+
+
+def save_buys(conn, pending):
+    data = {k: dict(buys=b, state=buys_state(conn, k, b)) for k, b in pending.items() if b}
+    if data:
+        conn.execute("INSERT OR REPLACE INTO meta VALUES('achats',?)", (json.dumps(data),))
+    else:
+        conn.execute("DELETE FROM meta WHERE key='achats'")
+
+
+def recurring_buy(conn, acct, asset, euro, day):
+    """Achat d'un versement récurrent. Retourne de quoi le refaire au cours du jour du versement, ou None s'il est définitif."""
+    a = conn.execute("SELECT * FROM assets WHERE id=?", (asset,)).fetchone() if asset else None
+    lp = latest_price(conn, asset) if a else None
+    held = lambda: (conn.execute("SELECT qty FROM positions WHERE account=? AND asset=?", (acct, asset)).fetchone() or (0.0,))[0]
+    cash, before = conn.execute("SELECT cash FROM accounts WHERE id=?", (acct,)).fetchone()["cash"] or 0.0, held() if a else 0.0
+    apply_buy(conn, acct, asset, euro)
+    if not lp or lp[0] <= 0 or euro <= 0 or lp[1] == day or a["source"] != "auto" or not a["isin"]:
+        return None
+    return dict(asset=asset, date=day, whole=bool(a["whole_units"]), money=cash + euro if a["whole_units"] else euro,
+                price=lp[0], qty=held() - before, tries=0)
+
+
+def settle_buys(conn, log=_nolog):
+    """Refait les achats provisoires à la clôture du jour du versement (la dernière connue si la bourse était fermée).
+    Aucune écriture n'est en cours pendant les requêtes réseau. Sans cours passés, l'achat garde son cours."""
+    since = {}
+    for buys in pending_buys(conn).values():
+        for b in buys:
+            since[b["asset"]] = min(b["date"], since.get(b["asset"], b["date"]))
+    exact = {(r["asset"], r["date"]): r["price"] for r in conn.execute("SELECT asset, date, price FROM prices WHERE price>0")}
+    closes = {}
+    for asset, first in since.items():
+        if all((asset, b["date"]) in exact for buys in pending_buys(conn).values() for b in buys if b["asset"] == asset):
+            continue  # cours du jour déjà enregistré : rien à demander
+        a, lp = conn.execute("SELECT * FROM assets WHERE id=?", (asset,)).fetchone(), latest_price(conn, asset)
+        if a and lp:
+            closes[asset] = past_closes(dict(a, price=lp[0]), (D(first) - dt.timedelta(days=10)).isoformat())
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        pending, lines = pending_buys(conn), []  # relu : une opération a pu passer pendant les requêtes
+        for acct, buys in pending.items():
+            name, shift, left = conn.execute("SELECT name FROM accounts WHERE id=?", (acct,)).fetchone()["name"], 0.0, []
+            for b in buys:
+                rows, price = closes.get(b["asset"]) or [], exact.get((b["asset"], b["date"]))
+                if not price and rows and rows[0][0] <= b["date"] <= rows[-1][0]:
+                    price = step_at(rows, b["date"])
+                if price and not 1 / JUMP <= price / b["price"] <= JUMP:
+                    price, b["tries"] = None, BUY_TRIES  # erreur d'unité ou division d'actions : ne rien toucher
+                elif not price and not rows:
+                    b["tries"] += 1
+                new = price or b["price"]
+                if b["whole"]:  # parts entières : le reste passe à l'achat suivant, par les liquidités
+                    b["money"] += shift
+                    qty = float(max(0, math.floor(b["money"] / new + 1e-9))) if price or shift else b["qty"]
+                    shift += b["qty"] * b["price"] - qty * new
+                else:
+                    qty = b["money"] / new
+                if price or qty != b["qty"]:
+                    p = conn.execute("SELECT qty, avg_cost FROM positions WHERE account=? AND asset=?", (acct, b["asset"])).fetchone()
+                    q0, c0 = (p["qty"], p["avg_cost"]) if p else (0.0, new)
+                    q = max(0.0, q0 + qty - b["qty"])
+                    cost = c0 if c0 is None or q <= 1e-9 else max(0.0, c0 * q0 - b["qty"] * b["price"] + qty * new) / q
+                    if p or q:
+                        conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (acct, b["asset"], q, cost))
+                if price and abs(price / b["price"] - 1) > 1e-6:
+                    lines.append("%s : versement du %s investi au cours de ce jour-là, %s au lieu de %s" % (
+                        name, fr_date(b["date"]), fmt_eur(price), fmt_eur(b["price"])))
+                b.update(price=new, qty=qty)
+                # clôture pas encore publiée (versement du jour, valeur liquidative tardive) : on réessaiera
+                if not price and b["tries"] < BUY_TRIES and (not rows or (D(today()) - D(b["date"])).days <= STALE_DAYS):
+                    left.append(b)
+            if shift:
+                conn.execute("UPDATE accounts SET cash=MAX(0,ROUND(cash+?,6)) WHERE id=?", (shift, acct))
+            pending[acct] = left
+        save_buys(conn, pending)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    for x in lines:
+        log(x, "ok")
+    return len(lines)
+
+
 def process_recurring(conn, upto=None, log=_nolog):
     upto = D(upto or today())
     n = 0
+    pending = pending_buys(conn)
     for r in conn.execute("SELECT * FROM recurring WHERE active=1").fetchall():
         acct = conn.execute("SELECT * FROM accounts WHERE id=?", (r["account"],)).fetchone()
         due = D(r["next_due"])
@@ -991,12 +1109,15 @@ def process_recurring(conn, upto=None, log=_nolog):
             conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (r["account"], due.isoformat(), r["amount"], "versement mensuel (auto)"))
             if acct["status"] == "ok":
                 for asset, e in split(conn, r["account"], r["amount"], r["alloc"]):
-                    apply_buy(conn, r["account"], asset, e)
+                    b = recurring_buy(conn, r["account"], asset, e, due.isoformat())
+                    if b:
+                        pending.setdefault(r["account"], []).append(b)
             log("%s : %s au %s%s" % (acct["name"], fmt_eur(r["amount"]), due.isoformat(),
                                      "" if acct["status"] == "ok" else " (compte à compléter : versé, pas d'achat)"), "ok")
             due = add_month(due, r["day"])
             n += 1
         conn.execute("UPDATE recurring SET next_due=? WHERE id=?", (due.isoformat(), r["id"]))
+    save_buys(conn, pending)
     conn.commit()
     return n
 
@@ -2628,6 +2749,14 @@ def ft_closes(asset, start):
     return []
 
 
+def past_closes(asset, start):
+    """Clôtures passées en euros, simulées en mode démonstration."""
+    if MOCK:
+        h = mock_history(start, today())
+        return [(d, asset["price"] * x / h[-1][1]) for d, x in h]
+    return ft_closes(asset, start)
+
+
 def step_at(rows, d):
     """Dernière valeur connue à la date d ; avant la première, la première."""
     return rows[max(0, bisect.bisect_right(rows, (d, float("inf"))) - 1)][1]
@@ -2710,11 +2839,7 @@ def estimate_history(conn):
                     jobs[i] = min(jobs.get(i, fl[0][0]), fl[0][0])
         auto = [i for i in jobs if assets[i]["source"] == "auto" and assets[i]["isin"]]
         def closes(i):
-            start = (D(jobs[i]) - dt.timedelta(days=10)).isoformat()
-            if MOCK:
-                h = mock_history(start, t)
-                return [(d, assets[i]["price"] * x / h[-1][1]) for d, x in h]
-            return ft_closes(assets[i], start)
+            return past_closes(assets[i], (D(jobs[i]) - dt.timedelta(days=10)).isoformat())
         with ThreadPoolExecutor(4) as ex:
             hist = dict(zip(auto, ex.map(closes, auto)))
         rows, eve = [], (D(t) - dt.timedelta(days=1)).isoformat()
@@ -3998,6 +4123,10 @@ def update_all(log=_nolog):
             log("Aucun versement dû")
         log("Cours", "step")
         res = update_prices(conn, log)
+        try:  # les achats restent provisoires : la prochaine actualisation réessaiera
+            settle_buys(conn, log)
+        except Exception as e:
+            log("Versements récurrents : cours passés non appliqués (%s)" % str(e)[:100], "warn")
         update_benchmark(conn, log)
         log("Photo du jour", "step")
         snapshot(conn, log)
