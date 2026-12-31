@@ -2402,6 +2402,16 @@ class VersementsRattrapes(unittest.TestCase):
         self.c.settle_buys(self.conn)  # une seule fois
         self.assertAlmostEqual(self.pos()[0], 15); self.assertEqual(len(self.asked), 1)
 
+    def test_one_log_line_per_account(self):
+        self.conn.executescript("""
+            INSERT INTO assets(id,name,isin,source) VALUES('b','B','FR2','auto');
+            INSERT INTO prices VALUES('b','2026-06-01',100,'FT');
+            INSERT INTO recurring(account,amount,day,next_due,alloc) VALUES('x',50,12,'2026-06-12','asset:b');""")
+        logs = []
+        self.c.process_recurring(self.conn)
+        self.assertEqual(self.c.settle_buys(self.conn, lambda m, level="info", **k: logs.append(m)), 2)
+        self.assertEqual(logs, ["X : 2 achats refaits au cours du jour du versement (10/06/2026, 12/06/2026)"])
+
     def test_closed_market_takes_previous_close(self):
         self.conn.execute("UPDATE recurring SET next_due='2026-06-14', day=14")
         self.c.process_recurring(self.conn); self.c.settle_buys(self.conn)
