@@ -12,6 +12,42 @@ def run(db, *args, **env):
     return r
 
 
+def run_tty(db, *args, typed="", columns=90, script=False, **env):
+    """Comme run, mais dans un pseudo-terminal. Rend (code de retour, texte brut avec ses codes d'échappement).
+    script : lancée par un script sh, comme une tâche écrite par l'utilisateur."""
+    import pty
+    e = dict(os.environ, CAIRN_DB=db, CAIRN_MOCK="1", CAIRN_TODAY="2026-06-15", TERM="xterm-256color", COLUMNS=str(columns), LINES="50", PYTHONIOENCODING="utf-8")
+    for k in ("NO_COLOR", "FORCE_COLOR", "PYTHON_COLORS"):
+        e.pop(k, None)
+    e.update(env)
+    cmd = [sys.executable, os.path.join(ROOT, "cairn.py"), *args]
+    if script:
+        cmd = ["sh", "-c", '"$@"; exit $?', "sh", *cmd]
+    master, slave = pty.openpty()
+    try:
+        p = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave, env=e, start_new_session=True)
+        os.close(slave)
+        if typed:
+            os.write(master, typed.encode())
+        out = b""
+        while True:
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:  # Linux : le terminal est fermé
+                break
+            if not chunk:
+                break
+            out += chunk
+        return p.wait(timeout=60), out.decode("utf-8").replace("\r\n", "\n")
+    finally:
+        os.close(master)
+
+
+def on_screen(text):
+    """Ce qui reste affiché, sans couleurs : une ligne réécrite sur place ne garde que son dernier contenu."""
+    return re.sub(r"\033\[[\d;]*m", "", "\n".join(l.split("\r\033[K")[-1] for l in text.split("\n")))
+
+
 def load_cairn():
     spec = importlib.util.spec_from_file_location("cairn_mod", os.path.join(ROOT, "cairn.py"))
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
@@ -2871,3 +2907,148 @@ class LigneDeCommande(unittest.TestCase):
         os.symlink(os.path.join(ROOT, "cairn"), link)
         r = subprocess.run([link, "--help"], capture_output=True, text=True, cwd=self.d)
         self.assertEqual(r.returncode, 0, r.stderr)
+
+
+@unittest.skipIf(os.name == "nt", "pseudo-terminal")
+class Terminal(unittest.TestCase):
+    """Mise en page réservée à un terminal ; ailleurs, le texte reste simple."""
+    STONE = "████████████▀"
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.db = os.path.join(self.d, "p.db")
+
+    def tearDown(self):
+        shutil.rmtree(self.d)
+
+    def ok(self, *args, **kw):
+        code, out = run_tty(self.db, *args, **kw)
+        self.assertEqual(code, 0, out)
+        return out
+
+    def test_redirected_is_plain(self):
+        """Fichier, tube ou cron : ni couleur, ni logo, ni ligne réécrite, et le même texte qu'avant."""
+        out = {}
+        for name, args in (("init", ("init", EX)), ("again", ("init",)), ("status", ("status",)), ("update", ("update",)),
+                           ("export", ("export", os.path.join(self.d, "a.json"))), ("import", ("import", "--replace", EX)), ("help", ("help",))):
+            r = run(self.db, *args)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            out[name] = r.stdout
+            for mark in ("\033", "\r", "█", "✓"):
+                self.assertNotIn(mark, r.stdout + r.stderr, name)
+        self.assertEqual(out["init"], "Import (seed) dans %s : 5 accounts, 5 assets, 6 positions, 4 flows, 2 recurring\n" % self.db)
+        self.assertEqual(out["again"], "La base existe déjà, rien n'a changé : %s\n" % self.db)
+        self.assertIn("PEA exemple               850,00 €\n", out["status"])
+        self.assertIn("\n== Cours\n    1 actif(s) à coter\n", out["update"])
+        self.assertIn("\nVersements ajoutés : 10 | cours mis à jour : 1 | échecs : 0\nRien à vérifier.\n", out["update"])
+        self.assertEqual(out["export"], "Export écrit : %s\n" % os.path.join(self.d, "a.json"))
+        self.assertTrue(out["import"].startswith("Copie de sécurité : "))
+
+    def test_init(self):
+        out = self.ok("init")
+        self.assertIn(self.STONE, out)
+        self.assertIn("✓ Base vide créée : " + self.db, on_screen(out))
+        self.assertIn("rien n'a changé", self.ok("init"))
+        self.db = os.path.join(self.d, "q.db")
+        out = self.ok("init", EX)
+        self.assertIn(self.STONE, out)
+        self.assertIn("5 comptes, 5 actifs, 6 positions, 4 versements, 2 versements programmés", out)
+
+    def test_help(self):
+        for args in ((), ("help",), ("--help",)):
+            self.assertIn(self.STONE, self.ok(*args))
+        self.assertNotIn(self.STONE, self.ok("help", "update"))
+
+    def test_status(self):
+        run(self.db, "init", EX)
+        out = self.ok("status")
+        self.assertIn("\033[38;5;172m", out)
+        text = on_screen(out)
+        self.assertIn("Patrimoine au 15/06/2026", text)
+        self.assertRegex(text, r"PEA exemple +850,00 € +\+6,2 % +█░+ +4 %")
+        self.assertRegex(text, r"Total des placements +21\u202f290,00 €")
+        self.assertIn("Cours de plus de 7 jours", text)
+        self.assertIn("  Dernière valeur enregistrée  15/06/2026", text)
+        self.assertIn("\nDernière valeur enregistrée : 15/06/2026\n", run(self.db, "status").stdout)
+        plain = self.ok("status", NO_COLOR="1")
+        self.assertNotIn("\033", plain)
+        self.assertEqual([l.rstrip() for l in plain.split("\n")], [l.rstrip() for l in text.split("\n")])
+        self.assertEqual(self.ok("status", TERM="dumb"), run(self.db, "status").stdout)
+
+    def test_status_narrow(self):
+        run(self.db, "init", EX)
+        for width in (34, 50, 60, 80):
+            out = on_screen(self.ok("status", columns=width))
+            table = out[out.index("  Compte"):out.index("  Plus-value      ")]
+            self.assertLessEqual(max(map(len, table.split("\n"))), width)
+            self.assertIn("15\u202f400,00 €", table)
+
+    def test_update(self):
+        run(self.db, "init", EX)
+        out = self.ok("update")
+        self.assertIn("1 sur 1  ETF Monde (exemple)", out)
+        text = on_screen(out)
+        for gone in ("1 sur 1", "en cours…", "simulé", "2026-0"):
+            self.assertNotIn(gone, text)
+        self.assertRegex(text, r"ETF Monde \(exemple\)  \d+,\d\d €  ")
+        self.assertIn("1 cours actualisé, 10 versements ajoutés, aucun échec", text)
+        self.assertIn("✓ Rien à vérifier.", text)
+        self.assertEqual(self.ok("update", "-q"), "")
+
+    def test_live_log(self):
+        """Une seule ligne de progression, plus courte que le terminal ; échecs et variations dans le tableau."""
+        c = load_cairn()
+        class Out(io.StringIO):
+            encoding = "utf-8"
+            isatty = lambda self: True
+        out, quote = Out(), lambda p, d="2026-06-15": dict(price=p, date=d, qty=1)
+        names = ["Fonds au nom vraiment interminable, part capitalisante", "B", "C", "D"]
+        items = [dict(asset=str(i), name=n, state="wait", before=quote(10.0), after=None, unit="€") for i, n in enumerate(names)]
+        items[2]["before"], items[3]["unit"] = quote(None), "%"
+        with mock.patch.dict(os.environ, {"CAIRN_TODAY": "2026-06-15", "TERM": "xterm", "COLUMNS": "50"}):
+            log = c.LiveLog(out)
+            log("Cours", "step")
+            log("4 actif(s) à coter", done=0, total=4, items=items)
+            for i, after in enumerate((quote(9.0, "2026-06-12"), None, quote(5.0), quote(2.5))):
+                log(names[i], "asset", current=names[i], item=dict(asset=str(i), state="run"))
+                log("FT : essai", "warn")
+                log("x", "ok" if after else "fail", done=i + 1, item=dict(asset=str(i), state="ok" if after else "fail", after=after))
+            log("Indice : échec", "warn")
+            log("Export écrit dans /tmp/2026-01-02", "ok")
+            log.clear()
+        raw = out.getvalue()
+        for l in raw.split("\n"):
+            for part in l.split("\r\033[K")[:-1]:
+                self.assertLess(len(re.sub(r"\033\[[\d;]*m", "", part)), 50)
+        self.assertIn("4 sur 4  D", raw)
+        text = on_screen(raw)
+        self.assertNotIn("essai", text)
+        self.assertRegex(text, r"Fonds au nom.*…  +9,00 €  +-10,0 %")
+        self.assertRegex(text, r"\n    B +aucun cours\n")
+        self.assertRegex(text, r"\n    C +5,00 € +nouveau\n")
+        self.assertRegex(text, r"\n    D +2,50 %\n")
+        self.assertIn("! Indice : échec", text)
+        self.assertIn("✓ Export écrit dans /tmp/2026-01-02", text)
+
+    def test_import_asks(self):
+        """Au clavier, import propose de remplacer la base ; dans un script, il refuse toujours sans attendre."""
+        run(self.db, "init", EX)
+        backups = lambda: [f for f in os.listdir(self.d) if ".bak-" in f]
+        for typed in ("n\n", "\n", "\x04"):
+            code, out = run_tty(self.db, "import", EX, typed=typed)
+            self.assertEqual(code, 1)
+            self.assertIn("Rien n'a changé", out)
+        code, out = run_tty(self.db, "import", EX, script=True)
+        self.assertEqual(code, 1)
+        self.assertIn("Ajoute --replace", out)
+        self.assertNotIn("[o/N]", out)
+        self.assertEqual(backups(), [])
+        self.assertIn("✓ Base chargée", on_screen(self.ok("import", EX, typed="o\n")))
+        self.assertEqual(len(backups()), 1)
+        self.assertNotIn("[o/N]", self.ok("import", "--replace", EX))
+
+    def test_export(self):
+        run(self.db, "init", EX)
+        out = on_screen(self.ok("export", os.path.join(self.d, "a.json")))
+        self.assertIn("✓ Export écrit : ", out)
+        self.assertIn("! Attention : ce fichier est en clair", out)

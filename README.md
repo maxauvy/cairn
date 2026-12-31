@@ -67,11 +67,13 @@ Le lanceur `./cairn` équivaut à `python3 cairn.py` (`./cairn serve`, `./cairn 
 |---|---|
 | `init [fichier]` | crée la base, vide ou à partir d'un fichier |
 | `serve` | ouvre le tableau de bord (`-p N` : port précis, `--no-browser` : sans ouvrir le navigateur) |
-| `status` | résumé dans le terminal : valeur par compte, total, plus-value, cours trop anciens |
+| `status` | résumé dans le terminal : valeur, part et plus-value de chaque compte, total, cours trop anciens |
 | `update` | actualise cours, versements récurrents et photo du jour (`-q` : n'affiche que ce qui est à vérifier) |
 | `export`, `import` | voir [Import / export](#import--export) |
 
 Toutes acceptent `--db FICHIER` pour utiliser une autre base (prioritaire sur `CAIRN_DB`).
+
+Dans un terminal, l'affichage est mis en page : logo, couleurs (`NO_COLOR=1` les retire), progression des cours sur une seule ligne pendant `update`. Redirigé vers un fichier, dans un tube ou dans un cron, il reste en texte simple, avec le détail de chaque cours.
 
 Pour taper `cairn` depuis n'importe quel dossier, lie le lanceur dans un dossier de ton `PATH`, par exemple : `ln -s "$PWD/cairn" ~/.local/bin/cairn`.
 
@@ -261,7 +263,7 @@ Les bases existantes sont mises à niveau automatiquement (colonnes `maturity` a
 |---|---|
 | `export [fichier]` | écrit toute la base en JSON (par défaut `data/export-AAAA-MM-JJ.json`) ; aussi par « Sauvegarde et téléphone » → « Exporter sans chiffrement » dans le tableau de bord |
 | `export --encrypt [fichier]` | idem, chiffré par une phrase de passe (par défaut `data/export-AAAA-MM-JJ-chiffre.json`) ; même fichier que « Exporter » du tableau de bord |
-| `import fichier` | charge un export (chiffré ou non) ou un seed dans une base **vide** ; refuse sinon |
+| `import fichier` | charge un export (chiffré ou non) ou un seed dans une base **vide** ; sinon, propose de la remplacer si la commande est tapée dans un terminal, et refuse dans un script |
 | `import fichier --replace` | remplace la base ; copie `.bak-<date>` faite avant |
 
 Deux formats acceptés par `import` :
