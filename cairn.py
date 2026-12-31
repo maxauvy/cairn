@@ -4005,8 +4005,9 @@ def load_file(s):
     return mem
 
 
-def import_json(path, replace=False):
-    """Charge un export complet ou un seed. Base non vide : refuse, sauf --replace (sauvegarde .bak d'abord)."""
+def import_json(path, replace=False, ask=False, welcome=False):
+    """Charge un export complet ou un seed. Base non vide : refuse, sauf --replace (sauvegarde .bak d'abord).
+    ask : propose le remplacement au lieu de refuser, si quelqu'un est au clavier. welcome : accueil d'une nouvelle base."""
     try:
         with open(path, encoding="utf-8") as f:
             s = json.load(f)
@@ -4027,13 +4028,16 @@ def import_json(path, replace=False):
         sys.exit(str(e))
     conn = connect()
     if not _db_empty(conn):
-        if not replace:
+        conn.close()  # avant la question : la base reste libre pendant l'attente
+        if not replace and not (ask and at_keyboard()):
             sys.exit("La base contient déjà des données (%s).\n"
                      "Ajoute --replace pour la remplacer (une copie .bak est faite avant)." % DB)
-        conn.close()
+        if not replace and not confirm("La base contient déjà des données (%s).\n"
+                                       "La remplacer ? Une copie .bak est faite avant. [o/N] " % short_path(DB)):
+            sys.exit("Rien n'a changé.")
         bak = DB + ".bak-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")
         shutil.copy2(DB, bak)
-        print("Copie de sécurité :", bak)
+        done("Copie de sécurité : %s", bak)
         os.remove(DB)
         conn = connect()
     mem.backup(conn)
@@ -4041,7 +4045,15 @@ def import_json(path, replace=False):
     kind = "export complet" if s.get("format") in (FORMAT,) + LEGACY_FORMATS else "seed"
     snapshot(conn)
     n = {t: conn.execute("SELECT COUNT(*) c FROM %s" % t).fetchone()["c"] for t in ("accounts", "assets", "positions", "flows", "recurring")}
-    print("Import (%s) dans %s : %s" % (kind, DB, ", ".join("%d %s" % (v, k) for k, v in n.items())))
+    conn.close()
+    if not pretty(sys.stdout):
+        return print("Import (%s) dans %s : %s" % (kind, DB, ", ".join("%d %s" % (v, k) for k, v in n.items())))
+    if welcome:
+        print(logo(sys.stdout), end="")
+    done("Base créée : %s" if welcome else "Base chargée : %s", DB)
+    names = (("accounts", "compte"), ("assets", "actif"), ("positions", "position"), ("flows", "versement"), ("recurring", "versement programmé"))
+    print("    " + ", ".join(count(n[t], name) for t, name in names))
+    next_step("./cairn serve", "ouvrir le tableau de bord")
 
 
 def export_data(conn):
@@ -4074,9 +4086,10 @@ def export_json(path, encrypt=False):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     note_export(conn)
-    print("Export%s écrit : %s" % (" chiffré" if encrypt else "", path))
+    done("Export" + (" chiffré" if encrypt else "") + " écrit : %s", path)
     if not encrypt:
-        print("Attention : ce fichier est en clair, lisible par quiconque y a accès. Pour le chiffrer : ajoute --encrypt.", file=sys.stderr)
+        warning = "Attention : ce fichier est en clair, lisible par quiconque y a accès. Pour le chiffrer : ajoute --encrypt."
+        print("  " + paint(sys.stderr, OCHRE, "! " + warning) if pretty(sys.stderr) else warning, file=sys.stderr)
 
 
 # ---------------------------------------------------------------- export automatique
@@ -4501,20 +4514,106 @@ LOGO = (  # trois galets en demi-blocs, comme docs/marque/symbole.svg ; les deux
 )
 
 
+LOGO_SMALL = (  # le même en quatre lignes, pour les commandes de tous les jours ; la première est la pierre ocre
+    "    ▄███▄",
+    "   ▄▄▄▄▄▄▄",
+    "   ▀▀▀▀▀▀▀",
+    " ▀█████████▀",
+)
+# couleurs parmi les 256 : lisibles sur fond clair ou sombre, et le Terminal de macOS n'a pas toujours les autres
+OCHRE, GREEN, RED, BOLD, DIM = "38;5;172", "38;5;29", "38;5;167", "1", "2"
+
+
+def writable(out, text):
+    """Vrai si out est un terminal capable d'écrire ces caractères."""
+    if not out.isatty() or os.environ.get("TERM") == "dumb":
+        return False
+    try:
+        text.encode(out.encoding or "ascii")
+    except (UnicodeEncodeError, LookupError):
+        return False
+    return True
+
+
+def ansi():
+    return os.name != "nt" or "WT_SESSION" in os.environ
+
+
+def pretty(out):
+    """Vrai si la sortie mérite une mise en page. Sinon (fichier, tube, cron) : texte simple, stable pour les scripts."""
+    return ansi() and writable(out, "".join(LOGO) + "✓░─…")
+
+
+def paint(out, code, s):
+    return "\033[%sm%s\033[0m" % (code, s) if s.strip() and out.isatty() and ansi() and not os.environ.get("NO_COLOR") else s
+
+
+def columns():
+    return shutil.get_terminal_size().columns
+
+
+def cut(s, width):
+    return s if len(s) <= width else s[:max(width - 1, 0)] + "…"
+
+
+def gauge(out, share, width):
+    n = min(max(round(width * share), 1 if share > 0 else 0), width)  # une petite part reste visible
+    return paint(out, GREEN, "█" * n) + paint(out, DIM, "░" * (width - n))
+
+
+def count(n, name):
+    return "%d %s" % (n, name if n < 2 else " ".join(w if w.endswith("s") else w + "s" for w in name.split()))
+
+
+def signed_pct(x):
+    return ("%+.1f" % (100 * x)).replace(".", ",") + " %"
+
+
+def short_path(path):
+    path, home = os.path.abspath(path), os.path.expanduser("~") + os.sep
+    return "~" + os.sep + path[len(home):] if path.startswith(home) else path
+
+
+def done(text, path):
+    """Confirme une action sur un fichier ; text contient %s à la place du chemin."""
+    out = sys.stdout
+    print("  %s %s" % (paint(out, GREEN, "✓"), text % short_path(path)) if pretty(out) else text % path)
+
+
+def next_step(command, effect):
+    print("\n  %s  %s\n" % (paint(sys.stdout, BOLD, command), effect))
+
+
+def header(subtitle):
+    """Petit logo suivi d'un sous-titre, en tête de status et update."""
+    out, side = sys.stdout, {1: paint(sys.stdout, BOLD, "Cairn"), 2: subtitle}
+    if columns() < 18 + len(subtitle):
+        return print("\n  %s  %s\n" % (side[1], subtitle))
+    print("\n" + "\n".join("  " + paint(out, GREEN if i else OCHRE, s.ljust(16) if i in side else s) + side.get(i, "")
+                           for i, s in enumerate(LOGO_SMALL)) + "\n")
+
+
+def at_keyboard():
+    """Vrai si la commande a été tapée dans un terminal. Un script lancé depuis un terminal en hérite, mais ses commandes
+    ne mènent pas leur groupe de processus : une question le bloquerait, il garde donc le refus immédiat."""
+    return (sys.stdin.isatty() and sys.stdout.isatty() and hasattr(os, "getpgrp") and os.getpgrp() == os.getpid())
+
+
+def confirm(question):
+    try:
+        return input(question).strip().lower() in ("o", "oui")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+
+
 def logo(out):
     """Logo à afficher au lancement ; vide si la sortie n'est pas un terminal assez large ou ne sait pas l'écrire."""
-    if not out.isatty() or os.environ.get("TERM") == "dumb" or shutil.get_terminal_size().columns < 60:
+    if not writable(out, "".join(LOGO)) or columns() < 60:
         return ""
-    try:
-        "".join(LOGO).encode(out.encoding or "ascii")
-    except (UnicodeEncodeError, LookupError):
-        return ""
-    # couleurs parmi les 256 : lisibles sur fond clair ou sombre, et le Terminal de macOS n'a pas toujours les autres
-    color = not os.environ.get("NO_COLOR") and (os.name != "nt" or "WT_SESSION" in os.environ)
-    paint = lambda code, s: "\033[%sm%s\033[0m" % (code, s) if color else s
-    side = {3: paint("1", "Cairn"), 4: "Ton patrimoine, pierre par pierre."}
+    side = {3: paint(out, BOLD, "Cairn"), 4: "Ton patrimoine, pierre par pierre."}
     return "\n".join([""] + [
-        ("  " + paint("38;5;172" if i < 2 else "38;5;29", s.ljust(24) if i in side else s) + side.get(i, ""))
+        ("  " + paint(out, OCHRE if i < 2 else GREEN, s.ljust(24) if i in side else s) + side.get(i, ""))
         for i, s in enumerate(LOGO)] + ["", ""])
 
 
@@ -4522,8 +4621,7 @@ def startup_info(conn, last_flow):
     """Lignes affichées au lancement, sans montant (elles restent dans l'historique du terminal).
     last_flow : dernier versement avant le rattrapage, pour nommer ceux qui viennent d'être ajoutés."""
     n = conn.execute("SELECT COUNT(*) FROM accounts WHERE COALESCE(closed,'')=''").fetchone()[0]
-    path, home = os.path.abspath(DB), os.path.expanduser("~") + os.sep
-    rows = [("Base", "%s (%s)" % ("~" + os.sep + path[len(home):] if path.startswith(home) else path,
+    rows = [("Base", "%s (%s)" % (short_path(DB),
                                   "aucun compte ouvert" if not n else "%d compte%s" % (n, "s" if n > 1 else "")))]
     # cours automatiques des actifs détenus : du plus ancien au plus récent, pour qu'un retard se voie
     old, new = conn.execute("""SELECT MIN(d), MAX(d) FROM (SELECT MAX(p.date) d FROM prices p JOIN assets a ON a.id=p.asset
@@ -4575,6 +4673,7 @@ variables d'environnement :
   CAIRN_DB          chemin de la base (défaut : data/cairn.db ; --db est prioritaire)
   CAIRN_PORT        port par défaut du tableau de bord (8765)
   CAIRN_PASSPHRASE  phrase de passe des exports chiffrés (sinon demandée)
+  NO_COLOR          affichage sans couleur dans le terminal
 
 Détail d'une commande : ./cairn help <commande>"""
 
@@ -4601,6 +4700,11 @@ class CliParser(argparse.ArgumentParser):
         self.add_argument("-h", "--help", action="help", help="affiche cette aide")
         # SUPPRESS : accepté avant ou après la commande, sans que l'un efface l'autre
         self.add_argument("--db", metavar="FICHIER", default=argparse.SUPPRESS, help="base à utiliser (défaut : CAIRN_DB ou data/cairn.db)")
+
+    def print_help(self, file=None):
+        if self.prog == "./cairn":  # aide générale seulement
+            print(logo(file or sys.stdout), end="", file=file)
+        super().print_help(file)
 
     def error(self, message):
         bad = re.search(r"invalid choice: '(.*?)'", message)
@@ -4631,7 +4735,7 @@ def cli_parser():
     p.add_argument("-p", "--port", type=int, metavar="N", help="ce port ou rien (sans l'option : CAIRN_PORT ou 8765, puis les suivants s'il est pris)")
     p.add_argument("--no-browser", action="store_true", help="n'ouvre pas le navigateur")
     add("status", "affiche un résumé du patrimoine", "Ne consulte aucun site et n'enregistre ni cours ni versement.")
-    p = add("update", "actualise les cours, les versements récurrents et la photo du jour")
+    p = add("update", "actualise les cours, les versements récurrents et la valeur du jour")
     p.add_argument("-q", "--quiet", action="store_true", help="n'affiche que ce qui est à vérifier (pratique dans un cron)")
     p = add("export", "exporte toute la base en JSON", "Le fichier se recharge avec import et se lit dans la version mobile.")
     p.add_argument("fichier", nargs="?", help="fichier à écrire (défaut : data/export-<date>.json)")
@@ -4646,7 +4750,113 @@ def cli_log(msg, level="info", **kw):
     print(mark + msg, flush=True)
 
 
+class LiveLog:
+    """Journal d'une actualisation dans un terminal : une ligne de progression réécrite sur place pendant les cours,
+    puis leur tableau. Les essais de chaque source sont omis ; ce qui a échoué est repris par recap_lines."""
+    def __init__(self, out):
+        self.out, self.items, self.done, self.busy, self.live = out, [], 0, False, False
+
+    def write(self, text):
+        self.clear()
+        print(text, file=self.out, flush=True)
+
+    def clear(self):
+        if self.live:
+            self.out.write("\r\033[K")
+            self.out.flush()
+            self.live = False
+
+    def progress(self, name=None):
+        """Sans nom : simple attente. Toujours plus court que le terminal, sinon la ligne ne pourrait pas être effacée."""
+        self.clear()
+        room = columns() - 1
+        if name is None:
+            text = paint(self.out, DIM, cut("    en cours…", room))
+        else:
+            total, width = len(self.items), 20 if room >= 60 else 0
+            head = "%s%d sur %d  " % ("  " if width else "", self.done + 1, total)
+            text = "    " + gauge(self.out, self.done / total, width) + head + cut(name, room - 4 - width - len(head))
+        self.out.write(text)
+        self.out.flush()
+        self.live = True
+
+    def __call__(self, msg, level="info", **kw):
+        if "items" in kw:
+            self.items = [dict(x) for x in kw["items"]]
+        for x in self.items:
+            if x["asset"] == kw.get("item", {}).get("asset"):
+                x.update(kw["item"])
+        if level == "step":
+            self.write("  " + paint(self.out, BOLD, msg))
+            self.progress()
+        elif level == "asset":
+            self.busy = True
+            self.progress(kw["current"])
+        elif "item" in kw:  # cours reçu ou en échec
+            self.busy, self.done = False, kw["done"]
+            if self.done == len(self.items):
+                self.write(self.table())
+                self.progress()  # l'indice et les achats provisoires interrogent encore le réseau
+        elif self.busy or self.items and "items" in kw:  # essais d'une source, nombre d'actifs : déjà dans la progression
+            pass
+        elif level in ("ok", "warn", "fail"):
+            code, mark = {"ok": (GREEN, "✓"), "warn": (OCHRE, "!"), "fail": (RED, "✗")}[level]
+            if os.sep not in msg:  # dates lisibles, sans toucher au chemin d'un fichier
+                msg = re.sub(r"\b\d{4}-\d\d-\d\d\b", lambda m: fr_date(m.group()), msg)
+            self.write("    %s %s" % (paint(self.out, code, mark), msg))
+            self.progress()
+        else:
+            self.write("    " + paint(self.out, DIM, msg))
+            self.progress()
+
+    def table(self):
+        rows = []
+        for x in self.items:
+            old, new = (x["before"] or {}).get("price"), x["after"]
+            if x["state"] != "ok" or not new or new["price"] is None:
+                rows.append((x["name"], "aucun cours", "", RED, ""))
+                continue
+            price = fmt_eur(new["price"]) if x["unit"] == "€" else ("%.2f" % new["price"]).replace(".", ",") + " " + x["unit"]
+            change, code = "", DIM
+            if old is None:
+                change = "nouveau"
+            elif old == new["price"]:
+                change = "inchangé"
+            elif old and x["unit"] != "%":  # la variation d'un taux en pourcentage de lui-même n'aurait pas de sens
+                change, code = signed_pct(new["price"] / old - 1), GREEN if new["price"] > old else RED
+            rows.append((x["name"], price, change, code, "" if new["date"] == today() else "cours du " + fr_date(new["date"])))
+        p, c = (max(len(r[i]) for r in rows) for i in (1, 2))
+        w = min(max(len(r[0]) for r in rows), max(columns() - p - c - 9, 12))
+        return "\n".join(("    %s  %s  %s  %s" % (cut(name, w).ljust(w), price.rjust(p), paint(self.out, code, change.rjust(c)),
+                                                paint(self.out, DIM, note if w + p + c + 10 + len(note) < columns() else ""))).rstrip()
+                         for name, price, change, code, note in rows)
+
+
+def cli_update_live():
+    out, t0 = sys.stdout, time.time()
+    header("Actualisation du " + fr_date(today()))
+    log = LiveLog(out)
+    try:
+        r = update_all(log)
+    except KeyboardInterrupt:
+        log.clear()
+        print("\n  Interrompu. Les cours déjà reçus sont enregistrés.")
+        sys.exit(130)
+    finally:
+        log.clear()
+    ok, fail = r["prices"]["ok"], r["prices"]["fail"]
+    print("\n  %s, %s, %s %s" % (count(ok, "cours actualisé"), count(r["recurring_added"], "versement ajouté"),
+                               paint(out, RED, count(fail, "échec")) if fail else "aucun échec", paint(out, DIM, "(%s)" % fmt_s(time.time() - t0))))
+    lines = recap_lines(r["prices"])
+    if lines:
+        print("\n  " + paint(out, "1;" + OCHRE, "À vérifier") + "\n" + "\n".join("    " + l for l in lines) + "\n")
+    else:
+        print("  %s Rien à vérifier.\n" % paint(out, GREEN, "✓"))
+
+
 def cli_update(quiet=False):
+    if not quiet and pretty(sys.stdout):
+        return cli_update_live()
     r = update_all(_nolog if quiet else cli_log)
     lines = recap_lines(r["prices"])
     if not quiet:
@@ -4657,6 +4867,45 @@ def cli_update(quiet=False):
         print("Rien à vérifier.")
 
 
+def status_table(v):
+    """Résumé mis en page. Dans un terminal étroit, la part puis la plus-value de chaque compte laissent la place aux montants."""
+    out, room = sys.stdout, columns()
+    header("Patrimoine au " + fr_date(v["today"]))
+    gains = [signed_pct(a["gain_pct"]) if a["track_perf"] and a["gain_pct"] is not None else "" for a in v["accounts"]]
+    values = [fmt_eur(a["value"]) for a in v["accounts"]]
+    total = fmt_eur(v["total"])
+    n, g = max(map(len, values + [total])), max(map(len, gains + ["Plus-value"]))
+    w = max(len(s) for s in [a["name"] for a in v["accounts"]] + ["Total des placements"])
+    w = min(w, max(room - n - 5, 12))
+    show_gain = w + n + g + 7 <= room
+    show_share = show_gain and w + n + g + 27 <= room
+
+    def row(name, value, gain="", share="", code=None, gain_code=DIM):
+        cells = [cut(name, w).ljust(w), value.rjust(n)]
+        cells = [paint(out, code, c) for c in cells] if code else cells
+        if show_gain:
+            cells.append(paint(out, gain_code, gain.rjust(g)))
+        if show_share:
+            cells.append(share)
+        print(("  " + "  ".join(cells)).rstrip())
+    row("Compte", "Valeur", "Plus-value", paint(out, DIM, "Part"), code=DIM)
+    for a, value, gain in zip(v["accounts"], values, gains):
+        part = a["value"] / v["total"] if v["total"] > 0 else 0
+        row(a["name"], value, gain, "%s %3.0f %%" % (gauge(out, part, 12), 100 * part), gain_code=RED if gain.startswith("-") else GREEN)
+    print("  " + paint(out, DIM, "─" * (w + n + 2 + (g + 2 if show_gain else 0) + (20 if show_share else 0))))
+    row("Total des placements", total, code=BOLD)
+    print()
+    if v["tracked_gain_pct"] is not None:
+        print("  Plus-value                   %s sur les comptes suivis" % paint(out, RED if v["tracked_gain"] < 0 else GREEN, "%s (%s)" % (
+            fmt_eur(v["tracked_gain"]), signed_pct(v["tracked_gain_pct"]))))
+    if v["history"]:
+        print("  Dernière valeur enregistrée  %s" % fr_date(v["history"][-1]["date"]))
+    stale = sorted({p["name"] for a in v["accounts"] for p in a["positions"] if p["stale"]})
+    if stale:
+        print("\n  %s\n    %s\n  Pour les actualiser : ./cairn update" % (paint(out, OCHRE, "! Cours de plus de 7 jours"), "\n    ".join(stale)))
+    print()
+
+
 def cli_status():
     conn = connect()
     try:
@@ -4665,6 +4914,8 @@ def cli_status():
         conn.close()
     if not v["accounts"]:
         return print("Aucun compte dans la base (%s)." % DB)
+    if pretty(sys.stdout):
+        return status_table(v)
     rows = [(a["name"], fmt_eur(a["value"])) for a in v["accounts"]] + [("Total des placements", fmt_eur(v["total"]))]
     w, n = (max(len(r[i]) for r in rows) for i in (0, 1))
     for name, value in rows[:-1]:
@@ -4674,7 +4925,7 @@ def cli_status():
     if v["tracked_gain_pct"] is not None:
         print("\nPlus-value : %s (%s %%) sur les comptes suivis" % (fmt_eur(v["tracked_gain"]), ("%+.1f" % (100 * v["tracked_gain_pct"])).replace(".", ",")))
     if v["history"]:
-        print("Dernière photo : %s" % fr_date(v["history"][-1]["date"]))
+        print("Dernière valeur enregistrée : %s" % fr_date(v["history"][-1]["date"]))
     stale = sorted({p["name"] for a in v["accounts"] for p in a["positions"] if p["stale"]})
     if stale:
         print("Cours de plus de 7 jours : %s (./cairn update)" % ", ".join(stale))
@@ -4690,14 +4941,18 @@ def main(argv=None):
         sys.exit("Base introuvable : %s\nCrée-la avec ./cairn init, ou indique son chemin avec --db." % DB)
     if a.cmd == "init":
         if a.fichier:
-            import_json(a.fichier)
+            import_json(a.fichier, welcome=True)
         elif os.path.exists(DB):
             print("La base existe déjà, rien n'a changé :", DB)
         else:
             connect().close()
-            print("Base vide créée :", DB)
+            if pretty(sys.stdout):
+                print(logo(sys.stdout), end="")
+            done("Base vide créée : %s", DB)
+            if pretty(sys.stdout):
+                next_step("./cairn serve", "ouvrir le tableau de bord et ajouter un premier compte")
     elif a.cmd == "import":
-        import_json(a.fichier, a.replace)
+        import_json(a.fichier, a.replace, ask=True)
     elif a.cmd == "serve":
         serve(a.port, not a.no_browser)
     elif a.cmd == "status":
