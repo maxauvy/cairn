@@ -2347,7 +2347,7 @@ class Actualisation(unittest.TestCase):
         self.assertFalse(second)  # une seule actualisation à la fois
         self.assertFalse(running)
         self.assertEqual((done, total, ok), (2, 2, 2))
-        self.assertEqual(steps, ["Versements récurrents", "Cours", "Photo du jour"])
+        self.assertEqual(steps, ["Versements récurrents", "Cours", "Valeur du jour"])
         self.assertEqual(last, "done")
 
 

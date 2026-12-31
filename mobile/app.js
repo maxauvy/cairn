@@ -507,7 +507,7 @@ function curve(box, HZ, W0) {
   const pad = 20, W = W0 + 2 * pad, H = O.history || [], P = O.projection, now = mi(O.today), H0 = 286, B = 252, name = wealth() ? "Placements" : "Patrimoine";
   const PH = H.length > 1 ? thin(H, HZ ? 30 : 48).map(h => ({t: mi(h.date), v: h.total, inv: h.tracked_invested, d: h.date, est: h.est})) : [];
   const F = HZ ? P.curve.slice(0, HZ * 12 + 1).map((r, m) => ({t: now + m, v: r[1], lo: r[2], hi: r[3], k: r[0]})) : [], all = [...PH, ...F.slice(PH.length ? 1 : 0)];
-  if (all.length < 2) { box.innerHTML = `<div class="empty">${note("La courbe se construit au fil des jours, avec les photos du patrimoine prises par Cairn.")}</div>`; return }
+  if (all.length < 2) { box.innerHTML = `<div class="empty">${note("La courbe se construit au fil des jours, à mesure que Cairn enregistre la valeur du patrimoine.")}</div>`; return }
   const t0 = all[0].t, t1 = all[all.length - 1].t, vals = [...PH.flatMap(p => p.inv ? [p.v, p.inv] : [p.v]), ...F.flatMap(p => [p.lo, p.hi])];
   let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1) { hi++; lo-- }
   /* objectif : une ligne seulement s'il est dans l'unité de la courbe (pas en euros d'aujourd'hui) et à portée de l'horizon */
@@ -531,13 +531,13 @@ function curve(box, HZ, W0) {
     <text x="${pad}" y="${H0 - 10}">${PH.length ? fdate(PH[0].d) : "aujourd'hui"}</text>${PH.length && HZ && xn > 140 && xn < W - 150 ? `<text class="now" x="${xn}" y="${H0 - 10}" text-anchor="middle">aujourd'hui</text>` : ""}<text x="${W - pad}" y="${H0 - 10}" text-anchor="end">${HZ ? mlabel(t1) : fdate(PH[PH.length - 1].d)}</text></svg>
     ${ms.map(m => { const w = 30, h = w / ASP[m.st % 6]; return stone(m.st, w, `left:${(Math.min(X(m.t), W - 18) - w / 2).toFixed(1)}px;top:${(Y(at(m.t).v) - h + 3).toFixed(1)}px`) }).join("")}
     <svg class="over" width="${W}" height="${H0}" aria-hidden="true"><line class="cur" y1="10" y2="${B}" visibility="hidden"/><circle class="halo" r="15"/><circle class="dot" r="7.5"/></svg></div>
-    <div class="key">${PH.length ? `<span><i></i>${name}</span>` : ""}${PH.some(p => p.est) ? `<span><i class="p"></i>Estimé, sans photo</span>` : ""}${hasInv ? `<span><i class="v"></i>Versé</span>` : ""}${HZ ? `<span><i class="p"></i>Projection</span>` : ""}${ms.length ? `<span>${stone(ms[0].st, 22)}Date à venir</span>` : ""}${reach ? `<span><i class="o"></i>Objectif atteint</span>` : ""}</div>`;
+    <div class="key">${PH.length ? `<span><i></i>${name}</span>` : ""}${PH.some(p => p.est) ? `<span><i class="p"></i>Estimé</span>` : ""}${hasInv ? `<span><i class="v"></i>Versé</span>` : ""}${HZ ? `<span><i class="p"></i>Projection</span>` : ""}${ms.length ? `<span>${stone(ms[0].st, 22)}Date à venir</span>` : ""}${reach ? `<span><i class="o"></i>Objectif atteint</span>` : ""}</div>`;
   const put = cursor(box);
   put(xn, Y(O.total), false);
   scrub($("#plot"), x => {
     const m = ms.filter(q => Math.abs(X(q.t) - x) < 9).sort((a, b) => Math.abs(X(a.t) - x) - Math.abs(X(b.t) - x))[0], g = !m && reach && Math.abs(X(reach.t) - x) < 7, p = m ? at(m.t) : g ? reach : all[nearest(all, q => X(q.t), x)];
     put(X(m ? m.t : p.t), Y(p.v), true);
-    setFig("home", m ? fdate(m.date) : p.d ? fdate(p.d) : mlabel(p.t), eur(p.v), m ? m.name + (m.more ? ` et ${pl(m.more, "autre")}` : "") : g ? "Objectif atteint selon la projection" : p.d ? (p.est ? "Estimé" + (p.inv ? `, pour ${eur(p.inv)} versés` : "") : p.inv ? `Pour ${eur(p.inv)} versés` : "Valeur relevée") : p.hi != p.lo ? `Projection, entre ${kfmt(p.lo)} et ${kfmt(p.hi)}` : "Projection", m && m.ech ? "warn" : "mut");
+    setFig("home", m ? fdate(m.date) : p.d ? fdate(p.d) : mlabel(p.t), eur(p.v), m ? m.name + (m.more ? ` et ${pl(m.more, "autre")}` : "") : g ? "Objectif atteint selon la projection" : p.d ? (p.est ? "Estimé" + (p.inv ? `, pour ${eur(p.inv)} versés` : "") : p.inv ? `Pour ${eur(p.inv)} versés` : "Valeur enregistrée") : p.hi != p.lo ? `Projection, entre ${kfmt(p.lo)} et ${kfmt(p.hi)}` : "Projection", m && m.ech ? "warn" : "mut");
   }, () => { if ($("#plot") && box.contains($("#plot"))) { put(xn, Y(O.total), false); homeFig() } });
 }
 /* Repère vertical et point d'un graphique : place(x, y, visible, teinte). */
@@ -562,17 +562,17 @@ function evoKinds(P) {
 }
 function versements() {
   const {P, opts, sel} = evoPoints();
-  if (P.length < 2) return fig("Valeur et versements", "—", "Pas encore assez de relevés");
+  if (P.length < 2) return fig("Valeur et versements", "—", "Pas encore assez de valeurs enregistrées");
   const est = P.filter(p => p.est), first = P.findIndex(p => !p.est), lead = O.evolution.info && first ? P.slice(0, first < 0 ? P.length : first) : [], miss = (O.evolution.info && O.evolution.info.missing) || [], K = evoKinds(P), soft = K.filter(x => x.soft), G = P.map(evGain);
   const cell = (k, v, id = "") => `<div><small>${k}</small><span class="v"${id ? ` id="${id}"` : ""}>${v}</span></div>`;
   return fig("", "", "", "", "evoF") + `<div id="evV" class="plot wide"></div>
-    ${est.length ? `<div class="key"><span><i class="p"></i>Estimé</span>${est.length < P.length ? `<span><i></i>Relevé</span>` : ""}</div>` : ""}
+    ${est.length ? `<div class="key"><span><i class="p"></i>Estimé</span>${est.length < P.length ? `<span><i></i>Enregistré</span>` : ""}</div>` : ""}
     ${opts.length > 1 ? `<div class="opts">${seg("evo", opts, sel)}</div>` : ""}
     <div class="cells">${cell("Valeur", "", "evVal")}${cell("Versé", "", "evInv")}${cell("Gain au plus haut", seur(Math.max(...G)))}${cell("Gain au plus bas", seur(Math.min(...G)))}</div>
     <h2 id="evT">Par enveloppe</h2><div id="evK" class="plot wide"></div>
     <div class="strata">${[...K].sort((a, b) => a.c < b.c ? -1 : 1).map(x => `<button type="button" data-k="${E(x.k)}" aria-pressed="false"><i style="background:${x.c}"></i><span class="n">${E(x.k)}</span><small></small><b></b></button>`).join("")}</div>
     ${note("Placements, hors livrets et espèces. Le gain compte les revenus versés hors des comptes. Touche une enveloppe pour l'isoler.")}
-    ${est.length > lead.length ? note("Les périodes de plus de 7 jours sans photo sont estimées entre deux relevés, d'après les cours passés.") : ""}
+    ${est.length > lead.length ? note("Les périodes de plus de 7 jours sans ouvrir Cairn sont estimées d'après les cours passés.") : ""}
     ${lead.length ? note(`Estimé jusqu'au ${fdate(lead[lead.length - 1].date)}, d'après les versements, les cours passés et la composition actuelle ; les arbitrages passés n'y sont pas.${miss.length ? ` Sans cours passés, tracés en ligne droite : ${E(miss.join(", "))}.` : ""}`) : ""}
     ${soft.length ? note(`Hachuré : ${E(soft.map(x => x.k).join(", "))}, dont l'estimation repose surtout sur des valeurs saisies.`) : ""}`;
 }
@@ -866,7 +866,7 @@ function bilan() {
     `<div class="cells">` + cell(`Début ${y.year}`, eur(y.start)) + cell(`Valeur ${end}`, eur(y.end)) + cell("Versé", eur(y.deposits)) + cell("Retiré", eur(y.withdrawals)) + cell("Revenus perçus", eur(y.income)) + `</div>` +
     `<h2>Par compte</h2>` + y.accounts.map(r => line(E(r.name), r.end == null ? "—" : eur(r.end), r.tracked ? why(r) + (r.est ? ", estimé" : "") : `${eur(r.income)} de revenus, performance non suivie`, r.tracked ? gain(r)[0] : "", gain(r)[1] || "mut")).join("") +
     (Y.length > 1 ? `<h2>Toutes les années</h2>` + Y.map(r => `<button type="button" class="go" data-yr="${r.year}"><span><span class="t">${r.year}</span><small class="mut">${why(r)}</small></span><b class="${gain(r)[1]}">${gain(r)[0]}</b></button>`).join("") : "") +
-    note("Comptes dont la performance est suivie ; les livrets ne comptent que pour leurs revenus. Une valeur relevée à moins de 15 jours du 31 décembre en tient lieu.");
+    note("Comptes dont la performance est suivie ; les livrets ne comptent que pour leurs revenus. Une valeur enregistrée à moins de 15 jours du 31 décembre en tient lieu.");
 }
 function bindYear() {
   const b = $("#sheetB"), show = y => { YEAR = +y; const s = b.scrollTop; route(); b.scrollTop = s };
