@@ -717,6 +717,129 @@ def update_benchmark(conn, log=_nolog):
     log("Indice %s : %s au %s" % (BENCH["name"], fmt_eur(rows[-1][1]), rows[-1][0]), "ok")
 
 
+# Livret A et LDDS : même taux, net d'impôts. (date d'effet, % par an) ; à compléter à chaque révision, avec LIVRET_UNTIL.
+LIVRET_RATES = [("1998-06-16", 3.0), ("1999-08-01", 2.25), ("2000-07-01", 3.0), ("2003-08-01", 2.25), ("2005-08-01", 2.0), ("2006-02-01", 2.25),
+                ("2006-08-01", 2.75), ("2007-08-01", 3.0), ("2008-02-01", 3.5), ("2008-08-01", 4.0), ("2009-02-01", 2.5), ("2009-05-01", 1.75),
+                ("2009-08-01", 1.25), ("2010-08-01", 1.75), ("2011-02-01", 2.0), ("2011-08-01", 2.25), ("2013-02-01", 1.75), ("2013-08-01", 1.25),
+                ("2014-08-01", 1.0), ("2015-08-01", 0.75), ("2020-02-01", 0.5), ("2022-02-01", 1.0), ("2022-08-01", 2.0), ("2023-02-01", 3.0),
+                ("2025-02-01", 2.4), ("2025-08-01", 1.7), ("2026-02-01", 1.5), ("2026-08-01", 1.7)]
+LIVRET_UNTIL = "2027-01-31"  # dernier jour couvert par le dernier taux ; ensuite, il est prolongé et l'interface le dit
+
+
+def livret_growth(start, end):
+    """Ce que devient 1 € laissé sur un Livret A entre deux dates : intérêts au jour le jour (la règle des quinzaines est
+    ignorée), capitalisés chaque 31 décembre. Avant le premier taux connu, celui-ci est prolongé."""
+    def simple(a, b):  # intérêts simples de a à b
+        cuts = [D(d) for d, r in LIVRET_RATES[1:]] + [dt.date.max]
+        lo, out = a, 0.0
+        for (d, r), hi in zip(LIVRET_RATES, cuts):
+            if hi > lo:
+                out += r / 100 * max(0, (min(hi, b) - lo).days) / 365
+                lo = min(hi, b)
+        return out
+    x = 1.0
+    for y in range(start.year, end.year):
+        turn = dt.date(y, 12, 31)
+        x *= 1 + simple(start, turn)
+        start = turn
+    return x * (1 + simple(start, end))
+
+
+def compare_periods(conn, accounts, points, years):
+    """Gains des comptes suivis, face au même argent placé aux mêmes dates sur un Livret A ou sur l'ETF de référence.
+    Une période par année dont le gain est connu, plus 'all', depuis l'ouverture des comptes. Une année part de la valeur des
+    comptes au 31 décembre précédent. L'ETF vaut None s'il manque un cours. Un compte clôturé s'arrête à sa clôture."""
+    rows = conn.execute("SELECT date, price FROM benchmark ORDER BY date").fetchall()
+    dates, prices = [r["date"] for r in rows], [r["price"] for r in rows]
+    t = D(today())
+    accs = {a["id"]: a for a in accounts if a["track_perf"] and a["gain"] is not None and a["kind"] not in CASH_KINDS and a["flows"]}
+    memo = {}
+
+    def price(d):
+        if not dates or d >= t:
+            return prices[-1] if dates else None
+        i = bisect.bisect_right(dates, d.isoformat()) - 1
+        return prices[i] if i >= 0 and (d - D(dates[i])).days <= 10 else None
+
+    def growth(k, d, day):
+        if k == "index":
+            a, b = price(d), price(day)
+            return b / a if a and b else None
+        if (d, day) not in memo:
+            memo[d, day] = livret_growth(d, day)
+        return memo[d, day]
+
+    # mouvements d'un compte : (date, montant, versement ou revenu sorti)
+    moves = {i: [(D(f["date"]), f["amount"], True) for f in a["flows"]] + [(D(r["date"]), -r["amount"], False) for r in a["incomes"] if r["dest"] == "out"]
+             for i, a in accs.items()}
+
+    def scenario(k, i, start, v0, day):
+        """(valeur, gain) du compte i dans le scénario k, parti de v0 le jour start (None : de zéro)."""
+        day = min(day, D(accs[i]["closed"])) if accs[i]["closed"] else day
+        mv = ([(start, v0, True)] if start and v0 else []) + [m for m in moves[i] if (not start or m[0] > start) and m[0] <= day]
+        g = [growth(k, d, day) for d, e, own in mv]
+        if any(x is None for x in g):
+            return None
+        val = sum(e * x for (d, e, own), x in zip(mv, g))
+        return val, val - sum(e for d, e, own in mv)
+
+    def total(k, ids, start, v0, day):
+        xs = [scenario(k, i, start, v0.get(i), day) for i in ids]
+        return None if any(x is None for x in xs) else (sum(x[0] for x in xs), sum(x[1] for x in xs))
+
+    def curve(ids, start, v0, end, last):
+        """[date, gain, gain livret, gain ETF, estimé] : seulement les jours où la valeur de tous les comptes est connue."""
+        def cash(day):
+            return sum(e for i in ids for d, e, own in moves[i] if own and d <= day)
+        out = [[start.isoformat(), 0.0, 0.0, 0.0, False]] if start else []
+        base = sum(v0.values()) - sum(e for i in ids for d, e, own in moves[i] if d <= start) if start else 0.0
+        use = [p for p in points if (not start or D(p["date"]) > start) and D(p["date"]) < end and abs(cash(D(p["date"])) - p["invested"]) < 1]
+        step = max(1, math.ceil(len(use) / 120))
+        for p in use[::step]:
+            day = D(p["date"])
+            a, b = total("livret", ids, start, v0, day), total("index", ids, start, v0, day)
+            out.append([p["date"], round(p["value"] + p["paid"] - p["invested"] - base, 2), round(a[1], 2), round(b[1], 2) if b else None, bool(p["est"])])
+        out.append([end.isoformat()] + last + [False])
+        if any(r[3] is None for r in out):
+            out = [r[:3] + [None, r[4]] for r in out]
+        return out if len(out) > 1 else []
+
+    def period(year, start, end, mine):
+        """mine : {compte: (valeur de départ, gain)}"""
+        ids, v0 = list(mine), {i: v for i, (v, g) in mine.items()}
+        gain = sum(g for v, g in mine.values())
+        flows = [(d, -e) for i in ids for d, e, own in moves[i]]
+        net = sum(e for i in ids for d, e, own in moves[i] if own)
+        old = net > 0 and sum(e for i in ids for d, e, own in moves[i] if own and (t - d).days >= 365) / net >= 0.5
+        base = None
+        if start:
+            base = sum(v0.values()) + sum(e * (end - d).days / (end - start).days for i in ids for d, e, own in moves[i] if own and start < d <= end)
+
+        def side(k):
+            x = total(k, ids, start, v0, end)
+            if x is None:
+                return None
+            return dict(gain=x[1], diff=gain - x[1], rate=(x[1] / base if base > 1 else None) if start else xirr(flows + [(t, x[0])]) if old else None)
+        livret, index = side("livret"), side("index")
+        one = lambda k, i: (scenario(k, i, start, v0.get(i), end) or (None, None))[1]
+        rate = (gain / base if base > 1 else None) if start else xirr(flows + [(t, sum(accs[i]["value"] for i in ids))]) if old else None
+        return dict(year=year, gain=gain, rate=rate, livret=livret, index=index,
+                    base=sum(v0.values()) + max(0.0, sum(e for i in ids for d, e, own in moves[i] if own and (not start or start < d <= end))),
+                    rows=sorted((dict(id=i, name=accs[i]["name"], closed=bool(accs[i]["closed"]), gain=mine[i][1], livret=one("livret", i), index=one("index", i)) for i in ids),
+                                key=lambda r: -accs[r["id"]]["value"]),
+                    curve=curve(ids, start, v0, end, [round(gain, 2), round(livret["gain"], 2), round(index["gain"], 2) if index else None]))
+
+    out = []
+    if accs:
+        out.append(period(None, None, t, {i: (0.0, a["gain"]) for i, a in accs.items()}))
+        for y in years:
+            mine = {r["id"]: (r["start"], r["gain"]) for r in y["accounts"] if r["tracked"] and r["id"] in accs}
+            if y["gain"] is not None and mine:
+                p = period(y["year"], dt.date(y["year"] - 1, 12, 31), min(dt.date(y["year"], 12, 31), t), mine)
+                out.append(dict(p, est=y["est"], partial=y["partial"]))
+    return out
+
+
 def class_mix(a, returns):
     """Répartition d'un compte par classe : [(part, rendement annuel)], None pour les actions, qui suivent l'indice."""
     by = {}
@@ -1321,6 +1444,9 @@ def build(conn):
     for r in tax["rows"]:  # prochain changement de fiscalité du compte
         r["next"] = next((m for m in ms if m["account_id"] == r["id"] and m["kind"] == "fiscal"), None)
     proj = projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts)
+    evo, years = evolution(conn, accounts + closed), yearly(conn, accounts + closed)
+    compare = dict(compare_benchmark(conn, accounts + closed, full, cfg["projection"]["returns"]),
+                   livret_rate=LIVRET_RATES[-1][1], livret_until=LIVRET_UNTIL, periods=compare_periods(conn, accounts + closed, evo["points"], years))
     return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tgain,
                 tracked_gain_pct=tgain / ti if ti > 0 else None, irr=g_irr, accounts=accounts, closed=sorted(closed, key=lambda a: a["closed"], reverse=True),
                 by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=full,
@@ -1328,8 +1454,8 @@ def build(conn):
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, rates=rates_review(cfg["tax"], accounts), allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
-                projection=proj, retirement=retirement(conn, by_cls, cfg, accounts, proj, bench["horizon"]), wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, full, cfg["projection"]["returns"]),
-                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts + closed), evolution=evolution(conn, accounts + closed), years=yearly(conn, accounts + closed), tax=tax, milestones=ms)
+                projection=proj, retirement=retirement(conn, by_cls, cfg, accounts, proj, bench["horizon"]), wealth=wealth(conn, total, loans, proj, cfg), compare=compare,
+                fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts + closed), evolution=evo, years=years, tax=tax, milestones=ms)
 
 
 # ---------------------------------------------------------------- objectifs : réglages

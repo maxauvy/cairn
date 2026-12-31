@@ -404,7 +404,7 @@ function month30() {
   return `<p class="m30">${wealth() ? "Placements : " : ""}${seur(M.delta)} sur 30 jours${P ? " : " : ", "}${parts}</p>`;
 }
 function overview() {
-  const S = homeState(), L = alerts(), n1 = L.filter(x => x.lvl == 1).length, T = O.tax, W = O.income, F = O.fees, C = cmp() && cmp().total;
+  const S = homeState(), L = alerts(), n1 = L.filter(x => x.lvl == 1).length, T = O.tax, W = O.income, F = O.fees, C = perfOf(null);
   const st = (href, l, v, c = "") => { const b = `<small class="mut">${l}</small><span class="v ${c}">${v}</span>`; return href ? `<a href="${href}">${b}</a>` : `<div>${b}</div>` };
   const Y = yearNow();
   return fig("", "", "", "", "home") + month30() + `<div id="stage"></div><div class="opts" id="opts"></div>
@@ -416,7 +416,7 @@ function overview() {
     ${st("#perf", "Performance annualisée", pct(O.irr), sign(O.irr))}
     ${Y ? st("#bilan", Y.gain == null ? `Bilan ${Y.year}` : `Gains en ${Y.year}`, Y.gain == null ? "Voir" : seur(Y.gain), sign(Y.gain)) : ""}
     ${T && T.rows ? st("#obj/tax", "Net d'impôts", eur(T.net)) : ""}
-    ${C ? st("#perf", "Écart avec l'indice", seur(C.diff), sign(C.diff)) : ""}
+    ${C ? st("#perf", "Par rapport à un Livret A", seur(C.livret.diff), sign(C.livret.diff)) : ""}
     ${F && F.base ? st("#perf", "Frais par an", eur(F.yearly)) : ""}
     ${W && W.total ? st("#perf", "Revenus sur 12 mois", eur(W.last12)) : ""}
   </div>${O.irr == null && O.tracked_invested ? note("La performance annualisée s'affiche quand la moitié du capital a plus d'un an.") : ""}`;
@@ -612,21 +612,24 @@ function evoCharts() {
 }
 
 /* ---------------------------------------------------------------- performance, frais, revenus */
-/* Comparaison à la répartition de chaque compte ; un export plus ancien n'a que l'indice seul, 100 % actions. */
-const cmp = () => O.compare && O.compare.mix ? Object.assign({}, O.compare, O.compare.mix) : O.compare;
+/* Périodes calculées par le desktop : year = null depuis l'ouverture des comptes. Absentes d'un export plus ancien. */
+const perfOf = y => ((O.compare || {}).periods || []).find(p => p.year == y);
+let PERF = null;  // année affichée, null : depuis le début
+const than = (d, l) => Math.abs(d) < 1 ? `autant que ${l}` : `${eur(Math.abs(d))} de ${d > 0 ? "plus" : "moins"} que ${l}`;
 function perfSheet() {
-  const C = cmp(), T = C && C.total, F = O.fees, I = O.income;
-  let h = fig("Performance annualisée", pct(O.irr), O.irr == null ? "Affichée quand la moitié du capital a plus d'un an" : `Pour ${eur(O.tracked_invested)} versés`);
-  if (T) {
-    const mx = Math.max(T.value, T.index_value, 1), bar = (l, v, c, p) => `<div class="cmp"><div><span>${l}</span><b>${eur(v)}</b></div><div><i style="width:${Math.max(0, v / mx * 76)}%;background:${c}"></i><small>${pct(p)}</small></div></div>`;
-    h += bar("Tes placements", T.value, "var(--acc)", T.irr) + bar(C.mix ? "Mêmes versements, indice à ta répartition" : `Mêmes versements, ${E(C.name)}`, T.index_value, TONE[5], T.index_irr) +
-      note(C.mix ? `Écart : ${seur(T.diff)}. La part en actions suit l'indice (${E(C.etf)}), le reste le rendement supposé de sa classe. Face à l'indice seul, 100 % actions : ${seur(O.compare.total.diff)}.` : `Écart : ${seur(T.diff)}. L'indice (${E(C.etf)}) est composé uniquement d'actions : l'écart d'un compte prudent mesure surtout son risque plus faible.`);
-    if ((C.curve || []).length > 1) h += `<h2 id="ixT">Au fil du temps</h2><div id="ixC" class="plot wide"></div><div class="key"><span><i></i>Tes placements</span><span><i class="x"></i>Indice</span></div>
-      <div class="cells"><div><small>Tes placements</small><span class="v" id="ixV"></span></div><div><small>Écart avec l'indice</small><span class="v" id="ixD"></span></div></div>`;
-  }
-  if (C && (C.missing || []).length) h += note(`Non comparés, faute d'historique de l'indice à la date de leurs versements : ${E(C.missing.join(", "))}.`);
-  const A = byValue().filter(a => a.irr != null).sort((a, b) => b.irr - a.irr);
-  if (A.length) h += `<h2>Par compte</h2>` + A.map(a => { const r = T && C.rows.find(x => x.id == a.id); return `<a class="acc" href="#acc/${encodeURIComponent(a.id)}"><span class="st">${stone(accStone(a.id), 38)}</span><span class="n">${E(a.name)}${r ? `<small>${seur(r.diff)} par rapport à l'indice</small>` : ""}</span><b class="${sign(a.irr)}">${pct(a.irr)}</b></a>` }).join("");
+  const C = O.compare, F = O.fees, I = O.income, now = +O.today.slice(0, 4), p = perfOf(PERF) || perfOf(null);
+  let h = "";
+  if (p) {
+    const L = p.livret, X = p.index, mx = Math.max(p.gain, L.gain, X ? X.gain : 0, 1), opts = [["", "Début"], ...[now - 1, now].filter(perfOf).map(y => [y, y])];
+    const bar = (l, x, c) => `<div class="cmp"><div><span>${l}</span><b class="${sign(x.gain)}">${seur(x.gain)}</b></div><div><i style="width:${Math.max(0, x.gain / mx * 70)}%;background:${c}"></i><small>${x.rate == null ? "" : pct(x.rate) + (p.year ? "" : " par an")}</small></div></div>`;
+    h += fig((p.year ? `Gains de ${p.year}` : "Gains depuis le début") + (p.partial ? ", année en cours" : "") + (p.est ? ", estimé" : ""), seur(p.gain), `C'est ${than(L.diff, "sur un Livret A")}${X ? `, et ${than(X.diff, "sur un ETF Monde")}` : ""}`, "mut") +
+      (opts.length > 1 ? seg("perf", opts, p.year || "") : "") +
+      `<h2>Le même argent, aux mêmes dates</h2>` + bar("Tes placements", p, "var(--acc)") + bar("Livret A ou LDDS", L, TONE[1]) + (X ? bar("ETF Monde, 100 % actions", X, TONE[2]) : "") +
+      note(`${X ? "" : "ETF Monde : cours manquants aux dates de certains versements. "}Avant impôts pour tes placements et l'ETF ; le Livret A n'est pas imposé. Son plafond de versement est ignoré.`);
+    if (p.curve.length > 2) h += `<h2 id="ixT">Au fil du temps</h2><div id="ixC" class="plot wide"></div><div class="key"><span><i></i>Tes placements</span><span><i style="border-color:${TONE[1]}"></i>Livret A</span>${X ? `<span><i style="border-color:${TONE[2]}"></i>ETF Monde</span>` : ""}</div>
+      <div class="cells"><div><small>Tes gains</small><span class="v" id="ixV"></span></div><div><small>Sur un Livret A</small><span class="v" id="ixL"></span></div>${X ? `<div><small>Sur un ETF Monde</small><span class="v" id="ixX"></span></div>` : ""}</div>`;
+    h += `<h2>Par compte</h2>` + p.rows.map(r => { const t = r.closed ? "div" : "a"; return `<${t} class="acc"${r.closed ? "" : ` href="#acc/${encodeURIComponent(r.id)}"`}><span class="st">${stone(accStone(r.id), 38)}</span><span class="n">${E(r.name)}${r.closed ? ", clôturé" : ""}<small>${seur(r.livret)} sur un Livret A${r.index == null ? "" : `, ${seur(r.index)} sur un ETF Monde`}</small></span><b class="${sign(r.gain)}">${seur(r.gain)}</b></${t}>` }).join("");
+  } else h += fig("Performance annualisée", pct(O.irr), C && !("periods" in C) ? "Pour la comparer à un Livret A, refais un export depuis l'ordinateur" : "Il faut un compte suivi, avec des versements datés");
   if (F && F.base) h += `<h2>Frais</h2>` + line("Par an", eur(F.yearly), `Contrats ${eur(F.contract)}, supports ${eur(F.support)}`) + line(`Sur ${pl(F.years, "an")}`, eur(F.impact), "Ce qu'ils te coûteraient au total") +
     note(F.missing.length ? `Frais inconnus, comptés pour 0 : ${E(F.missing.join(", "))}.` : "");
   if (I && I.total) h += `<h2>Revenus perçus</h2>` + line("Douze derniers mois", eur(I.last12)) + I.years.map(y => line(y.year, eur(y.total), Object.entries(y.kinds).map(([k, v]) => `${E(I.labels[k] || k)} ${eur(v)}`).join(", "))).join("") +
@@ -634,19 +637,21 @@ function perfSheet() {
   return h;
 }
 
-/* Placements et indice, avec les mêmes versements : [date, valeur, indice] calculés par le desktop. */
+/* Gains des trois scénarios : [date, toi, Livret A, ETF ou null, estimé], calculés par le desktop. */
 function indexChart() {
+  const b = $("#sheetB");
+  b.querySelectorAll('[data-seg="perf"]').forEach(x => x.onclick = () => { glide(b, () => { PERF = +x.dataset.v || null; const s = b.scrollTop; route(); b.scrollTop = s }); const n = b.querySelector(`[data-seg="perf"][aria-pressed="true"]`); if (n) n.focus({preventScroll: true}) });
   const box = $("#ixC"); if (!box) return;
-  const P = thin(cmp().curve, 40), z = P.length - 1, W = box.clientWidth, t = P.map(p => +D(p[0])), hi = Math.max(...P.flatMap(p => [p[1], p[2]]), 1), lo = Math.min(...P.flatMap(p => [p[1], p[2]]));
-  const X = i => (W - 26) * (t[i] - t[0]) / ((t[z] - t[0]) || 1), Y = v => 20 + 180 * (hi - v) / ((hi - lo) || 1), pts = k => P.map((p, i) => [X(i), Y(p[k])]), mine = smooth(pts(1));
-  box.innerHTML = `<svg width="${W}" height="246" role="img" aria-label="${E(`Placements ${eur(P[z][1])}, mêmes versements sur l'indice ${eur(P[z][2])}`)}"><defs><linearGradient id="gIx" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".3"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs>
-    ${path(mine + `L${X(z).toFixed(1)} 216L0 216Z`, `style="fill:url(#gIx)"`)}${path(smooth(pts(2)), `stroke="var(--mut)" stroke-width="2" stroke-dasharray="6 5"`)}${path(mine, `stroke="var(--acc)" stroke-width="3"`)}
+  const P = thin((perfOf(PERF) || perfOf(null)).curve, 40), z = P.length - 1, ks = P[z][3] == null ? [1, 2] : [1, 2, 3], all = P.flatMap(p => ks.map(k => p[k])), W = box.clientWidth, t = P.map(p => +D(p[0])), hi = Math.max(...all, 1), lo = Math.min(...all, 0);
+  const X = i => (W - 26) * (t[i] - t[0]) / ((t[z] - t[0]) || 1), Y = v => 20 + 180 * (hi - v) / ((hi - lo) || 1), pts = k => P.map((p, i) => [X(i), Y(p[k])]);
+  box.innerHTML = `<svg width="${W}" height="246" role="img" aria-label="${E(`Gains : toi ${seur(P[z][1])}, Livret A ${seur(P[z][2])}${ks[2] ? `, ETF Monde ${seur(P[z][3])}` : ""}`)}">
+    ${[...ks].reverse().map(k => path(smooth(pts(k)), `stroke="${["", "var(--acc)", TONE[1], TONE[2]][k]}" stroke-width="${k == 1 ? 3 : 2}"`)).join("")}
     ${ticks(lo, hi, 3).map(v => `<text x="20" y="${Y(v) + 4}">${kfmt(v)}</text>`).join("")}<text x="20" y="238">${fdate(P[0][0])}</text><text x="${W - 20}" y="238" text-anchor="end">${fdate(P[z][0])}</text></svg>
     <svg class="over" width="${W}" height="246" aria-hidden="true"><line class="cur" y1="4" y2="216" visibility="hidden"/><circle class="halo" r="15"/><circle class="dot" r="7.5"/></svg>`;
   const put = cursor(box), show = (i, on) => {
-    const [d, v, x] = P[i]; put(X(i), Y(v), on);
-    $("#ixT").textContent = on ? `Le ${fdate(d)}` : "Au fil du temps"; $("#ixV").textContent = eur(v);
-    $("#ixD").textContent = seur(v - x); $("#ixD").className = "v " + sign(v - x);
+    const p = P[i]; put(X(i), Y(p[1]), on);
+    $("#ixT").textContent = on ? `Le ${fdate(p[0])}` : "Au fil du temps";
+    ["", "#ixV", "#ixL", "#ixX"].forEach((q, k) => { if (k && ks.includes(k)) { $(q).textContent = seur(p[k]); $(q).className = "v " + sign(p[k]) } });
   };
   show(z, false);
   scrub(box, x => show(nearest(P.map((_, i) => i), X, x), true), () => { if (box.isConnected) show(z, false) });
@@ -861,7 +866,7 @@ function bilan() {
   const gain = r => r.gain != null ? Math.abs(r.gain) < .5 ? [eur(0), ""] : [seur(r.gain), sign(r.gain)] : r.since != null ? [seur(r.since), sign(r.since)] : ["—", ""];
   const why = r => [r.deposits ? `${eur(r.deposits)} versés` : "", r.withdrawals ? `${eur(r.withdrawals)} retirés` : "", r.income ? `${eur(r.income)} de revenus` : "", r.gain == null && r.since != null ? "gains depuis l'ouverture" : ""].filter(Boolean).join(", ").replace(/^g/, "G") || "Aucun mouvement";
   return fig((y.gain != null || g == null ? `Gains de ${y.year}` : `Gains cumulés fin ${y.year}`) + (y.partial ? ", année en cours" : "") + est, g == null ? "—" : seur(g),
-      y.gain != null ? (y.rate == null ? "" : `${pct(y.rate)} du capital moyen placé`) : g != null ? `La valeur au 31 décembre ${y.year - 1} n'est pas connue` : "Valeur des comptes inconnue à cette époque", g == null ? "mut" : sign(g)) +
+      y.gain != null ? (y.rate == null ? "" : `${pct(y.rate)} du capital moyen placé`) + (perfOf(y.year) ? `${y.rate == null ? "" : ". "}Sur un Livret A : ${seur(perfOf(y.year).livret.gain)}` : "") : g != null ? `La valeur au 31 décembre ${y.year - 1} n'est pas connue` : "Valeur des comptes inconnue à cette époque", g == null ? "mut" : sign(g)) +
     (Y.length > 1 ? seg("year", Y.slice(0, 4).reverse().map(x => [x.year, x.year]), y.year) : "") +
     `<div class="cells">` + cell(`Début ${y.year}`, eur(y.start)) + cell(`Valeur ${end}`, eur(y.end)) + cell("Versé", eur(y.deposits)) + cell("Retiré", eur(y.withdrawals)) + cell("Revenus perçus", eur(y.income)) + `</div>` +
     `<h2>Par compte</h2>` + y.accounts.map(r => line(E(r.name), r.end == null ? "—" : eur(r.end), r.tracked ? why(r) + (r.est ? ", estimé" : "") : `${eur(r.income)} de revenus, performance non suivie`, r.tracked ? gain(r)[0] : "", gain(r)[1] || "mut")).join("") +
