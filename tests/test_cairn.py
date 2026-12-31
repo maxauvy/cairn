@@ -122,7 +122,7 @@ class T(unittest.TestCase):
     # À compléter quand le mobile lit un champ de plus ; si un champ change de nom dans build(), ce test échoue.
     MOBILE_READS = (
         "today", "total", "tracked_invested", "tracked_gain", "tracked_gain_pct", "irr", "monthly", "incomplete",
-        "by_class", "by_kind", "by_avail", "history[].date", "history[].total", "history[].tracked_invested",
+        "by_class", "by_kind", "by_avail", "history[].date", "history[].total", "history[].est", "history[].tracked_invested",
         "accounts[].id", "accounts[].name", "accounts[].kind", "accounts[].avail", "accounts[].status", "accounts[].value",
         "accounts[].invested", "accounts[].gain", "accounts[].gain_pct", "accounts[].irr", "accounts[].cash", "accounts[].monthly",
         "accounts[].opened", "accounts[].maturity", "accounts[].note", "accounts[].track_perf", "accounts[].flows[].date",
@@ -2464,6 +2464,97 @@ class VersementsRattrapes(unittest.TestCase):
         with mock.patch.multiple(self.c, update_prices=prices, update_benchmark=lambda *a: None, auto_config=lambda: None):
             self.assertEqual(self.c.update_all()["recurring_added"], 1)
         self.assertAlmostEqual(self.conn.execute("SELECT total FROM snapshots WHERE date='2026-06-15'").fetchone()[0], 15 * 108)
+
+
+class PeriodesSansPhoto(unittest.TestCase):
+    """Entre deux photos éloignées, la courbe suit les cours passés au lieu d'une ligne droite."""
+    def setUp(self):
+        self.c = c = load_cairn()
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        c.DB, c.MOCK = os.path.join(d, "g.db"), False
+        self.conn = c.connect()
+        self.addCleanup(self.conn.close)
+        self.day, self.asked = "2026-06-15", 0
+        # 100 €, chute à 80 € le 8 juin, puis 110 €
+        self.rows = [("2026-05-20", 100.0), ("2026-06-01", 100.0), ("2026-06-08", 80.0), ("2026-06-10", 100.0), ("2026-06-15", 110.0)]
+        def closes(asset, start):
+            self.asked += 1
+            return self.rows
+        for p in (mock.patch.object(c, "today", lambda: self.day), mock.patch.object(c, "ft_closes", closes)):
+            p.start(); self.addCleanup(p.stop)
+        self.conn.executescript("""
+            INSERT INTO accounts(id,name,kind,avail,cash) VALUES('x','X','PEA','lt',0),('l','L','Livret','now',1200);
+            UPDATE accounts SET track_perf=0 WHERE id='l';
+            INSERT INTO assets(id,name,isin,cls,source) VALUES('a','A','FR1','Actions','auto');
+            INSERT INTO positions VALUES('x','a',10,90);
+            INSERT INTO prices VALUES('a','2026-06-01',100,'FT'),('a','2026-06-15',110,'FT');
+            INSERT INTO flows(account,date,amount) VALUES('x','2026-01-05',900);
+            INSERT INTO snapshots VALUES('2026-06-01',2000,1000,900);
+            INSERT INTO account_history VALUES('2026-06-01','x',1000,0,NULL);""")
+        self.conn.commit()
+        c.snapshot(self.conn)
+
+    def est(self):
+        return {r[0]: r[1] for r in self.conn.execute("SELECT date, value FROM account_history WHERE est=1 AND account='x' ORDER BY date")}
+
+    def photos(self):
+        return [tuple(r) for r in self.conn.execute("SELECT * FROM snapshots ORDER BY date")]
+
+    def test_follows_prices_and_keeps_photos(self):
+        before = self.photos()
+        self.assertEqual(self.c.bridge_gaps(self.conn), 1)
+        e = self.est()
+        self.assertEqual((len(e), e["2026-06-08"], e["2026-06-10"]), (9, 800, 1000))  # jours ouvrés seulement
+        self.assertEqual(self.photos(), before)
+        o = self.c.build(self.conn)
+        h = {p["date"]: p for p in o["history"]}
+        self.assertEqual((h["2026-06-01"]["est"], h["2026-06-08"]["est"], h["2026-06-15"]["est"]), (0, 1, 0))
+        # le livret passe de 1 000 à 1 200 € en ligne droite
+        self.assertAlmostEqual(h["2026-06-08"]["total"], 800 + 1100)
+        self.assertEqual((h["2026-06-08"]["tracked_value"], h["2026-06-08"]["tracked_invested"]), (800, 900))
+        self.assertEqual([p["est"] for p in o["evolution"]["points"]], [False] + [True] * 9 + [False])
+        self.assertIsNone(o["evolution"]["info"])
+
+    def test_deposit_is_a_step_on_its_day(self):
+        self.conn.execute("INSERT INTO flows(account,date,amount) VALUES('x','2026-06-10',500)")
+        self.conn.execute("UPDATE positions SET qty=15"); self.conn.commit()
+        self.c.snapshot(self.conn); self.c.bridge_gaps(self.conn)
+        e = self.est()
+        self.assertAlmostEqual(e["2026-06-08"], 800); self.assertAlmostEqual(e["2026-06-10"], 1500)
+        h = {p["date"]: p["tracked_invested"] for p in self.c.build(self.conn)["history"]}
+        self.assertEqual((h["2026-06-09"], h["2026-06-10"]), (900, 1400))
+
+    def test_unexplained_change_is_spread(self):
+        r = self.c.bridge_account(500, 1100, "2026-06-01", "2026-06-15", [], [(10, self.rows, [])], 0, ["2026-06-01", "2026-06-08", "2026-06-15"])
+        self.assertEqual([round(v) for _, v, _ in r], [500, 550, 1100])  # 800 moins la moitié de l'écart de 500
+
+    def test_closed_gap_is_asked_once(self):
+        self.c.bridge_gaps(self.conn); self.c.bridge_gaps(self.conn)
+        self.assertEqual(self.asked, 2)  # finit aujourd'hui : la photo peut encore changer
+        self.day = "2026-06-16"
+        self.c.snapshot(self.conn)
+        for _ in range(3):
+            self.c.bridge_gaps(self.conn)
+        self.assertEqual(self.asked, 3)
+
+    def test_no_history_gives_up(self):
+        self.rows = []
+        for _ in range(5):
+            self.assertEqual(self.c.bridge_gaps(self.conn), 0)
+        self.assertEqual((self.asked, self.est()), (3, {}))
+
+    def test_clear_and_rebuild(self):
+        self.c.bridge_gaps(self.conn)
+        self.c.clear_estimate(self.conn)
+        self.assertEqual((self.est(), self.c.bridge_gaps(self.conn)), ({}, 0))  # effacé pour de bon
+        self.c.estimate_history(self.conn)
+        e = self.est()
+        self.assertIn("2026-06-08", e); self.assertLess(min(e), "2026-06-01")
+
+    def test_short_gap_is_ignored(self):
+        self.conn.execute("UPDATE snapshots SET date='2026-06-08' WHERE date='2026-06-01'")
+        self.assertEqual((self.c.bridge_gaps(self.conn), self.asked), (0, 0))
 
 
 class ProduitsStructures(unittest.TestCase):

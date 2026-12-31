@@ -1303,6 +1303,7 @@ def build(conn):
     g_irr = xirr(glob_flows + glob_out + [(D(t), tv)]) if glob_flows and allf > 0 and old / allf >= 0.5 else None
     tgain = tv + sum(e for d, e in glob_out) - ti
     hist = [dict(r) for r in conn.execute("SELECT * FROM snapshots ORDER BY date").fetchall()]
+    full = with_gaps(conn, hist, accounts + closed)
     meta = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM meta").fetchall() if not r["key"].startswith("settings:")}
     monthly = sum(a["monthly"] for a in accounts)
     cfg = settings(conn)
@@ -1321,12 +1322,12 @@ def build(conn):
     proj = projection(conn, by_cls, cfg["projection"], cfg["targets"], accounts)
     return dict(today=t, total=total, tracked_value=tv, tracked_invested=ti, tracked_gain=tgain,
                 tracked_gain_pct=tgain / ti if ti > 0 else None, irr=g_irr, accounts=accounts, closed=sorted(closed, key=lambda a: a["closed"], reverse=True),
-                by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=hist,
+                by_class=by_cls, by_kind=by_kind, by_avail=by_avail, history=full,
                 month=month_change(hist, t, total, tv, ti, [(d, -a) for d, a in glob_flows], glob_out),
                 monthly=monthly, meta=meta,
                 incomplete=[a["name"] for a in accounts if a["status"] != "ok"],
                 settings=cfg, rates=rates_review(cfg["tax"], accounts), allocation=alloc, scheduled=scheduled(conn, cfg["targets"]), benchmarks=bench,
-                projection=proj, retirement=retirement(conn, by_cls, cfg, accounts, proj, bench["horizon"]), wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, hist, cfg["projection"]["returns"]),
+                projection=proj, retirement=retirement(conn, by_cls, cfg, accounts, proj, bench["horizon"]), wealth=wealth(conn, total, loans, proj, cfg), compare=compare_benchmark(conn, accounts + closed, full, cfg["projection"]["returns"]),
                 fees=fees(accounts, cfg["projection"]["returns"], proj["years"], monthly), income=income_summary(accounts + closed), evolution=evolution(conn, accounts + closed), years=yearly(conn, accounts + closed), tax=tax, milestones=ms)
 
 
@@ -2714,7 +2715,8 @@ def milestones(accounts, loans=(), tax=DEFAULTS["tax"]):
 
 
 # ---------------------------------------------------------------- évolution par compte
-# Table account_history : valeur de chaque compte, relevée avec la photo du jour (est = 0) ou reconstituée (est = 1).
+# Table account_history : valeur de chaque compte, relevée avec la photo du jour (est = 0) ou estimée (est = 1),
+# avant le premier relevé (estimate_history) ou entre deux photos éloignées (bridge_gaps).
 # 'market' : part de la valeur reconstituée qui repose sur de vrais cours. Les livrets et espèces en sont absents : leurs
 # mouvements ne sont pas saisis. Les montants versés ne sont pas enregistrés : build() les relit dans les versements.
 CASH_KINDS = ("Livret", "Espèces", "CAT")
@@ -2872,14 +2874,149 @@ def estimate_history(conn):
         conn.execute("DELETE FROM account_history WHERE est=1 AND account NOT IN (SELECT id FROM accounts WHERE closed IS NOT NULL)")
         conn.executemany("INSERT OR IGNORE INTO account_history VALUES(?,?,?,?,?)", rows)
         conn.execute("INSERT OR REPLACE INTO meta VALUES('estimate',?)", (json.dumps(info, ensure_ascii=False),))
+        conn.execute("DELETE FROM meta WHERE key='trous'")  # effacées ci-dessus avec le reste : à refaire
         conn.commit()
         snapshot(conn)
+        bridge_gaps(conn)
         return info
     finally:
         EST_LOCK.release()
 
 
+GAP_DAYS = 7  # au-delà de cet écart entre deux photos, les jours manquants sont estimés
+GAP_TRIES = 3  # actualisations sans aucun cours passé avant de renoncer à une période
+
+
+def photo_gaps(conn):
+    """[(photo d'avant, photo d'après)] des périodes de plus de GAP_DAYS jours sans photo."""
+    days = [r["date"] for r in conn.execute("SELECT date FROM snapshots ORDER BY date")]
+    return [(a, b) for a, b in zip(days, days[1:]) if (D(b) - D(a)).days > GAP_DAYS]
+
+
+def gaps_tried(conn):
+    m = conn.execute("SELECT value FROM meta WHERE key='trous'").fetchone()
+    return json.loads(m["value"]) if m else {}
+
+
+def gap_dates(d0, d1, flows):
+    """Jours à estimer entre deux photos : jours ouvrés (vendredis au-delà de trois mois), jours de versement et leur veille."""
+    a, b = D(d0), D(d1)
+    days = [a + dt.timedelta(days=i) for i in range(1, (b - a).days)]
+    keep = {d.isoformat() for d in days if (d.weekday() == 4 if len(days) > 92 else d.weekday() < 5)}
+    for x, _ in flows:
+        keep |= {x, (D(x) - dt.timedelta(days=1)).isoformat()}
+    return sorted(x for x in keep if d0 < x < d1)
+
+
+def bridge_account(v0, v1, d0, d1, flows, positions, cash, dates):
+    """[(date, valeur, part sur de vrais cours)] d'un compte entre deux photos de valeurs v0 et v1.
+
+    positions : comme pour rebuild_account. Le compte suit les cours de sa composition actuelle et ses mouvements datés ;
+    l'écart avec la première photo (arbitrage, revenu versé, relevé) est réparti régulièrement : les deux photos sont respectées."""
+    flows = [(x, e) for x, e in flows if d0 < x <= d1]
+    def worth(d):
+        real = sum(q * step_at(c, d) for q, c, _ in positions if c)
+        return real, real + sum(q * linear_at(pts, d) for q, c, pts in positions if not c) + cash
+    end = worth(d1)[1]
+    def growth(d):
+        return worth(d)[1] / end if end > 0 and worth(d)[1] > 0 else 1.0
+    def raw(d):
+        return growth(d) * (v1 - sum(e / growth(x) for x, e in flows if x > d))
+    gap = v0 - raw(d0)
+    return [(d, max(0.0, raw(d) + gap * (D(d1) - D(d)).days / (D(d1) - D(d0)).days), worth(d)[0] / worth(d)[1] if worth(d)[1] > 0 else 0.0) for d in dates]
+
+
+def bridge_gaps(conn, log=_nolog):
+    """Estime la valeur des comptes pendant les périodes sans photo (est = 1), d'après les cours passés. Les photos ne changent pas.
+    Une période close n'est estimée qu'une fois ; celle qui finit aujourd'hui l'est de nouveau, sa photo pouvant encore changer.
+    Aucune écriture n'est en cours pendant les requêtes réseau. Appelée sous EST_LOCK."""
+    tried, todo = gaps_tried(conn), []
+    for d0, d1 in photo_gaps(conn):
+        if tried.get(d0 + " " + d1, 0) >= GAP_TRIES:
+            continue
+        ends = {}
+        for r in conn.execute("SELECT h.* FROM account_history h JOIN accounts a ON a.id=h.account WHERE h.est=0 AND h.date IN (?,?) AND a.closed IS NULL", (d0, d1)):
+            ends.setdefault(r["account"], {})[r["date"]] = r["value"]
+        ends = {k: v for k, v in ends.items() if len(v) == 2}
+        if ends:
+            todo.append((d0, d1, ends))
+    if not todo:
+        return 0
+    held, assets = {}, {}
+    for acct in {k for *_, ends in todo for k in ends}:
+        held[acct] = [(r["asset"], r["qty"]) for r in conn.execute("SELECT asset, qty FROM positions WHERE account=? AND qty>0", (acct,))]
+        for i, _ in held[acct]:
+            lp = latest_price(conn, i)
+            if lp and lp[0] > 0:
+                assets[i] = dict(conn.execute("SELECT * FROM assets WHERE id=?", (i,)).fetchone(), price=lp[0])
+    auto, start = [i for i, a in assets.items() if a["source"] == "auto" and a["isin"]], (D(todo[0][0]) - dt.timedelta(days=10)).isoformat()
+    with ThreadPoolExecutor(4) as ex:
+        closes = dict(zip(auto, ex.map(lambda i: past_closes(assets[i], start), auto)))
+    n = 0
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        for d0, d1, ends in todo:
+            # cours utiles à cette période : ceux qui commencent avant elle
+            ok = {i: c for i, c in closes.items() if c and c[0][0] <= d0}
+            key, used = d0 + " " + d1, any(i in ok for k in ends for i, _ in held[k])
+            if not used:
+                tried[key] = tried.get(key, 0) + 1
+                continue
+            flows = {k: [(r["date"][:10], r["amount"]) for r in conn.execute("SELECT date, amount FROM flows WHERE account=? ORDER BY date", (k,))] for k in ends}
+            dates = gap_dates(d0, d1, [f for fl in flows.values() for f in fl])
+            conn.execute("DELETE FROM account_history WHERE est=1 AND date>? AND date<?", (d0, d1))
+            for k, v in ends.items():
+                pos = [(q, ok.get(i) or [], [(r["date"], r["price"]) for r in conn.execute("SELECT date, price FROM prices WHERE asset=? AND price>0 ORDER BY date", (i,))])
+                       for i, q in held[k] if i in assets]
+                cash = conn.execute("SELECT cash FROM accounts WHERE id=?", (k,)).fetchone()["cash"] or 0.0
+                conn.executemany("INSERT OR IGNORE INTO account_history VALUES(?,?,?,1,?)",
+                                 [(d, k, round(x, 2), round(m, 4)) for d, x, m in bridge_account(v[d0], v[d1], d0, d1, flows[k], pos, cash, dates)])
+            if d1 < today():
+                tried[key] = GAP_TRIES
+            n += 1
+            log("Période sans photo du %s au %s : valeurs estimées d'après les cours passés" % (fr_date(d0), fr_date(d1)), "ok")
+        conn.execute("INSERT OR REPLACE INTO meta VALUES('trous',?)", (json.dumps(tried),))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return n
+
+
+def with_gaps(conn, photos, accounts):
+    """Photos du patrimoine, complétées des jours estimés entre deux photos (est = 1). Ce qui n'est pas estimé compte par
+    compte (livrets, espèces, compte ouvert entre-temps) passe d'une photo à l'autre en ligne droite."""
+    by_id = {a["id"]: a for a in accounts}
+    real, est = {}, {}
+    for r in conn.execute("SELECT date, account, value, est FROM account_history"):
+        (est if r["est"] else real).setdefault(r["date"], {})[r["account"]] = r["value"]
+    days, out = sorted(est), []
+    for i, p in enumerate(photos):
+        out.append(dict(p, est=0))
+        if i == len(photos) - 1:
+            break
+        s, a, b = photos[i + 1], real.get(p["date"], {}), real.get(photos[i + 1]["date"], {})
+        for d in days[bisect.bisect_right(days, p["date"]):bisect.bisect_left(days, s["date"])]:
+            now = {k: v for k, v in est[d].items() if k in a and k in b and k in by_id}
+            if not now:
+                continue
+            f = (D(d) - D(p["date"])).days / (D(s["date"]) - D(p["date"])).days
+            own = [k for k in now if by_id[k]["track_perf"] and by_id[k]["gain"] is not None]
+            def value(col, ids):  # comptes estimés, et le reste en ligne droite
+                if p[col] is None or s[col] is None:
+                    return None
+                x, y = p[col] - sum(a[k] for k in ids), s[col] - sum(b[k] for k in ids)
+                return round(sum(now[k] for k in ids) + x + (y - x) * f, 2)
+            put = sum(m["amount"] for c in accounts if c["track_perf"] and c["gain"] is not None for m in c["flows"] if p["date"] < m["date"][:10] <= d)
+            out.append(dict(date=d, total=value("total", list(now)), tracked_value=value("tracked_value", own),
+                            tracked_invested=None if p["tracked_invested"] is None else p["tracked_invested"] + put, est=1))
+    return out
+
+
 def clear_estimate(conn):
+    # les périodes sans photo déjà connues ne seront pas estimées de nouveau
+    conn.execute("INSERT OR REPLACE INTO meta VALUES('trous',?)", (json.dumps({a + " " + b: GAP_TRIES for a, b in photo_gaps(conn)}),))
     conn.execute("DELETE FROM account_history WHERE est=1")
     conn.execute("DELETE FROM meta WHERE key='estimate'")
     conn.commit()
@@ -4130,6 +4267,13 @@ def update_all(log=_nolog):
         update_benchmark(conn, log)
         log("Photo du jour", "step")
         snapshot(conn, log)
+        if EST_LOCK.acquire(blocking=False):
+            try:  # une courbe incomplète n'interrompt pas la mise à jour
+                bridge_gaps(conn, log)
+            except Exception as e:
+                log("Périodes sans photo : estimation impossible (%s)" % str(e)[:100], "warn")
+            finally:
+                EST_LOCK.release()
         if auto_config():
             log("Export automatique", "step")
             try:  # les cours sont déjà enregistrés : un export raté n'interrompt pas la mise à jour
