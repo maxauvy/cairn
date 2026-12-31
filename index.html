@@ -1003,7 +1003,7 @@ function prof(){
   $("#hz").querySelectorAll("button").forEach(b=>b.onclick=()=>{HZ=+b.dataset.h;localStorage.setItem("cairn.hz",HZ);prof()});
   const past=H.length>=2,now=mi(O.today);
   if(!past&&!HZ){c.classList.add("hide");$("#hKey").innerHTML=$("#hMs").innerHTML=$("#hSub").textContent="";tip.style.display="none";
-    $("#hNote").textContent="La courbe se construit au fil des jours : une photo du patrimoine est enregistrée à chaque ouverture ou actualisation.";return}
+    $("#hNote").textContent="La courbe se construit au fil des jours : la valeur du patrimoine est enregistrée à chaque ouverture ou actualisation.";return}
   c.classList.remove("hide");
   const PH=past?H.map(h=>({t:mi(h.date),v:h.total,inv:h.tracked_invested,d:h.date,est:h.est})):[],gaps=PH.some(p=>p.est);
   const F=HZ?C.slice(0,HZ*12+1).map((r,m)=>({t:now+m,v:r[1],lo:r[2],hi:r[3],k:r[0]})):[];
@@ -1014,7 +1014,7 @@ function prof(){
   const hasInv=PH.some(p=>p.inv);
   /* légende et note */
   const k=[`<span><i></i>${O.wealth.any?"placements (hors immobilier et crédits)":"patrimoine"}</span>`];
-  if(gaps)k.push(`<span><i style="border-top-style:dashed"></i>période sans photo, estimée</span>`);
+  if(gaps)k.push(`<span><i style="border-top-style:dashed"></i>valeur estimée</span>`);
   if(hasInv)k.push(`<span><i class="d"></i>versé sur les investissements</span>`);
   if(HZ){k.push(`<span><i style="border-top-style:dashed"></i>projection</span>`);if(spread)k.push(`<span><i class="f"></i>fourchette ± ${fr(spread)} points</span>`)}
   if(goalLine)k.push(`<span><i class="g" style="border-top-style:dotted"></i>objectif</span>`);
@@ -1022,7 +1022,7 @@ function prof(){
   const end=F[F.length-1];
   $("#hSub").textContent=end?`${eur(end.v,0)} en ${new Date(Math.floor(end.t/12),Math.floor(end.t%12),15).toLocaleDateString("fr-FR",{month:"long",year:"numeric"})} si tes hypothèses se vérifient`:"Ce qui a été parcouru jusqu'ici";
   $("#hKey").innerHTML=k.join("");
-  $("#hNote").innerHTML=(past?`${H.filter(h=>!h.est).length} relevés depuis le ${fdate(H[0].date)}.${gaps?" Entre deux relevés éloignés, la valeur est estimée d'après les cours passés.":""}`:"La courbe passée se construit au fil des jours.")+
+  $("#hNote").innerHTML=(past?`${H.filter(h=>!h.est).length} valeurs enregistrées depuis le ${fdate(H[0].date)}.${gaps?" Quand Cairn n'a pas été ouvert pendant plus de 7 jours, la valeur est estimée d'après les cours passés.":""}`:"La courbe passée se construit au fil des jours.")+
     (HZ?` Projection selon les hypothèses de l'onglet <a href="#proj" onclick="tab('proj');return false" style="color:inherit">Projection</a> : ce n'est pas une prévision.`:"");
   /* dimensions et échelles */
   const dpr=window.devicePixelRatio||1,W=c.clientWidth,Hh=c.clientHeight;if(!W)return;
@@ -1328,7 +1328,7 @@ function assets(){
 async function pricesDialog(a,all=false){
   let R;try{R=(await api("/api/prices",{asset:a.id})).rows}catch(e){toast("Erreur : "+e.message);return}
   const L=all?R:R.slice(0,30),unit=a.cls=="Indice"?"pts":a.cls=="Taux"?"%":"€";
-  $("#opForm").innerHTML=`<h2>Cours de ${E(a.name)}</h2><p class="sub">Une correction change la valeur actuelle si c'est le dernier cours. Les photos passées du patrimoine, elles, ne sont pas recalculées.</p>
+  $("#opForm").innerHTML=`<h2>Cours de ${E(a.name)}</h2><p class="sub">Une correction change la valeur actuelle si c'est le dernier cours. Les valeurs du patrimoine déjà enregistrées, elles, ne sont pas recalculées.</p>
     <div class="scroll"><table class="ph"><thead><tr><th>Date</th><th>Cours (${unit})</th><th>Source</th><th></th></tr></thead><tbody>${L.map((r,i)=>`<tr><td>${fdate(r.date)}</td><td><input data-pi="${i}" value="${E(fr(r.price))}" inputmode="decimal" aria-label="Cours du ${fdate(r.date)}"></td><td class="mut">${E(r.source||"")}</td><td><button type="button" class="btn x" data-pd="${i}" title="Supprimer ce cours" aria-label="Supprimer le cours du ${fdate(r.date)}">×</button></td></tr>`).join("")}</tbody></table></div>
     ${R.length>L.length?`<p><button type="button" class="link" id="phAll">Voir les ${R.length} cours</button></p>`:""}<div class="row"><button class="btn" value="cancel" formnovalidate>Fermer</button></div>`;
   if(!$("#dlg").open)$("#dlg").showModal();
@@ -1610,8 +1610,8 @@ async function restoreAsk(d,what,day){
   let R;try{R=await api("/api/restore",{...d,dry:true})}catch(e){toast("Erreur : "+e.message);return}
   const row=(l,f)=>`<tr><th scope="row">${l}</th><td>${f(R.current)}</td><td>${f(R.new)}</td></tr>`;
   $("#opForm").innerHTML=`<h2>Remplacer tes données ?</h2><p class="sub">Par ${what}${day?`, exporté le ${fdate(day)}`:""}.</p>
-    <table class="vs2"><tr><th></th><th>Aujourd'hui</th><th>Après</th></tr>${row("Comptes",x=>x.accounts+(x.closed?` et ${x.closed} clôturé${x.closed>1?"s":""}`:""))}${row("Mouvements",x=>x.flows)}${row("Patrimoine",x=>eur(x.total,0))}${row("Dernière photo",x=>x.last?fdate(x.last):"—")}</table>
-    <p class="note">Ce qui a été enregistré depuis disparaît, cours et photos compris. Tes données actuelles sont copiées avant : tu pourras y revenir par la première ligne des copies automatiques.</p>
+    <table class="vs2"><tr><th></th><th>Aujourd'hui</th><th>Après</th></tr>${row("Comptes",x=>x.accounts+(x.closed?` et ${x.closed} clôturé${x.closed>1?"s":""}`:""))}${row("Mouvements",x=>x.flows)}${row("Patrimoine",x=>eur(x.total,0))}${row("Dernière valeur enregistrée",x=>x.last?fdate(x.last):"—")}</table>
+    <p class="note">Ce qui a été enregistré depuis disparaît, cours et historique compris. Tes données actuelles sont copiées avant : tu pourras y revenir par la première ligne des copies automatiques.</p>
     <div class="row"><button class="btn p" id="rsGo" value="ok">Remplacer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
   $("#dlg").showModal();
   $("#rsGo").onclick=async ev=>{ev.preventDefault();const b=$("#rsGo");if(b.disabled)return;b.disabled=true;
@@ -2071,8 +2071,8 @@ function yearTab(){
   const bad=O.accounts.filter(a=>a.status!="ok"&&a.track_perf).map(a=>a.name),un=Y.some(x=>x.gain==null);
   $("#yNote").innerHTML=`Comptes dont la performance est suivie : livrets, comptes à terme et tontines n'y figurent que pour leurs revenus perçus. Les revenus d'un compte suivi sont déjà compris dans ses gains.`+
     (bad.length?` <span class="warn">À compléter, donc non comptés : ${E(bad.join(", "))}.</span>`:"")+
-    (un?` Cairn ne connaît la valeur d'un compte que depuis sa première photo ; ${O.evolution.info?"certaines années restent inconnues.":`tu peux <a href="#perf" style="color:inherit" onclick="tab('perf');$('#evStart').scrollIntoView();return false">reconstituer les valeurs passées</a>.`}`:"")+
-    ` Une valeur relevée à moins de 15 jours du 31 décembre en tient lieu.`}
+    (un?` Cairn ne connaît la valeur d'un compte que depuis sa première valeur enregistrée ; ${O.evolution.info?"certaines années restent inconnues.":`tu peux <a href="#perf" style="color:inherit" onclick="tab('perf');$('#evStart').scrollIntoView();return false">reconstituer les valeurs passées</a>.`}`:"")+
+    ` Une valeur enregistrée à moins de 15 jours du 31 décembre en tient lieu.`}
 let incAll=false;
 const DEST={cash:"resté sur le compte",out:"versé hors du compte","in":"déjà dans la valeur"};
 function incCard(){
@@ -2118,10 +2118,10 @@ function evoCards(){
   $("#evSub").innerHTML=`Tous tes placements, hors livrets et espèces : <b>${eur(L.value,0)}</b> pour ${eur(L.invested,0)} versés, soit <b class="${sg(gain)}">${sEur(gain)}</b>${L.paid?`, revenus versés hors des comptes compris`:""}.`;
   const miss=(V.info&&V.info.missing)||[];
   $("#evNote").innerHTML=(est&&back?`En pointillés : estimation du ${fdate(V.info.at)}, d'après tes versements, les cours passés et ta composition actuelle ; les arbitrages passés n'y sont pas. `+(miss.length?`Sans cours passés, tracés en ligne droite : ${E(miss.join(", "))}. `:""):
-    "")+(gaps?`${back?"Les":"En pointillés : les"} périodes de plus de 7 jours sans photo sont estimées entre deux relevés, d'après les cours passés. `:"")+(est?go:"");
-  $("#evStart").innerHTML=est&&back?"":`<p>${all.length>1?"Le passé d'avant ces relevés n'est pas connu, mais Cairn peut l'estimer":"La courbe se construit au fil des jours, mais Cairn peut aussi estimer le passé"} d'après tes versements et les cours en ligne.</p><button class="btn p" data-eg ${evBusy?"disabled":""}>${evBusy?'<span class="spin" aria-hidden="true"></span>Reconstitution en cours…':"Reconstituer le passé"}</button><small>Une quinzaine de secondes. Seuls les ISIN et les dates sont envoyés&nbsp;; tes relevés ne changent pas, et l'estimation s'efface d'un clic.</small>`;
+    "")+(gaps?`${back?"Les":"En pointillés : les"} périodes de plus de 7 jours sans ouvrir Cairn sont estimées d'après les cours passés. `:"")+(est?go:"");
+  $("#evStart").innerHTML=est&&back?"":`<p>${all.length>1?"Le passé d'avant ces valeurs n'est pas connu, mais Cairn peut l'estimer":"La courbe se construit au fil des jours, mais Cairn peut aussi estimer le passé"} d'après tes versements et les cours en ligne.</p><button class="btn p" data-eg ${evBusy?"disabled":""}>${evBusy?'<span class="spin" aria-hidden="true"></span>Reconstitution en cours…':"Reconstituer le passé"}</button><small>Une quinzaine de secondes. Seuls les ISIN et les dates sont envoyés&nbsp;; les valeurs enregistrées ne changent pas, et l'estimation s'efface d'un clic.</small>`;
   const two=P.length>1;
-  $("#evKey").innerHTML=two?(P.some(p=>p.est)?`<span><i style="border-top-style:dashed"></i>valeur estimée</span>`:"")+(P.filter(p=>!p.est).length>1?`<span><i></i>valeur relevée</span>`:"")+`<span><i style="border-color:var(--ref)"></i>versé</span><span><i class="sw" style="opacity:.35"></i>au-dessus des versements</span><span><i class="sw t" style="opacity:.35"></i>en dessous</span>`:"";
+  $("#evKey").innerHTML=two?(P.some(p=>p.est)?`<span><i style="border-top-style:dashed"></i>valeur estimée</span>`:"")+(P.filter(p=>!p.est).length>1?`<span><i></i>valeur enregistrée</span>`:"")+`<span><i style="border-color:var(--ref)"></i>versé</span><span><i class="sw" style="opacity:.35"></i>au-dessus des versements</span><span><i class="sw t" style="opacity:.35"></i>en dessous</span>`:"";
   if(!two)$("#evChart").innerHTML=$("#evGain").innerHTML="";
   else{
     const F=evFrame(P,P.flatMap(p=>[p.value,p.invested]),360),{X,Y}=F;let s="";

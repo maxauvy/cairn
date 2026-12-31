@@ -2976,7 +2976,7 @@ def bridge_gaps(conn, log=_nolog):
             if d1 < today():
                 tried[key] = GAP_TRIES
             n += 1
-            log("Période sans photo du %s au %s : valeurs estimées d'après les cours passés" % (fr_date(d0), fr_date(d1)), "ok")
+            log("Cairn non ouvert du %s au %s : valeurs estimées d'après les cours passés" % (fr_date(d0), fr_date(d1)), "ok")
         conn.execute("INSERT OR REPLACE INTO meta VALUES('trous',?)", (json.dumps(tried),))
         conn.commit()
     except Exception:
@@ -4279,13 +4279,13 @@ def update_all(log=_nolog):
         except Exception as e:
             log("Versements récurrents : cours passés non appliqués (%s)" % str(e)[:100], "warn")
         update_benchmark(conn, log)
-        log("Photo du jour", "step")
+        log("Valeur du jour", "step")
         snapshot(conn, log)
         if EST_LOCK.acquire(blocking=False):
             try:  # une courbe incomplète n'interrompt pas la mise à jour
                 bridge_gaps(conn, log)
             except Exception as e:
-                log("Périodes sans photo : estimation impossible (%s)" % str(e)[:100], "warn")
+                log("Périodes sans ouvrir Cairn : estimation impossible (%s)" % str(e)[:100], "warn")
             finally:
                 EST_LOCK.release()
         if auto_config():
