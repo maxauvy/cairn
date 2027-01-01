@@ -222,7 +222,7 @@ class T(unittest.TestCase):
         import re, collections
         with open(os.path.join(ROOT, "index.html"), encoding="utf-8") as f:
             ids = collections.Counter(re.findall(r'\bid="([\w-]+)"', f.read()))
-        exclusive = {"iD", "iM", "iK", "iS", "iN", "iB", "oA", "oM", "oD", "oAs"}
+        exclusive = {"dlgT", "iD", "iM", "iK", "iS", "iN", "iB", "oA", "oM", "oD", "oAs"}
         self.assertEqual(sorted(k for k, n in ids.items() if n > 1 and k not in exclusive and not k.endswith("-")), [])
 
     def test_mobile_reads_fields_present_in_export(self):
@@ -1251,6 +1251,27 @@ class Annulation(unittest.TestCase):
             self.op("deposit", account=self.pea, amount="")
         self.assertEqual(self.c.num("1\u202f250,50"), 1250.5)
 
+    def test_ambiguous_amount_is_refused(self):
+        """« 1.250 » : mille deux cent cinquante ou un virgule vingt-cinq ? Cairn demande au lieu de choisir."""
+        for txt, why in (("1.250", "écris 1250 ou 1,250"), ("-12.500", "écris -12500 ou -12,500"), ("1.250.000", "écris 1250000")):
+            with self.subTest(txt=txt), self.assertRaisesRegex(ValueError, why):
+                self.c.money(txt)
+        for txt, v in (("1250", 1250), ("1 250", 1250), ("1,250", 1.25), ("1.25", 1.25), ("0.125", .125), ("1234.567", 1234.567), (1.125, 1.125)):
+            self.assertEqual(self.c.money(txt), v)
+        for t in ("deposit", "income"):
+            with self.subTest(t=t), self.assertRaises(self.c.FieldError) as e:
+                self.op(t, account=self.pea, amount="1.250")
+            self.assertEqual(e.exception.field, "amount")
+        with self.assertRaisesRegex(ValueError, "ambigu"):
+            self.c.check_number("1.500", "Objectif", 0, 1e12, "€")
+        self.assertEqual(self.c.check_number("2.125", "Taux", 0, 100, "%"), None)  # un taux n'a pas de milliers
+
+    def test_future_flow_is_refused(self):
+        for t in ("deposit", "withdrawal"):
+            with self.subTest(t=t), self.assertRaisesRegex(self.c.FieldError, "futur") as e:
+                self.op(t, account=self.pea, amount=10, date="2099-01-01")
+            self.assertEqual(e.exception.field, "date")
+
     def test_preview(self):
         """L'aperçu annonce exactement ce que l'enregistrement fera, sans rien écrire."""
         pv = lambda **k: self.c.preview_op(self.conn, k)
@@ -2246,7 +2267,9 @@ class Bareme(unittest.TestCase):
 
     def test_calendar_text_follows_rates(self):
         self.op("addaccount", name="AV", kind="AV", avail="Disponible", opened="2020-01-01")
-        text = lambda: re.sub(r"\s", " ", self.c.build(self.conn)["milestones"][0]["detail"])
+        raw = lambda: self.c.build(self.conn)["milestones"][0]["detail"]
+        text = lambda: re.sub(r"\s", " ", raw().replace("\u2060", ""))
+        self.assertEqual(raw().count("\u2060\u00a0€"), 2)  # montants publics : jamais masqués
         self.assertIn("4 600 € (9 200 € pour un couple), puis d'un impôt de 7,5 % au lieu de 12,8 %", text())
         self.set("tax", av_abatt="5 000", av_ir_8y=8)
         self.assertIn("5 000 € (10 000 € pour un couple), puis d'un impôt de 8 % au lieu de 12,8 %", text())

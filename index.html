@@ -92,12 +92,13 @@ main{max-width:1240px;margin:0 auto;padding:8px 32px 56px}
 .head h2{margin:0}.head .sub{margin-top:3px}
 h1,h2{font:500 20px/1.25 var(--serif);letter-spacing:-.01em;margin:0 0 14px}
 .sub{color:var(--mut);font-size:12.5px}
-p.sub{max-width:72ch;margin:-6px 0 16px}
+.sub,.note{max-width:60ch}p,li,dd,.sub,.note{text-wrap:pretty}
+p.sub{margin:-6px 0 16px}
 .pos{color:var(--pos)}.neg{color:var(--neg)}.mut{color:var(--mut)}.warn{color:var(--warn)}
 .hide{display:none!important}
 .scroll{overflow-x:auto}
 /* des colonnes dépassent : le bord s'estompe du côté où il en reste */
-.scroll.er{mask-image:linear-gradient(270deg,transparent,#000 48px)}.scroll.el{mask-image:linear-gradient(90deg,transparent,#000 48px)}.scroll.el.er{mask-image:linear-gradient(90deg,transparent,#000 48px calc(100% - 48px),transparent)}
+.scroll:focus-visible{outline-offset:-2px}.scroll.er{mask-image:linear-gradient(270deg,transparent,#000 48px)}.scroll.el{mask-image:linear-gradient(90deg,transparent,#000 48px)}.scroll.el.er{mask-image:linear-gradient(90deg,transparent,#000 48px calc(100% - 48px),transparent)}
 section{animation:none}
 
 /* ---------- ensemble : le patrimoine et son cairn, posés sur le fond ---------- */
@@ -152,7 +153,7 @@ tr.click{cursor:pointer}
 tr.click:hover td{background:var(--sunk)}
 tr.click:hover td:first-child{box-shadow:inset 3px 0 var(--acc)}
 tr.click td:first-child{font-weight:600;padding-left:12px}
-.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:500;background:var(--sunk);color:var(--mut);margin-left:6px;vertical-align:1px}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:500;background:var(--sunk);color:var(--mut);margin-left:6px;vertical-align:1px}
 .tag.w{color:var(--warn);background:var(--warn-bg)}
 
 /* ---------- formulaires ---------- */
@@ -168,7 +169,7 @@ td select{padding:5px 7px}
 /* ---------- compte ---------- */
 .acchead{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;padding:20px 0 18px}
 .acchead h1{font:500 38px/1.1 var(--serif);letter-spacing:-.03em;margin:0}
-.acchead .sub{margin:6px 0 0;max-width:72ch}
+.acchead .sub{margin:6px 0 0}
 .acchead.sous{padding-top:0}
 .acchead .acts{display:flex;flex-wrap:wrap;gap:8px}
 /* liste des comptes à gauche, fiche du compte choisi à droite */
@@ -310,7 +311,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .its .n{flex:1;min-width:0;overflow-wrap:break-word}.its .m{text-align:right;white-space:nowrap}
 .its summary b{display:block;font-size:17px;font-weight:500}.its small{display:block;font-size:14px;color:var(--mut)}
 .its .tag{font-size:13px;margin:4px 6px 0 0}.its .tag.ok{color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,transparent)}.its .tag.ko{color:var(--neg);background:color-mix(in srgb,var(--neg) 12%,transparent)}
-.its .bd{padding:4px 0 26px 82px;font-size:14.5px}.its .bd .hyp{max-width:760px}.its .bd p{margin:16px 0 0;max-width:80ch}.its .why{color:var(--mut);overflow-wrap:anywhere}
+.its .bd{padding:4px 0 26px 82px;font-size:14.5px}.its .bd .hyp{max-width:760px}.its .bd p{margin:16px 0 0;max-width:60ch}.its .why{color:var(--mut);overflow-wrap:anywhere}
 .its>li>.btn{margin-top:19px}.its>li>.sw{flex:none;margin-top:26px}.its .off summary i,.its .off .n,.its .off .m{opacity:.55}.its .nar{display:none}
 /* un mois type : les galets des comptes posés sur le mois, du 1er au 31 */
 .mois{position:relative;margin-top:24px;overflow-x:clip}
@@ -329,7 +330,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
 .tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 .fchips{display:flex;flex-wrap:wrap;gap:8px}
 .fchips button{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:var(--surf);color:var(--ink);font:500 14px var(--sans);cursor:pointer;box-shadow:var(--shadow);border:1px solid var(--card-bd)}
-.fchips button span{opacity:.6;margin-left:6px}.fchips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fchips button span{margin-left:6px;color:var(--mut)}.fchips button.on span{color:inherit}.fchips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .search{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;border-radius:999px;background:var(--surf);box-shadow:var(--shadow);border:1px solid var(--card-bd);color:var(--mut);min-width:240px}
 .search input{border:0;background:none;padding:0;flex:1;min-width:0;color:var(--ink);font:14px var(--sans)}.search input:focus{outline:none}.search:focus-within{outline:2px solid var(--acc);outline-offset:2px}
 input.sw{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;cursor:pointer;padding:0;border:0;vertical-align:middle;transition:background .15s}
@@ -337,8 +338,8 @@ input.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:
 input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 @media (prefers-reduced-motion:reduce){input.sw,input.sw::after{transition:none}}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:9px;vertical-align:1px}
-.accnote{border-left:3px solid var(--line);padding:4px 0 4px 14px;color:var(--mut);margin:0 0 24px;max-width:72ch}
-.note{color:var(--mut);font-size:12.5px;margin:12px 0 0;max-width:80ch}
+.accnote{border-left:3px solid var(--line);padding:4px 0 4px 14px;color:var(--mut);margin:0 0 24px;max-width:60ch}
+.note{color:var(--mut);font-size:12.5px;margin:12px 0 0}
 td input.s{width:64px}
 .row label.chk{flex-direction:row;align-items:center;gap:7px;color:var(--ink);font-size:13.5px;padding-bottom:8px}
 #cP{display:block;width:100%;height:380px}
@@ -356,9 +357,9 @@ td input.s{width:64px}
 .guide summary::after{content:"";flex:none;width:7px;height:7px;margin-top:-4px;border:solid var(--mut);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .guide details[open] summary::after{transform:rotate(-135deg);margin-top:4px}
 .guide summary span{margin-left:auto;font-size:14.5px;font-weight:400;color:var(--mut)}
-.guide ul{margin:0 0 20px;padding-left:20px;max-width:80ch;font-size:15px}.guide li{margin:5px 0}
+.guide ul{margin:0 0 20px;padding-left:20px;max-width:60ch;font-size:15px}.guide li{margin:5px 0}
 .glo{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:20px 40px;margin:24px 0 0}.glo dt{font-size:16px;font-weight:500}.glo dd{margin:3px 0 0;font-size:15px;color:var(--mut);max-width:60ch}
-.guide .src{font-size:13px;max-width:100ch;color:var(--mut);margin-top:16px}.guide .src a{color:inherit}
+.guide .src{font-size:13px;max-width:60ch;color:var(--mut);margin-top:16px}.guide .src a{color:inherit}
 
 /* ---------- repères usuels (page Repères) ---------- */
 .reps details{border-top:1px solid var(--line)}.reps details:last-child{border-bottom:1px solid var(--line)}
@@ -553,7 +554,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
 .decide.done{color:var(--pos);border-color:color-mix(in srgb,var(--pos) 40%,transparent)}
 .spin{display:inline-block;width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;margin-right:8px;vertical-align:-1px}
 @keyframes spin{to{transform:rotate(360deg)}}
-.link{border:0;background:none;padding:0;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font:inherit}
+.link{min-height:24px;border:0;background:none;padding:0;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font:inherit}
 .link:hover{color:var(--ink)}
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -614,7 +615,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
       <div class="seg2" id="hz" role="group" aria-label="Horizon"></div></div>
     <div class="chart bleed"><canvas id="cH" role="img" aria-label="Évolution du patrimoine et projection"></canvas><div id="tip"></div></div>
     <div class="key" id="hKey"></div>
-    <details class="fold ctab hide" id="hTab"><summary>Voir la courbe en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll" tabindex="0" role="group" aria-label="Valeurs de la courbe"><table class="ytab"></table></div></details>
+    <details class="fold ctab hide" id="hTab"><summary>Voir la courbe en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll"><table class="ytab"></table></div></details>
     <ol id="hMs" aria-label="Dates à venir"></ol>
     <div class="sub" id="hNote"></div></div>
   <div class="accs"><div class="head"><h2>Comptes</h2></div><div class="scroll"><table id="tAcc"></table></div></div>
@@ -630,14 +631,14 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
   <p class="sub">Ce que tes placements t'ont rapporté, et ce que le même argent aurait donné ailleurs.</p></div><div class="seg2" id="cPer" role="group" aria-label="Période"></div></div>
   <div class="duo2 pjh"><div class="total" id="cTot"></div><div id="cAltW"><div class="scroll"><table id="cAlt"></table></div><p class="note" id="cAltN"></p></div></div>
   <div class="part" id="cChartW"><h2>Gains au fil du temps</h2><p class="sub">Trois façons de placer le même argent, aux mêmes dates.</p>
-    <div class="bleed" id="cChart"></div><div class="key" id="cKey"></div><p class="note" id="cChartN"></p><details class="fold ctab hide" id="cTab"><summary>Voir les gains en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll" tabindex="0" role="group" aria-label="Valeurs de la courbe"><table class="ytab"></table></div></details></div>
+    <div class="bleed" id="cChart"></div><div class="key" id="cKey"></div><p class="note" id="cChartN"></p><details class="fold ctab hide" id="cTab"><summary>Voir les gains en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll"><table class="ytab"></table></div></details></div>
   <div class="part" id="cAccW"><h2>Compte par compte</h2><p class="sub">Les gains de chaque compte, et ceux du même argent sur un Livret A ou un ETF Monde.</p>
     <div class="scroll"><table class="ytab" id="cAcc"></table></div></div>
   <div class="part" id="cMore"><details class="fold" id="cMixW"><summary>Et avec le même dosage d'actions que toi ?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div id="cMix"></div></details>
     <details class="fold"><summary>Comment c'est calculé<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div id="cHow"></div></details></div>
   <div class="part"><div class="head"><div><h2>Valeur et versements</h2><div class="sub" id="evSub"></div></div><div class="seg2 evhz" role="group" aria-label="Période"></div></div>
-    <div class="bleed" id="evChart"></div><div class="key" id="evKey"></div><div id="evGain"></div><details class="fold ctab hide" id="evTab"><summary>Voir les deux courbes en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll" tabindex="0" role="group" aria-label="Valeurs de la courbe"><table class="ytab"></table></div></details><div id="evStart"></div><div class="note" id="evNote"></div></div>
-  <div class="part" id="kindCard"><h2>Par enveloppe</h2><ul class="kinds" id="kList"></ul><div id="evKind"></div><details class="fold ctab hide" id="ekTab"><summary>Voir l'évolution en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll" tabindex="0" role="group" aria-label="Valeurs de la courbe"><table class="ytab"></table></div></details></div>
+    <div class="bleed" id="evChart"></div><div class="key" id="evKey"></div><div id="evGain"></div><details class="fold ctab hide" id="evTab"><summary>Voir les deux courbes en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll"><table class="ytab"></table></div></details><div id="evStart"></div><div class="note" id="evNote"></div></div>
+  <div class="part" id="kindCard"><h2>Par enveloppe</h2><ul class="kinds" id="kList"></ul><div id="evKind"></div><details class="fold ctab hide" id="ekTab"><summary>Voir l'évolution en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll"><table class="ytab"></table></div></details></div>
   <div class="part"><div class="head"><div><h2>Revenus perçus</h2><div class="sub" id="incSub"></div></div><button class="btn" id="bInc">+ Revenu</button></div><div id="incBody"></div></div>
   <div class="part"><h2>Frais</h2><p class="sub" id="fSub"></p>
     <div class="duo2"><div><div class="scroll"><table id="tFeeS"></table></div><p class="note">Déjà déduits des cours : ta performance en tient compte. Trouvés pendant l'actualisation quand c'est possible ; ta saisie est prioritaire.</p></div>
@@ -815,7 +816,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
 <dialog id="find" aria-label="Rechercher"><div class="fh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg>
   <input id="fQ" role="combobox" aria-expanded="true" aria-controls="fL" aria-autocomplete="list" aria-label="Rechercher une page, un compte, un actif, une notion ou une action" placeholder="Page, compte, actif, notion ou action" autocomplete="off" spellcheck="false" enterkeyhint="go"><button type="button" class="btn" id="fX">Fermer</button></div>
   <div id="fL" role="listbox" aria-label="Résultats"></div><p id="fN" role="status"></p></dialog>
-<dialog id="dlg"><form method="dialog" id="opForm"></form></dialog>
+<dialog id="dlg" aria-labelledby="dlgT"><form method="dialog" id="opForm"></form></dialog>
 <div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <aside id="job" class="drawer" aria-labelledby="jobT">
   <div class="dhead"><div><h2 id="jobT" tabindex="-1" aria-describedby="jobSub">Mise à jour des cours</h2><div class="sub" id="jobSub"></div><p class="sr" id="jobSay" role="status"></p></div><button class="btn x" id="jobX" aria-label="Fermer le panneau">×</button></div>
@@ -837,9 +838,12 @@ let HIDE=false;try{HIDE=localStorage.getItem("cairn.hide")=="1"}catch(e){}
 const DOTS="•••••";
 const eur=(x,d=2)=>x==null?"—":(HIDE?DOTS:x.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d}))+" €";
 /* texte venu du serveur : ses montants sont masqués aussi */
+/* Montants masqués : ceux d'un texte du serveur aussi, sauf les montants publics (plafond, abattement, cours), où il glisse un
+   caractère invisible avant « € » (public_eur). pub : la même chose pour un montant public écrit par la page. */
+const pub=x=>x.toLocaleString("fr-FR",{maximumFractionDigits:0})+" €";
 const hid=s=>HIDE?String(s??"").replace(/\d[\d\s.,]*(?=\s?€)/g,DOTS+" "):s,txt=s=>E(hid(s));
-const pct=x=>x==null?"—":(x>-5e-4?"+":"")+(Math.abs(x)<5e-4?0:x*100).toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1})+" %";
-const sg=x=>x==null?"mut":(x>=0?"pos":"neg");
+const pct=x=>x==null?"—":(x>=5e-4?"+":"")+(Math.abs(x)<5e-4?0:x*100).toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1})+" %";
+const sg=x=>x==null||Math.abs(x)<5e-4?"mut":(x>0?"pos":"neg"); /* un gain nul n'est ni bon ni mauvais */
 const nb=(x,d=4)=>x==null?"—":x.toLocaleString("fr-FR",{maximumFractionDigits:d});
 const qt=(x,d)=>HIDE&&x!=null?DOTS:nb(x,d);
 const fdate=s=>s?new Date(s+"T12:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"}):"";
@@ -976,8 +980,8 @@ function todos(){
   const CE=O.benchmarks.ceilings;
   CE.rows.filter(r=>r.monthly>0&&(r.full||r.when&&(new Date(r.when)-new Date(O.today))/864e5<=183)).forEach(r=>
     add(r.full?1:2,"cap:"+r.name,r.full?`${r.name} est plein, mais reçoit encore des versements`:`${r.name} sera plein vers ${mois(r.when)}`,
-      `${E(r.label)}, ${eur(r.cap,0)}. ${r.full?`Réoriente les ${eur(r.monthly,0)} par mois.`:`Il reçoit ${eur(r.monthly,0)} par mois.`}`,"Voir les versements","rec"));
-  if(CE.pea_combined&&CE.pea_combined.full)add(2,"pea","PEA et PEA-PME : plafond commun atteint",`Tes versements atteignent ${eur(CE.pea_combined.cap,0)}.`,"Voir les repères","rep",null,"aCeil");
+      `${E(r.label)}, ${pub(r.cap)}. ${r.full?`Réoriente les ${eur(r.monthly,0)} par mois.`:`Il reçoit ${eur(r.monthly,0)} par mois.`}`,"Voir les versements","rec"));
+  if(CE.pea_combined&&CE.pea_combined.full)add(2,"pea","PEA et PEA-PME : plafond commun atteint",`Tes versements atteignent ${pub(CE.pea_combined.cap)}.`,"Voir les repères","rep",null,"aCeil");
   const GA=O.benchmarks.guarantees;
   if(GA.over.length)add(1,"gar:"+GA.over.map(x=>x.institution+x.label).join(),"Au-delà de la garantie en cas de faillite",GA.over.map(x=>`${E(x.institution)} : ${eur(x.excess,0)} non couverts (${E(x.label)})`).join(", ")+".","Voir les repères","rep",null,"aGar");
   const CO=O.benchmarks.concentration;
@@ -1115,8 +1119,14 @@ function stack(q){
   const L=[...H.cells].map(c=>c.textContent);t.classList.add("stk");H.classList.add("hd");t.setAttribute("role","table");
   [...t.children].forEach(g=>g.setAttribute("role","rowgroup"));
   [...t.rows].forEach(r=>{r.setAttribute("role","row");[...r.cells].forEach((c,i)=>{c.setAttribute("role",r==H?"columnheader":c.localName=="th"?"rowheader":"cell");if(r!=H&&i&&c.localName=="td")c.dataset.l=L[i]})})}
-/* bords estompés des tableaux qui défilent : à chaque changement de taille de la page, et au défilement */
-const edges=()=>document.querySelectorAll(".scroll").forEach(s=>{const x=s.scrollLeft,m=s.scrollWidth-s.clientWidth;s.classList.toggle("el",x>4);s.classList.toggle("er",x<m-4)});
+/* Tableaux qui défilent : bords estompés, et zone nommée que le clavier atteint pour la faire défiler aux flèches.
+   Revu à chaque changement de taille de la page, et au défilement. */
+const edges=()=>document.querySelectorAll(".scroll").forEach(s=>{
+  const x=s.scrollLeft,m=s.scrollWidth-s.clientWidth;s.classList.toggle("el",x>4);s.classList.toggle("er",x<m-4);
+  if(m>4==s.hasAttribute("tabindex"))return;
+  if(m<=4){["tabindex","role","aria-label"].forEach(k=>s.removeAttribute(k));return}
+  const d=s.closest("details,.part,.accs,section,dialog"),t=d&&d.querySelector("summary,h1,h2");
+  s.tabIndex=0;s.setAttribute("role","group");s.setAttribute("aria-label",(t?t.firstChild.textContent.trim():"Tableau")+", tableau à faire défiler")});
 new ResizeObserver(edges).observe($("main"));addEventListener("scroll",e=>{if(e.target.classList&&e.target.classList.contains("scroll"))edges()},{capture:true,passive:true});
 function curveTab(id,head,rows){const d=$("#"+id);d.classList.toggle("hide",!rows.length);
   d.querySelector("table").innerHTML=rows.length?`<thead><tr>${head.map(x=>`<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${rows.map(([t,...c])=>`<tr><th scope="row">${t}</th>${c.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</tbody>`:""}
@@ -1382,10 +1392,10 @@ function stmtOpen(a){$("#accActs").classList.add("hide");$("#stmtRow").classList
 function stmtMode(a){
   const rows=document.querySelectorAll("#posList li[data-a]"),F={qty:"Parts",price:"Cours (€)",avg_cost:"Prix d'achat moyen (PRU, €)"};
   rows.forEach(r=>{const p=a.positions.find(x=>x.asset==r.dataset.a);
-    r.insertAdjacentHTML("beforeend",`<div class="st">${Object.entries(F).map(([k,l])=>`<label>${l}<input id="st-${k}-${E(p.asset)}" data-f="${k}" value="${p[k]==null?"":p[k]}" inputmode="decimal"></label>`).join("")}</div>`)});
+    r.insertAdjacentHTML("beforeend",`<div class="st">${Object.entries(F).map(([k,l])=>`<label>${l}<input id="st-${k}-${E(p.asset)}" data-f="${k}" value="${p[k]==null?"":fr(p[k])}" inputmode="decimal"></label>`).join("")}</div>`)});
   const b=$("#bStmt");
   const lab=document.createElement("label");lab.innerHTML=`Date du relevé<input type="date" id="stDate" value="${O.today}">`;
-  const lab2=document.createElement("label");lab2.innerHTML=`${["Tontine","CAT"].includes(a.kind)?"Capital":"Liquidités"}<input id="stCash" value="${a.cash}" style="width:100px" inputmode="decimal">`;
+  const lab2=document.createElement("label");lab2.innerHTML=`${["Tontine","CAT"].includes(a.kind)?"Capital":"Liquidités"}<input id="stCash" value="${a.cash==null?"":fr(a.cash)}" style="width:100px" inputmode="decimal">`;
   b.parentNode.insertBefore(lab,b);b.parentNode.insertBefore(lab2,b);
   const read=()=>{
     const positions=[...rows].map(r=>({asset:r.dataset.a,qty:r.querySelector('[data-f=qty]').value,price:r.querySelector('[data-f=price]').value,avg_cost:r.querySelector('[data-f=avg_cost]').value}));
@@ -1402,7 +1412,7 @@ function stmtMode(a){
 }
 function addPosition(a){
   const opts=A.assets.map(x=>`<option value="${E(x.id)}">${E(x.name)} ${x.isin?"("+E(x.isin)+")":""}</option>`).join("");
-  $("#opForm").innerHTML=`<h2>Ajouter un actif à ${E(a.name)}</h2><div class="row"><label>Actif<select id="fA">${opts}</select></label>
+  $("#opForm").innerHTML=`<h2 id="dlgT">Ajouter un actif à ${E(a.name)}</h2><div class="row"><label>Actif<select id="fA">${opts}</select></label>
   <label>Parts<input id="fQt" inputmode="decimal"></label><label>Cours<input id="fP" inputmode="decimal"></label><label>Prix d'achat moyen (PRU, €)<input id="fC" inputmode="decimal"></label></div>
   <p class="sub">L'actif n'existe pas encore ? Crée-le d'abord avec « + Opération », type « Nouvel actif ».</p>
   <div class="row"><button class="btn p" id="fOk" value="ok">Ajouter l'actif</button><button class="btn" value="cancel">Annuler</button></div>`;
@@ -1464,7 +1474,7 @@ function assets(){
 async function pricesDialog(a,all=false){
   let R;try{R=(await api("/api/prices",{asset:a.id})).rows}catch(e){toast("Erreur : "+e.message);return}
   const L=all?R:R.slice(0,30),unit=a.cls=="Indice"?"pts":a.cls=="Taux"?"%":"€";
-  $("#opForm").innerHTML=`<h2>Cours de ${E(a.name)}</h2><p class="sub">Une correction change la valeur actuelle si c'est le dernier cours. Les valeurs du patrimoine déjà enregistrées, elles, ne sont pas recalculées.</p>
+  $("#opForm").innerHTML=`<h2 id="dlgT">Cours de ${E(a.name)}</h2><p class="sub">Une correction change la valeur actuelle si c'est le dernier cours. Les valeurs du patrimoine déjà enregistrées, elles, ne sont pas recalculées.</p>
     <div class="scroll"><table class="ph"><thead><tr><th>Date</th><th>Cours (${unit})</th><th>Source</th><th></th></tr></thead><tbody>${L.map((r,i)=>`<tr><td>${fdate(r.date)}</td><td><input data-pi="${i}" value="${E(fr(r.price))}" inputmode="decimal" aria-label="Cours du ${fdate(r.date)}"></td><td class="mut">${E(r.source||"")}</td><td><button type="button" class="btn x" data-pd="${i}" title="Supprimer ce cours" aria-label="Supprimer le cours du ${fdate(r.date)}">×</button></td></tr>`).join("")}</tbody></table></div>
     ${R.length>L.length?`<p><button type="button" class="link" id="phAll">Voir les ${R.length} cours</button></p>`:""}<div class="row"><button class="btn" value="cancel" formnovalidate>Fermer</button></div>`;
   if(!$("#dlg").open)$("#dlg").showModal();
@@ -1562,7 +1572,7 @@ function termsDialog(a){
   const v=x=>x==null?"":fr(x),sel=(id,l,opts,cur)=>`<label>${l}<select id="${id}">${opts.map(([k,lb])=>`<option value="${k}" ${k==cur?"selected":""}>${lb}</option>`).join("")}</select></label>`;
   const f=(id,l,val,tip,w)=>`<label${tip?` title="${E(tip)}"`:""}>${l}<input id="${id}" value="${E(val)}" style="width:${w||90}px"></label>`;
   const d=(id,l,val,tip)=>`<label${tip?` title="${E(tip)}"`:""}>${l}<input type="date" id="${id}" value="${val||""}"></label>`;
-  $("#opForm").innerHTML=`<h2>Conditions : ${E(a.name)}</h2>
+  $("#opForm").innerHTML=`<h2 id="dlgT">Conditions : ${E(a.name)}</h2>
   <p class="sub">D'après le DIC ou la brochure. Échéance (date de paiement) : ${a.maturity?fdate(a.maturity):"<b>à saisir dans le tableau</b>"}. Survole un champ pour son explication.</p>
   <div class="row">${sel("kT","Type",[["athena","Athena (gain versé à la sortie)"],["phoenix","Phoenix (coupons en cours de vie)"]],t.type)}${f("kN","Nominal (€)",v(t.nominal))}</div>
   <div class="row">${f("kU","Sous-jacent",s?s.underlying_code||"":"","code d'indice SGX (ex. EZMS10DG), EURIBOR12M (ou 6M, 3M), ou identifiant d'un actif suivi",120)}
@@ -1737,7 +1747,7 @@ async function setTab(){
 async function restoreFile(f){
   let j;try{j=JSON.parse(await f.text())}catch(e){toast("Ce fichier n'est pas un export lisible");return}
   if(!j||j.format!=ENC_FORMAT)return restoreAsk({data:j},E(f.name),j&&j.exported);
-  $("#opForm").innerHTML=`<h2>Export chiffré</h2><div class="row"><label style="flex:1">Phrase de passe<input type="password" id="rP" autocomplete="off" spellcheck="false" autocapitalize="off"></label></div>
+  $("#opForm").innerHTML=`<h2 id="dlgT">Export chiffré</h2><div class="row"><label style="flex:1">Phrase de passe<input type="password" id="rP" autocomplete="off" spellcheck="false" autocapitalize="off"></label></div>
     <div class="row"><button class="btn p" id="rOk" value="ok">Ouvrir</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
   $("#dlg").showModal();$("#rP").focus();
   $("#rOk").onclick=async ev=>{ev.preventDefault();const b=$("#rOk");if(b.disabled)return;b.disabled=true;b.textContent="Déchiffrement…";
@@ -1747,7 +1757,7 @@ async function restoreFile(f){
 async function restoreAsk(d,what,day){
   let R;try{R=await api("/api/restore",{...d,dry:true})}catch(e){toast("Erreur : "+e.message);return}
   const row=(l,f)=>`<tr><th scope="row">${l}</th><td>${f(R.current)}</td><td>${f(R.new)}</td></tr>`;
-  $("#opForm").innerHTML=`<h2>Remplacer tes données ?</h2><p class="sub">Par ${what}${day?`, exporté le ${fdate(day)}`:""}.</p>
+  $("#opForm").innerHTML=`<h2 id="dlgT">Remplacer tes données ?</h2><p class="sub">Par ${what}${day?`, exporté le ${fdate(day)}`:""}.</p>
     <table class="vs2"><tr><th></th><th>Aujourd'hui</th><th>Après</th></tr>${row("Comptes",x=>x.accounts+(x.closed?` et ${x.closed} clôturé${x.closed>1?"s":""}`:""))}${row("Mouvements",x=>x.flows)}${row("Patrimoine",x=>eur(x.total,0))}${row("Dernière valeur enregistrée",x=>x.last?fdate(x.last):"—")}</table>
     <p class="note">Ce qui a été enregistré depuis disparaît, cours et historique compris. Tes données actuelles sont copiées avant : tu pourras y revenir par la première ligne des copies automatiques.</p>
     <div class="row"><button class="btn p" id="rsGo" value="ok">Remplacer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
@@ -1931,15 +1941,15 @@ function repTab(){
   rep("aCeil",nfull||nu?"w":CE.rows.length?"ok":"",
     [nfull?`Plein${nfull>1?"s":""} : ${full.map(r=>r.name).join(", ")}`:"",nu?`${pl(nu,"plafond")} non reconnu${nu>1?"s":""}`:""].filter(Boolean).join(" ; ")||(CE.rows.length?"Aucun compte plein":"Aucun compte plafonné repéré"),
     CE.rows.length?pl(nfull,"plein"):"—",
-    `${CE.rows.length?`<ul class="lst">${CE.rows.map(r=>`<li><span>${E(r.name)}<small>${E(r.label)} : ${eur(r.cap,0)} ${r.base=="balance"?"de solde":"de versements"}${r.guessed?" · deviné d'après le nom":""}${r.when?` · plein vers ${mois(r.when)}`:""}</small></span><b class="${r.full?"neg":""}">${r.full?"plein":"reste "+eur(r.left,0)}</b></li>`).join("")}
-      ${CE.pea_combined?`<li><span>PEA + PEA-PME<small>plafond commun de ${eur(CE.pea_combined.cap,0)} de versements</small></span><b class="${CE.pea_combined.full?"neg":""}">${CE.pea_combined.full?"plein":"reste "+eur(CE.pea_combined.left,0)}</b></li>`:""}</ul>`:
+    `${CE.rows.length?`<ul class="lst">${CE.rows.map(r=>`<li><span>${E(r.name)}<small>${E(r.label)} : ${pub(r.cap)} ${r.base=="balance"?"de solde":"de versements"}${r.guessed?" · deviné d'après le nom":""}${r.when?` · plein vers ${mois(r.when)}`:""}</small></span><b class="${r.full?"neg":""}">${r.full?"plein":"reste "+eur(r.left,0)}</b></li>`).join("")}
+      ${CE.pea_combined?`<li><span>PEA + PEA-PME<small>plafond commun de ${pub(CE.pea_combined.cap)} de versements</small></span><b class="${CE.pea_combined.full?"neg":""}">${CE.pea_combined.full?"plein":"reste "+eur(CE.pea_combined.left,0)}</b></li>`:""}</ul>`:
       `<p class="mut">Aucun compte plafonné repéré. Le plafond se devine d'après le type et le nom du compte (Livret A, Livret Bleu, LDDS, LEP, Livret Enfant, PEA, PEA-PME) ; sinon, choisis-le dans la fiche du compte.</p>`}`,
     `${CE.unknown.length?`<p class="mut"><b>Plafond non reconnu, donc non vérifié : ${E(CE.unknown.join(", "))}.</b> Choisis le plafond, ou « aucun plafond », dans la fiche du compte.</p>`:""}
     <p class="mut">${["livretA","ldds","lep","enfant"].map(k=>LIMITS[k]+" "+lim(k)).join(", ")} : plafonds de versement, les intérêts capitalisés peuvent les dépasser. PEA : ${lim("pea")} de versements ; PEA-PME : ${lim("peapme")}, ensemble avec le PEA. Ces montants se règlent dans Fiscalité, « Barème et paramètres ».</p>`);
   const GA=B.guarantees,nov=GA.over.length;
   rep("aGar",!GA.rows.length?"":nov?"w":"ok",!GA.rows.length?"Aucun compte concerné":nov?"Au-delà de la garantie : "+GA.over.map(x=>x.institution).join(", "):"Tout est couvert",
     nov?eur(GA.over.reduce((s,x)=>s+x.excess,0),0):"",
-    `${GA.rows.length?`<ul class="lst">${GA.rows.map(x=>`<li><span>${E(x.institution)}${x.known?"":' <span class="tag w">établissement à saisir</span>'}<small>${E(x.label)} : ${eur(x.cap,0)}${x.people.length>1?" par personne":""} · ${E(x.accounts.join(", "))}${x.people.length>1||x.people[0].who!="me"?"<br>"+x.people.map(p=>`${p.label} ${eur(p.value,0)}${p.excess>0.5?` (${eur(p.excess,0)} au-delà)`:""}`).join(" · "):""}</small></span><b class="${x.excess>0.5&&x.scheme!="titres"?"neg":""}">${eur(x.value,0)}${x.excess>0.5?`<small>${eur(x.excess,0)} au-delà</small>`:""}</b></li>`).join("")}</ul>`:""}`,
+    `${GA.rows.length?`<ul class="lst">${GA.rows.map(x=>`<li><span>${E(x.institution)}${x.known?"":' <span class="tag w">établissement à saisir</span>'}<small>${E(x.label)} : ${pub(x.cap)}${x.people.length>1?" par personne":""} · ${E(x.accounts.join(", "))}${x.people.length>1||x.people[0].who!="me"?"<br>"+x.people.map(p=>`${p.label} ${eur(p.value,0)}${p.excess>0.5?` (${eur(p.excess,0)} au-delà)`:""}`).join(" · "):""}</small></span><b class="${x.excess>0.5&&x.scheme!="titres"?"neg":""}">${eur(x.value,0)}${x.excess>0.5?`<small>${eur(x.excess,0)} au-delà</small>`:""}</b></li>`).join("")}</ul>`:""}`,
     `<p class="mut">Par personne et par établissement : ${lim("g_depots")} pour les dépôts (comptes, livrets, comptes à terme, espèces d'un PEA ou d'un compte-titres tenu par une banque), ${lim("g_livrets")} de plus pour Livret A, LDDS et LEP ensemble, ${lim("g_fgap")} pour les contrats d'un même assureur (assurance-vie, PER assurantiel, tontine). Un compte joint ou un contrat co-souscrit se partage à parts égales, sauf autre répartition saisie dans la fiche du compte : chaque moitié s'ajoute aux autres comptes de chacun chez le même établissement, et chacun a son propre plafond. Les titres (${lim("g_titres")}) ne sont garantis que s'ils ne peuvent pas être restitués : ils restent normalement à leur propriétaire. SCPI et non coté ne sont pas couverts.</p>
     ${GA.missing.length?`<p class="mut">Sans établissement saisi, chaque compte est compté seul : renseigne-le dans la fiche du compte pour additionner les comptes d'une même banque ou d'un même assureur (${E(GA.missing.join(", "))}).</p>`:""}`);
   const keep=v=>{v=v.trim();return v===""?null:v};
@@ -1976,7 +1986,7 @@ function projTab(){
     st("Total apporté",eur(P.contributed,0),`patrimoine actuel et ${eur(P.monthly_contrib,0)} par mois`)+
     st("Objectif",P.goal?(P.goal_reached?fdate(P.goal_reached):"non atteint"):"—",
       P.goal?`${eur(P.goal,0)} ${P.goal_real?"en euros d'aujourd'hui":"courants"}${P.goal_mode=="swr"?` (${fr(Math.round(100/num0(S.swr)*10)/10)} × tes dépenses annuelles)`:""}${P.goal_reached?"":` en ${P.years} ans`}`:
-      P.goal_mode=="swr"?"saisis tes dépenses mensuelles dans Allocation, Repères":"saisis un montant dans les hypothèses",P.goal&&P.goal_reached?"pos":"")+`</dl>`;
+      P.goal_mode=="swr"?`saisis tes dépenses mensuelles dans <a href="#rep" onclick="tab('rep');scrollTo(0,0);return false" style="color:inherit">Repères</a>`:"saisis un montant dans les hypothèses",P.goal&&P.goal_reached?"pos":"")+`</dl>`;
   /* pendant une saisie dans les hypothèses, les champs restent en place : leur reconstruction ferait perdre le focus */
   const typing=$("#pForm").contains(document.activeElement)||$("#pRet").contains(document.activeElement);
   if(document.activeElement!=$("#pE"))$("#pE").value=num0(S.extra)?fr(S.extra):"";
@@ -2172,7 +2182,7 @@ function taxTab(){
   const ga=$('#xChk [href="#guide"]');if(ga)ga.onclick=e=>{e.preventDefault();$("#guide").scrollIntoView({behavior:calm()?"auto":"smooth"})};
   $("#xOk").onclick=()=>saveSetting("tax",{checked:O.today},"Barème confirmé");
 }
-const LIMITS={livretA:"Livret A",ldds:"LDDS",lep:"LEP",enfant:"Livret Enfant",pea:"PEA (versements)",peapme:"PEA + PEA-PME",g_depots:"Garantie des dépôts",g_livrets:"Garantie Livret A, LDDS, LEP",g_titres:"Garantie des titres",g_fgap:"Garantie des assurances"},lim=k=>eur(O.settings.limits[k],0);
+const LIMITS={livretA:"Livret A",ldds:"LDDS",lep:"LEP",enfant:"Livret Enfant",pea:"PEA (versements)",peapme:"PEA + PEA-PME",g_depots:"Garantie des dépôts",g_livrets:"Garantie Livret A, LDDS, LEP",g_titres:"Garantie des titres",g_fgap:"Garantie des assurances"},lim=k=>pub(num0(O.settings.limits[k]));
 
 /* ---------- performance face au Livret A et à un ETF Monde, et frais ---------- */
 /* montant suivi de « retirés » ou « pertes » : le mot dit déjà le sens, pas de signe moins */
@@ -2195,7 +2205,7 @@ function perfTab(){
   if(p){
     const r=(c,n,s,x)=>`<tr><td><i class="${c}"></i><b>${n}</b><small>${s}</small></td><td>${x?`<span class="${sg(x.gain)}">${sEur(x.gain)}</span>`:"—"}</td><td>${x&&x.rate!=null?pct(x.rate):"—"}</td></tr>`,cap=O.settings.limits.livretA+O.settings.limits.ldds;
     $("#cAlt").innerHTML=`<thead><tr><th>Le même argent, aux mêmes dates</th><th>Gains</th><th>${year?"Sur l'année":"Par an"}</th></tr></thead><tbody>`+r("","Tes placements","avant impôts",p)+r("l","Livret A ou LDDS","sans risque ni impôt",L)+r("x","ETF Monde","100 % actions, avant impôts",X)+`</tbody>`;
-    $("#cAltN").innerHTML=[!X?noX:"",!year&&p.rate==null?"Le rendement par an s'affiche quand la moitié du capital a plus d'un an.":"",p.base>cap?`En vrai, un Livret A et un LDDS n'acceptent que ${eur(cap,0)} de versements par personne : ce plafond est ignoré ici.`:"",
+    $("#cAltN").innerHTML=[!X?noX:"",!year&&p.rate==null?"Le rendement par an s'affiche quand la moitié du capital a plus d'un an.":"",p.base>cap?`En vrai, un Livret A et un LDDS n'acceptent que ${pub(cap)} de versements par personne : ce plafond est ignoré ici.`:"",
       O.today>C.livret_until?`Taux du Livret A connu jusqu'au ${fdate(C.livret_until)}, prolongé depuis à ${pc2f(C.livret_rate)}.`:""].filter(Boolean).join(" ");
     const c=v=>v==null?'<span class="mut">—</span>':`<span class="${Math.abs(v)<.5?"mut":sg(v)}">${sEur(Math.abs(v)<.5?0:v)}</span>`;
     $("#cAcc").innerHTML=`<thead><tr><th>Compte</th><th>Tes gains</th><th>Sur un Livret A</th><th>Sur un ETF Monde</th></tr></thead><tbody>`+p.rows.map(r=>`<tr><td><b>${E(r.name)}</b>${r.closed?"<small>clôturé</small>":""}</td><td>${c(r.gain)}</td><td>${c(r.livret)}</td><td>${c(r.index)}</td></tr>`).join("")+`</tbody>`;stack("#cAcc");
@@ -2382,7 +2392,7 @@ function immoTab(){
 }
 /* Fenêtre de saisie d'un bien ou d'un crédit : reste ouverte, avec sa saisie, si l'enregistrement est refusé. */
 function formDialog(title,html,read,msg,F){
-  $("#opForm").innerHTML=`<h2>${title}</h2>${html}<div class="row"><button class="btn p" id="iOk" value="ok">Enregistrer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
+  $("#opForm").innerHTML=`<h2 id="dlgT">${title}</h2>${html}<div class="row"><button class="btn p" id="iOk" value="ok">Enregistrer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
   $("#dlg").showModal();
   $("#iOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#iOk"),read(),msg,F)};
 }
@@ -2449,16 +2459,18 @@ function previewer(pv,ready,read){
       if(n==seq&&pv.isConnected){pv.innerHTML=h;pv.classList.remove("hide");
         const c=pv.querySelector("[data-close]");if(c)c.onclick=()=>{$("#dlg").close();closeDialog(accOf(c.dataset.close))}}},250)}}
 /* pre : actif choisi pour un cours ; fill : compte, montant et type de revenu déjà connus (recherche). */
+/* kind : type déjà choisi, le focus va alors au premier champ à remplir ; sans lui, au type */
 function opDialog(kind,pre,fill={}){
+  const chosen=!!kind;kind=kind||"deposit";
   const ac=O.accounts.map(a=>`<option value="${a.id}" ${a.id==cur?"selected":""}>${E(a.name)}</option>`).join("");
   const as=A.assets.map(a=>`<option value="${E(a.id)}" ${a.id==pre?"selected":""}>${E(a.name)}</option>`).join("");
   const types={deposit:"Versement",withdrawal:"Retrait",income:"Revenu perçu (dividendes, intérêts, SCPI)",setprice:"Saisir un cours",addasset:"Nouvel actif",addaccount:"Nouveau compte"};
-  $("#opForm").innerHTML=`<h2>Ajouter une opération</h2><div class="row"><label>Type<select id="oT">${Object.entries(types).map(([k,v])=>`<option value="${k}" ${k==kind?"selected":""}>${v}</option>`).join("")}</select></label></div><div id="oBody"></div>
+  $("#opForm").innerHTML=`<h2 id="dlgT">Ajouter une opération</h2><div class="row"><label>Type<select id="oT">${Object.entries(types).map(([k,v])=>`<option value="${k}" ${k==kind?"selected":""}>${v}</option>`).join("")}</select></label></div><div id="oBody"></div>
   <div id="oPv" class="pv hide" aria-live="polite"></div>
   <div class="row"><button class="btn p" id="oOk" value="ok">Enregistrer</button><button class="btn" value="cancel">Annuler</button></div>`;
   const kept={}; /* compte, montant et date suivent quand on change de type */
   const body=()=>{const t=$("#oT").value;let h="";["#oA","#oM","#oD"].forEach(q=>{const i=$(q);if(i)kept[q]=i.value});
-    if(t=="deposit"||t=="withdrawal")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant (€)<input id="oM" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}"></label></div>
+    if(t=="deposit"||t=="withdrawal")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant (€)<input id="oM" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}" max="${O.today}"></label></div>
       <div class="row"><label>${t=="deposit"?"Placé sur":"Retiré de"}<select id="oMode"><option value="prorata">${t=="deposit"?"les supports actuels, au prorata":"les supports au prorata, puis les liquidités"}</option><option value="cash">liquidités du compte</option><option value="asset">un actif précis</option></select></label><label id="oAsL" class="hide">Actif<select id="oAs"></select></label></div>`;
     else if(t=="income")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant reçu (€)<input id="oM" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}" max="${O.today}"></label></div>
       <div class="row"><label>Type de revenu<select id="oK">${Object.entries(O.income.labels).map(([k,v])=>`<option value="${k}">${E(v)}</option>`).join("")}</select></label><label>Support (facultatif)<select id="oAs"></select></label></div>
@@ -2497,7 +2509,8 @@ function opDialog(kind,pre,fill={}){
   $("#oT").onchange=body;body();$("#dlg").showModal();
   if(fill.account&&$("#oA")){$("#oA").value=fill.account;if($("#oA").onchange)$("#oA").onchange()}
   if(fill.income&&$("#oK"))$("#oK").value=fill.income;
-  const m=$("#oM")||$("#oP");if(fill.amount&&m){m.value=fill.amount;m.focus();look()}
+  const m=$("#oM")||$("#oP");if(fill.amount&&m){m.value=fill.amount;look()}
+  const first=m||$("#nN")||$("#aN");if(chosen&&first)first.focus();
   $("#oOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#oOk"),read(),"",{amount:"#oM",price:"#oP",date:"#oD",name:$("#aN")?"#aN":"#nN",isin:"#nI"})};
 }
 /* L'adresse suit la page (#perf) et le compte ouvert (#acc:pea) : recharger, revenir en arrière
@@ -2535,7 +2548,7 @@ const navEdge=()=>{const n=$("#nav"),x=n.scrollLeft,m=n.scrollWidth-n.clientWidt
 $("#nav").addEventListener("scroll",navEdge,{passive:true});addEventListener("resize",navEdge);document.fonts.ready.then(navEdge);navEdge();
 
 route();
-$("#bAdd").onclick=()=>opDialog("deposit");
+$("#bAdd").onclick=()=>opDialog();
 /* ---------- recherche (⌘K) : pages, comptes, actifs, biens, actions, et phrases comme « versement 200 pea » ---------- */
 const plain=t=>String(t).toLowerCase().normalize("NFD").replace(/\p{M}/gu,""),wordsOf=t=>plain(t).split(/[^a-z0-9]+/).filter(Boolean);
 const hits=(q,t)=>{const h=wordsOf(t);return q.every(w=>h.some(x=>x.startsWith(w)))};

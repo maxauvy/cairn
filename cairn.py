@@ -587,6 +587,12 @@ def euros(x):
     return "{:,.0f}".format(x).replace(",", "\u202f") + "\u00a0€"
 
 
+def public_eur(x):
+    """Montant public (plafond, abattement) : le caractère invisible avant l'espace évite qu'il soit masqué avec les montants
+    personnels (hid dans index.html, txt dans mobile/app.js)."""
+    return euros(x).replace("\u00a0€", "\u2060\u00a0€")
+
+
 def fmt_s(x):
     return ("%.1f s" % x).replace(".", ",")
 
@@ -1520,7 +1526,9 @@ class FieldError(ValueError):
 def check_number(v, label, lo, hi, unit):
     """Refuse un réglage chiffré illisible ou hors bornes. L'erreur est affichée telle quelle, sous le champ."""
     try:
-        x = num(v)
+        x = (money if unit == "€" else num)(v)
+    except Ambiguous as e:
+        raise FieldError(None, label, str(e))
     except ValueError:
         raise FieldError(None, label, "« %s » n'est pas un nombre, écris par exemple %s" % (str(v).strip()[:40], {"année": "2050", "ans": "20", "€": "1500"}.get(unit, "2,5")))
     if unit == "année" and not (x == int(x) and lo <= x <= hi):
@@ -2510,8 +2518,8 @@ def tax_estimate(accounts, cfg):
         elif kind == "AV":
             if n is not None and n >= 8:
                 rate = P["av_ir_8y"] * low_share + P["av_ir_8y_high"] * (1 - low_share)
-                rule = "Assurance-vie de plus de 8 ans : abattement %s € (part de ce contrat : %s €), puis %.1f %% d'impôt + %.1f %% de prélèvements sociaux" % (
-                    "{:,.0f}".format(abatt).replace(",", " "), "{:,.0f}".format(share).replace(",", " "), rate * 100, P["ps_av"] * 100)
+                rule = "Assurance-vie de plus de 8 ans : abattement %s (part de ce contrat : %s), puis %.1f %% d'impôt + %.1f %% de prélèvements sociaux" % (
+                    public_eur(abatt), euros(share), rate * 100, P["ps_av"] * 100)
             else:
                 rule = "Assurance-vie de moins de 8 ans : %.1f %% d'impôt + %.1f %% de prélèvements sociaux" % (P["pfu_ir"] * 100, P["ps_av"] * 100)
             if any(p["cls"] == "Fonds euros" for p in a.get("positions", [])):
@@ -2524,7 +2532,7 @@ def tax_estimate(accounts, cfg):
             ab_ir, ab_ps = immo_abatt(n or 0)
             rule = "SCPI en direct : plus-value immobilière (%.0f %% + %.1f %%), abattements pour %d an%s de détention : %.0f %% / %.0f %%" % (
                 P["immo_ir"] * 100, P["ps_immo"] * 100, n or 0, "s" if (n or 0) > 1 else "", ab_ir * 100, ab_ps * 100)
-            warn.append("durée calculée depuis l'ouverture du compte, pas part par part ; surtaxe au-delà de 50 000 € de plus-value non comptée")
+            warn.append("durée calculée depuis l'ouverture du compte, pas part par part ; surtaxe au-delà de %s de plus-value non comptée" % public_eur(50000))
         elif kind == "Tontine":
             rule = "Tontine : fiscalité non modélisée, aucun impôt déduit"
             warn.append("non estimé")
@@ -2582,7 +2590,7 @@ def withdrawal(o, amount):
         elif kind == "PEA":
             notes.append("le plan reste ouvert, mais un retrait ne libère pas de place sous le plafond de versement")
         if kind == "AV" and n is not None and n >= 8:
-            notes.append("abattement annuel de %s compté en entier%s" % (euros(abatt), " ; tu as déjà fait un retrait cette année, il est peut-être entamé" if av_used else ""))
+            notes.append("abattement annuel de %s compté en entier%s" % (public_eur(abatt), " ; tu as déjà fait un retrait cette année, il est peut-être entamé" if av_used else ""))
         if kind == "PER":
             notes.append("déblocage avant la retraite limité à quelques cas (résidence principale, accidents de la vie)" if locked else "imposé à ta tranche : un gros retrait peut te faire changer de tranche")
         elif kind == "CAT":
@@ -2726,10 +2734,13 @@ def wealth(conn, placements, loans, proj, cfg):
                 monthly=sum(l["monthly"] for l in loans), properties=props, loans=loans, points=points)
 
 
+MONEY = {"amount", "price", "avg_cost", "cash", "value", "payment", "insurance", "nominal"}  # champs en euros (voir money)
+
+
 def _num(d, k, item=None):
     """Nombre de n'importe quel signe, dont l'erreur désigne le champ k."""
     try:
-        return num(d.get(k))
+        return (money if k in MONEY else num)(d.get(k))
     except ValueError as e:
         raise FieldError(k, None, str(e), item)
 
@@ -2741,7 +2752,9 @@ def _pos(d, k, label, required=False, top=None):
             raise FieldError(k, label, "à renseigner")
         return None
     try:
-        v = num(v)
+        v = (money if k in MONEY else num)(v)
+    except Ambiguous as e:
+        raise FieldError(k, label, str(e))
     except ValueError:
         raise FieldError(k, label, "« %s » n'est pas un nombre" % str(v).strip()[:40])
     if v < 0:
@@ -2868,7 +2881,7 @@ def milestones(accounts, loans=(), tax=DEFAULTS["tax"]):
         elif op and k == "AV":
             add(add_years(op, 8), a, "fiscal", "L'assurance-vie a 8 ans",
                 "Les gains retirés profitent d'un abattement annuel de %s (%s pour un couple), puis d'un impôt de %s au lieu de %s. " % (
-                    euros(fnum(tax["av_abatt"])), euros(2 * fnum(tax["av_abatt"])), *(("%g" % fnum(tax[k])).replace(".", ",") + "\u00a0%" for k in ("av_ir_8y", "pfu_ir"))) +
+                    public_eur(fnum(tax["av_abatt"])), public_eur(2 * fnum(tax["av_abatt"])), *(("%g" % fnum(tax[k])).replace(".", ",") + "\u00a0%" for k in ("av_ir_8y", "pfu_ir"))) +
                 "Si tu peux attendre, évite de retirer avant.", event="8 ans", start=a["opened"])
         elif op and k == "SCPI":
             for n, title, detail in (
@@ -2907,7 +2920,7 @@ def milestones(accounts, loans=(), tax=DEFAULTS["tax"]):
                 lvl = ("%g" % round(st["level"], 3)).replace(".", ",")
                 if st["relative"]:
                     where = "%s à %s du niveau initial (%s%s le %s)" % (name, pc(st["ratio"]), lvl,
-                                                                       " points" if st["underlying_cls"] == "Indice" else " €",
+                                                                       " points" if st["underlying_cls"] == "Indice" else "\u2060 €",
                                                                        fdate_fr(st["level_date"]))
                 else:
                     where = "%s à %s le %s" % (name, pc2(st["level"]), fdate_fr(st["level_date"]))
@@ -3429,6 +3442,19 @@ def num(x):
     return v
 
 
+class Ambiguous(ValueError):
+    """Montant qui peut se lire de deux façons."""
+
+
+def money(x):
+    """Montant en euros : « 1.250 » vaut 1 250 pour qui sépare les milliers par un point, 1,25 pour les autres. On demande."""
+    s = re.sub(r"\s", "", x) if isinstance(x, str) else ""
+    if re.fullmatch(r"[-−+]?[1-9]\d{0,2}(\.\d{3})+", s):
+        whole = s.replace(".", "")
+        raise Ambiguous("« %s » est ambigu : écris %s" % (s, whole if s.count(".") > 1 else "%s ou %s" % (whole, s.replace(".", ","))))
+    return num(x)
+
+
 def mark_statement(conn, acct, asset, date):
     """Date du dernier relevé d'un solde (asset vide : les liquidités). Le cours, commun à tous les comptes qui
     détiennent l'actif, ne dit pas lequel a été relevé."""
@@ -3451,7 +3477,7 @@ def save_valuations(conn, d):
             raise ValueError("actif ou compte introuvable : recharge la page")
         name = a["name"] if kind == "cash" else s["name"]
         try:
-            v = num(r.get("value"))
+            v = money(r.get("value"))
         except ValueError as e:
             raise ValueError("%s : %s" % (name, e))
         if v < 0 or (v == 0 and kind == "price"):
@@ -3927,6 +3953,8 @@ def apply_op(conn, d):
     if shut and shut["closed"] and t not in ("editaccount", "reopenaccount", "deleteaccount"):
         raise ValueError("ce compte est clôturé depuis le %s : rouvre-le d'abord" % fr_date(shut["closed"]))
     if t in ("deposit", "withdrawal"):
+        if date > today():
+            raise FieldError("date", None, "la date du %s est dans le futur" % ("versement" if t == "deposit" else "retrait"))
         amt = abs(_num(d, "amount")) * (1 if t == "deposit" else -1)
         conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (acct, date, amt, d.get("label") or ("versement" if amt > 0 else "retrait")))
         if conn.execute("SELECT status FROM accounts WHERE id=?", (acct,)).fetchone()["status"] == "ok":
