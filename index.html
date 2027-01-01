@@ -405,8 +405,10 @@ dialog .row:last-of-type{margin:20px 0 0}
 .pv th{text-align:left;font-weight:500;overflow-wrap:anywhere}.pv td{text-align:right;white-space:nowrap;padding-left:14px;font-variant-numeric:tabular-nums}.pv td span{color:var(--mut)}
 .pv .s th{padding-left:14px;font-weight:400;color:var(--mut)}.pv .s th small{display:block;font-size:12.5px}.pv .t th,.pv .t td{border-top:1px solid var(--line);font-weight:500}
 .pv .w{margin:6px 0 0;color:var(--warn)}.pv .w:first-child{margin:0}
+/* fiche d'un compte : carte étroite, l'écart passe sous la valeur */
+#stPv table{display:block}#stPv tbody{display:block}#stPv tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:6px 0}#stPv th{grid-row:1/3;white-space:normal}#stPv tr>*{padding-top:0;padding-bottom:0}#stPv td:last-child{grid-column:2;color:var(--mut);font-size:13px}#stPv .t{border-top:1px solid var(--line)}#stPv .t th,#stPv .t td{border:0}
 @media(max-width:560px){.pv td span{display:none}.pv tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:6px 0}.pv th{grid-row:1/3;white-space:normal}.pv tr>*{padding-top:0;padding-bottom:0}.pv td:last-child{grid-column:2;color:var(--mut);font-size:13px}.pv .t{border-top:1px solid var(--line)}.pv .t th,.pv .t td{border:0}}
-#toast{position:fixed;inset:auto auto 22px 50%;margin:0;border:0;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:var(--r-s);display:none;z-index:20;max-width:90%;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+#toast .link{margin-left:14px;color:inherit;font-weight:600;min-height:24px}#toast{position:fixed;inset:auto auto 22px 50%;margin:0;border:0;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:var(--r-s);display:none;z-index:20;max-width:90%;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 
 /* ---------- historique ---------- */
 .chart{position:relative}
@@ -833,8 +835,25 @@ async function api(path,body){let r;
 /* popover : affiché dans la couche supérieure du navigateur, donc au-dessus d'un dialogue ouvert et de son voile flou ;
    le masquer puis le rouvrir le replace devant un dialogue ouvert entre-temps. */
 function toast(m){const t=$("#toast"),pop=!!t.showPopover,hide=()=>{if(pop&&t.matches(":popover-open"))t.hidePopover();t.style.display="none"};
-  hide();t.textContent=m;t.style.display="block";if(pop)t.showPopover();clearTimeout(toast.h);toast.h=setTimeout(hide,4500)}
-async function load(){O=await api("/api/overview");A=await api("/api/assets");const back=keepFocus();render();if(J&&J.result)renderJob();back();staleErr()}
+  const later=ms=>{clearTimeout(toast.h);toast.h=setTimeout(()=>t.matches(":hover")||t.contains(document.activeElement)?later(2000):hide(),ms)};
+  hide();t.textContent=m;t.style.display="block";if(pop)t.showPopover();later(4500);toast.later=later}
+/* « Annuler » dans le message de confirmation, dès que l'opération enregistrée est connue (was : la dernière annulable avant elle).
+   Le message reste alors 10 s, et tant que le pointeur ou le focus est dessus. */
+function toastUndo(m,was){
+  const t=$("#toast"),u=O.undo;if(!u||u.id==was||t.style.display=="none"||t.textContent!=m)return;
+  const b=document.createElement("button");b.className="link";b.textContent="Annuler";b.setAttribute("aria-label","Annuler : "+hid(u.label));
+  b.onclick=()=>{focusTitle();op({type:"undo",id:u.id},"Annulé : "+hid(u.label))};t.append(b);toast.later(10000)}
+/* saved : type de l'opération qui vient d'être enregistrée, dont le formulaire repart à vide */
+async function load(saved){O=await api("/api/overview");A=await api("/api/assets");const back=keepFocus(),put=keepDrafts(saved);render();if(J&&J.result)renderJob();put();back();staleErr()}
+/* Saisie pas encore enregistrée (nouveau versement récurrent, relevé dans la fiche d'un compte) : remise en place après
+   l'affichage. Seuls les champs modifiés le sont ; les autres prennent les valeurs à jour. */
+const dirty=i=>i.localName=="select"?i.selectedIndex>0:i.value!=i.defaultValue;
+function keepDrafts(saved){
+  const grab=q=>[...document.querySelectorAll(q)].filter(dirty).map(i=>["#"+CSS.escape(i.id),i.value]),
+    fill=l=>l.forEach(([q,v])=>{const i=document.querySelector(q);if(i){i.value=v;if(i.localName=="select"&&i.selectedIndex<0)i.selectedIndex=0}}),
+    R=saved=="addrecurring"?[]:grab("#recForm input,#recForm select"),
+    S=$("#stDate")&&saved!="statement"?{id:stmtMode.id,v:grab("#posList [data-f],#stDate,#stCash")}:null;
+  return()=>{fill(R);const a=S&&S.id==cur&&accOf(cur);if(a&&!a.closed){stmtOpen(a);fill(S.v);stmtMode.look()}}}
 /* L'affichage est reconstruit après chaque enregistrement : le focus du clavier revient sur le même contrôle, retrouvé
    par son id ou ses data-*, sinon par sa place sous le premier parent qui en a. S'il n'existe plus (versement supprimé,
    annulation consommée), il va au titre de la page. Un texte tapé entre-temps dans un autre champ est gardé. */
@@ -846,6 +865,7 @@ function focusKey(e){
     if(own){const q=(p.id?"":p.localName)+own+path;return{q,n:[...document.querySelectorAll(q)].indexOf(e)}}
     path=`>${p.localName}:nth-child(${[...p.parentElement.children].indexOf(p)+1})`+path}
   return null}
+function focusTitle(){const h=document.querySelector("main>section:not(.hide) h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
 function keepFocus(){
   const e=document.activeElement;if(!e||e==document.body)return()=>{};
   const k=focusKey(e),text=e.localName=="input"&&/^(text|search)$/.test(e.type),v=e.value,
@@ -858,7 +878,7 @@ function keepFocus(){
       if(typed){n.value=v;n.addEventListener("blur",()=>{if(n.value==v)n.dispatchEvent(new Event("change"))},{once:true})}
       if(at&&n.type==e.type)n.setSelectionRange(...at);
       if(document.activeElement==n)return}
-    const h=document.querySelector("main>section:not(.hide) h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}}
+    focusTitle()}}
 /* Valeur refusée : elle reste dans le champ, avec la raison dessous (sans le nom du champ, déjà affiché), jusqu'à la prochaine frappe. */
 function fieldErr(i,m){
   clearErr(i);const s=document.createElement("small");s.className="ferr";s.textContent=m[0].toUpperCase()+m.slice(1);i.ferr=s;s.of=i;s.v=i.value;i.setAttribute("aria-invalid","true");
@@ -889,13 +909,13 @@ function onEdit(i,save){
 function undoOp(){if(confirm(`Annuler la dernière opération ?\n\n${hid(O.undo.label)}`))op({type:"undo",id:O.undo.id},"Annulé : "+hid(O.undo.label))}
 /* i : champ à marquer si la valeur n'est pas enregistrée, ou plusieurs (voir errAt). Rend true si l'opération est enregistrée. */
 async function op(d,msg,i){
-  const e=document.activeElement;SENT={e,v:e&&e.value};
+  const e=document.activeElement,was=O.undo&&O.undo.id,ok=msg||"Enregistré";SENT={e,v:e&&e.value};
   try{await api("/api/op",d)}catch(x){
     const f=i instanceof Element?i:errAt(x,i);
     if(f&&f.type=="checkbox")f.checked=!f.checked;else if(f)fieldErr(f,x.short||x.message);
     toast("Non enregistré. "+x.message[0].toUpperCase()+x.message.slice(1));return false}
-  toast(msg||"Enregistré");
-  try{await load()}catch(x){toast("Enregistré, mais l'affichage n'a pas pu être mis à jour : recharge la page")}
+  toast(ok);
+  try{await load(d.type);if(d.type!="undo")toastUndo(ok,was)}catch(x){toast("Enregistré, mais l'affichage n'a pas pu être mis à jour : recharge la page")}
   return true}
 
 /* Envoi depuis le dialogue : il ne se ferme qu'une fois l'opération acceptée, pour ne pas perdre la saisie. */
@@ -904,10 +924,10 @@ async function sendDlg(b,d,msg,F){
   /* date commencée mais incomplète : le navigateur la donne vide, elle serait ignorée sans le dire */
   const bad=[...document.querySelectorAll("#opForm input[type=date]")].find(i=>i.validity.badInput&&i.offsetParent);
   if(bad){fieldErr(bad,"Date incomplète : saisis le jour, le mois et l'année");bad.focus();return}
-  b.disabled=true;
+  b.disabled=true;const was=O.undo&&O.undo.id,ok=msg||"Enregistré";
   try{await api("/api/op",d)}catch(e){b.disabled=false;dlgErr(e,F);return}
-  $("#dlg").close();b.disabled=false;toast(msg||"Enregistré");
-  try{await load()}catch(e){toast("Enregistré, mais l'affichage n'a pas pu être mis à jour : recharge la page")}}
+  $("#dlg").close();b.disabled=false;toast(ok);
+  try{await load();toastUndo(ok,was)}catch(e){toast("Enregistré, mais l'affichage n'a pas pu être mis à jour : recharge la page")}}
 
 /* À traiter : une ligne par point, trié par urgence (1 : à faire, 2 : bientôt, 3 : repères dépassés), avec un bouton qui
    mène là où le régler. go : page, puis compte à ouvrir, puis volet à déplier. id : stable tant que le point est le même, pour « Plus tard ». */
@@ -1268,7 +1288,7 @@ function accDetail(){
     <small>${p.price===1&&!p.isin?`saisi${p.price_date?` le ${fdate(p.price_date)}`:""}`:`${qt(p.qty,5)} part${p.qty>=2?"s":""} à ${nb(p.price,4)} €${p.price_date?`, cours du ${fdate(p.price_date)}`:""}`}${p.avg_cost?`, prix d'achat moyen (PRU) ${qt(p.avg_cost,4)} €`:""}</small>${p.isin?`<small>${E(p.isin)}</small>`:""}</div>
     <div><b>${eur(p.value)}</b>${p.gain==null?"":`<small class="${sg(p.gain)}">${p.gain>0?"+":""}${eur(p.gain)}</small>`}</div></div></li>`).join("")+
     (a.positions.length?"":`<li class="mut">${a.kind=="Tontine"?"Une tontine n'a pas de support coté : son capital est suivi comme un montant, compté dans la classe « Tontine ». Mets-le à jour avec « Mettre à jour d'après un relevé ».":a.kind=="CAT"?"Un compte à terme n'a pas de support coté : son capital est suivi comme un montant, compté dans la classe « Compte à terme ». Saisis-le avec « Mettre à jour d'après un relevé » et sa date d'échéance dans « Réglages du compte ».":"Aucune position. Utilise « Mettre à jour d'après un relevé »."}</li>`)+
-    `</ul><div class="row hide" id="stmtRow"><button class="btn p" id="bStmt">Enregistrer le relevé</button></div></div>`;
+    `</ul><div id="stPv" class="pv hide" aria-live="polite"></div><div class="row hide" id="stmtRow"><button class="btn p" id="bStmt">Enregistrer le relevé</button></div></div>`;
   if(next)h+=`<p class="next"><b>${fdate(next.date)} : ${E(next.title)}.</b> ${txt(next.detail)}</p>`;
   h+=`<div class="acts" id="accActs"><button class="btn p" id="bStmtTop">Mettre à jour d'après un relevé</button><button class="btn" id="bOpAcc">Nouvelle opération</button></div>`;
   /* historique des versements et réglages : deux volets */
@@ -1310,25 +1330,29 @@ function accDetail(){
   if($("#selAn"))$("#selAn").onchange=e=>op({type:"editaccount",account:a.id,anniv_exit:+e.target.value},"",$("#selAn"));
   onEdit($("#selMat"),()=>op({type:"editaccount",account:a.id,maturity:$("#selMat").value},"Échéance enregistrée",$("#selMat")));
   $("#bOpAcc").onclick=()=>opDialog("deposit");
-  $("#bStmtTop").onclick=()=>{$("#accActs").classList.add("hide");$("#stmtRow").classList.remove("hide");stmtMode(a);$("#posCard").scrollIntoView({behavior:calm()?"auto":"smooth",block:"nearest"})};
+  $("#bStmtTop").onclick=()=>{stmtOpen(a);const first=document.querySelector("#posList input");if(first)first.focus();$("#posCard").scrollIntoView({behavior:calm()?"auto":"smooth",block:"nearest"})};
 }
+function stmtOpen(a){$("#accActs").classList.add("hide");$("#stmtRow").classList.remove("hide");stmtMode(a)}
 function stmtMode(a){
   const rows=document.querySelectorAll("#posList li[data-a]"),F={qty:"Parts",price:"Cours (€)",avg_cost:"Prix d'achat moyen (PRU, €)"};
   rows.forEach(r=>{const p=a.positions.find(x=>x.asset==r.dataset.a);
-    r.insertAdjacentHTML("beforeend",`<div class="st">${Object.entries(F).map(([k,l])=>`<label>${l}<input data-f="${k}" value="${p[k]==null?"":p[k]}" inputmode="decimal"></label>`).join("")}</div>`)});
+    r.insertAdjacentHTML("beforeend",`<div class="st">${Object.entries(F).map(([k,l])=>`<label>${l}<input id="st-${k}-${E(p.asset)}" data-f="${k}" value="${p[k]==null?"":p[k]}" inputmode="decimal"></label>`).join("")}</div>`)});
   const b=$("#bStmt");
   const lab=document.createElement("label");lab.innerHTML=`Date du relevé<input type="date" id="stDate" value="${O.today}">`;
   const lab2=document.createElement("label");lab2.innerHTML=`${["Tontine","CAT"].includes(a.kind)?"Capital":"Liquidités"}<input id="stCash" value="${a.cash}" style="width:100px" inputmode="decimal">`;
   b.parentNode.insertBefore(lab,b);b.parentNode.insertBefore(lab2,b);
-  b.onclick=()=>{
+  const read=()=>{
     const positions=[...rows].map(r=>({asset:r.dataset.a,qty:r.querySelector('[data-f=qty]').value,price:r.querySelector('[data-f=price]').value,avg_cost:r.querySelector('[data-f=avg_cost]').value}));
-    op({type:"statement",account:a.id,date:$("#stDate").value,cash:$("#stCash").value,positions},"Relevé enregistré",
+    return{type:"statement",account:a.id,date:$("#stDate").value,cash:$("#stCash").value,positions}};
+  const pv=$("#stPv"),look=previewer(pv,()=>[...document.querySelectorAll("#posList [data-f],#stCash")].some(dirty),read);
+  stmtMode.id=a.id;stmtMode.look=look;rows.forEach(r=>r.oninput=look);lab.oninput=lab2.oninput=look;
+  b.onclick=async()=>{
+    const ok=await op(read(),"Relevé enregistré",
       Object.assign({cash:"#stCash"},...["qty","price","avg_cost"].map(k=>({[k]:id=>[...rows].find(r=>r.dataset.a==id)?.querySelector(`[data-f=${k}]`)}))));
-  };
+    if(!ok&&pv.querySelector("p.w:only-child"))pv.classList.add("hide")};
   const add=document.createElement("button");add.className="btn";add.textContent="+ Ajouter un actif à ce compte";add.onclick=()=>addPosition(a);
   b.parentNode.insertBefore(add,b.nextSibling);
   const no=document.createElement("button");no.className="btn";no.textContent="Annuler";no.onclick=()=>accDetail();b.after(no);
-  const first=document.querySelector("#posList input");if(first)first.focus();
 }
 function addPosition(a){
   const opts=A.assets.map(x=>`<option value="${E(x.id)}">${E(x.name)} ${x.isin?"("+E(x.isin)+")":""}</option>`).join("");
@@ -2361,7 +2385,15 @@ function pvHtml(r){
   const row=(l,[a,b],c="")=>{const d=b-a,same=Math.abs(d)<.005;return `<tr class="${c}"><th scope="row">${l}</th><td>${same?eur(b):`<span>${eur(a)} →</span> ${eur(b)}`}</td><td>${same?"inchangé":(d<0?"−":"+")+eur(Math.abs(d))}</td></tr>`};
   return `<h3>Après enregistrement</h3><table>${r.accounts.map(a=>row(E(a.name),a.value)+
       a.lines.map(l=>row(E(l.name)+(l.qty&&Math.abs(l.qty)>1e-9?`<small>${l.qty<0?"−":"+"}${qt(Math.abs(l.qty))} part${Math.abs(l.qty)>=2?"s":""}</small>`:""),l.value,"s")).join("")+
-      (a.gain[0]!=null&&a.gain[1]!=null&&Math.abs(a.gain[1]-a.gain[0])>=.005?row("Plus-value",a.gain,"s"):"")).join("")}${row("Patrimoine",r.total,"t")}</table>${r.warnings.map(w=>`<p class="w">${txt(w)}</p>`).join("")}`}
+      (a.gain[0]!=null&&a.gain[1]!=null&&Math.abs(a.gain[1]-a.gain[0])>=.005?row("Plus-value",a.gain,"s"):"")).join("")}${row("Patrimoine",r.total,"t")}</table>${r.warnings.map(w=>`<p class="w">${txt(w)}</p>`).join("")}${r.close?`<p class="w"><button type="button" class="link" data-close="${E(r.close)}">Clôturer ce compte à la place</button></p>`:""}`}
+/* Aperçu sous un formulaire : le serveur applique l'opération à une copie de la base. Seule la réponse à la dernière saisie est affichée. */
+function previewer(pv,ready,read){
+  let wait,seq=0;
+  return()=>{clearTimeout(wait);const n=++seq;
+    if(!ready()){pv.classList.add("hide");pv.innerHTML="";return}
+    wait=setTimeout(async()=>{let h;try{h=pvHtml(await api("/api/preview",read()))}catch(e){h=`<p class="w">${E(e.message[0].toUpperCase()+e.message.slice(1))}.</p>`}
+      if(n==seq&&pv.isConnected){pv.innerHTML=h;pv.classList.remove("hide");
+        const c=pv.querySelector("[data-close]");if(c)c.onclick=()=>{$("#dlg").close();closeDialog(accOf(c.dataset.close))}}},250)}}
 /* pre : actif choisi pour un cours ; fill : compte, montant et type de revenu déjà connus (recherche). */
 function opDialog(kind,pre,fill={}){
   const ac=O.accounts.map(a=>`<option value="${a.id}" ${a.id==cur?"selected":""}>${E(a.name)}</option>`).join("");
@@ -2370,9 +2402,10 @@ function opDialog(kind,pre,fill={}){
   $("#opForm").innerHTML=`<h2>Ajouter une opération</h2><div class="row"><label>Type<select id="oT">${Object.entries(types).map(([k,v])=>`<option value="${k}" ${k==kind?"selected":""}>${v}</option>`).join("")}</select></label></div><div id="oBody"></div>
   <div id="oPv" class="pv hide" aria-live="polite"></div>
   <div class="row"><button class="btn p" id="oOk" value="ok">Enregistrer</button><button class="btn" value="cancel">Annuler</button></div>`;
-  const body=()=>{const t=$("#oT").value;let h="";
+  const kept={}; /* compte, montant et date suivent quand on change de type */
+  const body=()=>{const t=$("#oT").value;let h="";["#oA","#oM","#oD"].forEach(q=>{const i=$(q);if(i)kept[q]=i.value});
     if(t=="deposit"||t=="withdrawal")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant (€)<input id="oM" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}"></label></div>
-      <div class="row"><label>${t=="deposit"?"Placé sur":"Retiré de"}<select id="oMode"><option value="prorata">${t=="deposit"?"les supports actuels, au prorata":"les supports au prorata, puis les liquidités"}</option><option value="cash">liquidités du compte</option><option value="asset">un actif précis</option></select></label><label id="oAsL" class="hide">Actif<select id="oAs">${as}</select></label></div>`;
+      <div class="row"><label>${t=="deposit"?"Placé sur":"Retiré de"}<select id="oMode"><option value="prorata">${t=="deposit"?"les supports actuels, au prorata":"les supports au prorata, puis les liquidités"}</option><option value="cash">liquidités du compte</option><option value="asset">un actif précis</option></select></label><label id="oAsL" class="hide">Actif<select id="oAs"></select></label></div>`;
     else if(t=="income")h=`<div class="row"><label>Compte<select id="oA">${ac}</select></label><label>Montant reçu (€)<input id="oM" inputmode="decimal"></label><label>Date<input type="date" id="oD" value="${O.today}" max="${O.today}"></label></div>
       <div class="row"><label>Type de revenu<select id="oK">${Object.entries(O.income.labels).map(([k,v])=>`<option value="${k}">${E(v)}</option>`).join("")}</select></label><label>Support (facultatif)<select id="oAs"></select></label></div>
       <div class="row"><label>Où est l'argent ?<select id="oDe"><option value="cash">resté dans les liquidités du compte</option><option value="out">versé hors du compte (compte courant)</option><option value="in">déjà compris dans la valeur du compte</option></select></label></div><p class="note" id="oDeN"></p>`;
@@ -2382,7 +2415,15 @@ function opDialog(kind,pre,fill={}){
     else if(t=="addaccount")h=`<div class="row"><label>Nom<input id="aN"></label><label>Type<select id="aK"><option>PEA</option><option>AV</option><option>PER</option><option value="CTO">Compte-titres</option><option>SCPI</option><option>Livret</option><option value="CAT">Compte à terme</option><option>Espèces</option><option>Tontine</option></select></label>
       <label>Disponibilité<select id="aV"><option>Immédiat</option><option>Disponible</option><option>Peu liquide</option><option>Bloqué</option></select></label><label>Ouverture<input type="date" id="aO"></label><label>Échéance (facultatif)<input type="date" id="aM" title="compte à terme : date d'échéance ; tontine : date de dénouement ; PER : départ à la retraite"></label>
       <label class="hide" id="aAL">Retrait sans pénalité à chaque anniversaire<select id="aA"><option value="0">non</option><option value="1">oui (renouvelé chaque année)</option></select></label></div>`;
-    $("#oBody").innerHTML=h;look();const k=$("#aK");if(k)k.onchange=()=>$("#aAL").classList.toggle("hide",k.value!="CAT");const m=$("#oMode");if(m)m.onchange=()=>$("#oAsL").classList.toggle("hide",m.value!="asset");
+    $("#oBody").innerHTML=h;for(const q in kept)if($(q))$(q).value=kept[q];look();const k=$("#aK");if(k)k.onchange=()=>$("#aAL").classList.toggle("hide",k.value!="CAT");const m=$("#oMode");if(m)m.onchange=()=>$("#oAsL").classList.toggle("hide",m.value!="asset");
+    /* actif précis : pour un retrait, ceux du compte ; pour un versement, ceux du compte d'abord */
+    if(m){const list=()=>{const a=accOf($("#oA").value),s=$("#oAs"),v=s.value,P=a?a.positions.filter(p=>p.qty>1e-9):[],ids=new Set(P.map(p=>p.asset)),
+          o=(id,n)=>`<option value="${E(id)}">${E(n)}</option>`,own=P.map(p=>o(p.asset,p.name)).join(""),
+          rest=t=="deposit"?A.assets.filter(x=>!ids.has(x.id)&&!["Indice","Taux"].includes(x.cls)).map(x=>o(x.id,x.name)).join(""):"";
+        s.innerHTML=rest?(own?`<optgroup label="Dans ce compte">${own}</optgroup>`:"")+`<optgroup label="Autres actifs">${rest}</optgroup>`:own;
+        if([...s.options].some(x=>x.value==v))s.value=v;
+        const none=!s.options.length;m.querySelector("[value=asset]").disabled=none;if(none&&m.value=="asset"){m.value="prorata";m.onchange()}};
+      $("#oA").onchange=list;list()}
     if(t=="income"){
       const note=()=>$("#oDeN").textContent={cash:"Le montant est ajouté aux liquidités du compte.",out:"La valeur du compte ne change pas ; le revenu compte dans la plus-value et la performance.","in":"Rien n'est ajouté : pour des intérêts déjà versés sur un livret ou un fonds euros, ou un revenu ancien déjà dans ton dernier relevé."}[$("#oDe").value];
       const acc=()=>{const a=O.accounts.find(x=>x.id==$("#oA").value);if(!a)return;
@@ -2397,11 +2438,7 @@ function opDialog(kind,pre,fill={}){
     else if(t=="addasset"){d.name=$("#nN").value;d.isin=$("#nI").value.trim();d.cls=$("#nC").value;d.source=$("#nS").value;d.whole_units=$("#nW").value;d.maturity=$("#nM").value}
     else if(t=="addaccount"){d.name=$("#aN").value;d.kind=$("#aK").value;d.avail=$("#aV").value;d.opened=$("#aO").value;d.maturity=$("#aM").value;d.track_perf=["Livret","Espèces","CAT"].includes(d.kind)?0:1;d.anniv_exit=d.kind=="CAT"?+$("#aA").value:0}
     return d};
-  /* Aperçu : le serveur applique l'opération à une copie de la base. Seule la réponse à la dernière saisie est affichée. */
-  let wait,seq=0;const pv=$("#oPv"),look=()=>{clearTimeout(wait);const n=++seq,i=$("#oM")||$("#oP");
-    if(!i||!i.value.trim()){pv.classList.add("hide");pv.innerHTML="";return}
-    wait=setTimeout(async()=>{let h;try{h=pvHtml(await api("/api/preview",read()))}catch(e){h=`<p class="w">${E(e.message[0].toUpperCase()+e.message.slice(1))}.</p>`}
-      if(n==seq&&pv.isConnected){pv.innerHTML=h;pv.classList.remove("hide")}},250)};
+  const look=previewer($("#oPv"),()=>{const i=$("#oM")||$("#oP");return i&&i.value.trim()},read);
   $("#oBody").oninput=$("#oBody").onchange=look;
   $("#oT").onchange=body;body();$("#dlg").showModal();
   if(fill.account&&$("#oA")){$("#oA").value=fill.account;if($("#oA").onchange)$("#oA").onchange()}
@@ -2645,7 +2682,7 @@ poll();
 /* Premier chargement : sans données, les pages seraient vides ; la cause et un nouvel essai les remplacent. */
 async function boot(){
   const b=$("#boot"),m=$("main"),had=!b.classList.contains("hide");
-  try{await load();m.classList.remove("off");b.classList.add("hide");b.innerHTML="";route();if(had){const h=document.querySelector("main>section:not(.hide) h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}}
+  try{await load();m.classList.remove("off");b.classList.add("hide");b.innerHTML="";route();if(had){focusTitle()}}
   catch(e){m.classList.add("off");b.classList.remove("hide");b.innerHTML=`<h2>Tes données n'ont pas pu être chargées</h2><p>${E(e.message)}</p><button class="btn p" type="button">Réessayer</button>`;
     const k=b.querySelector("button");k.onclick=()=>{k.disabled=true;k.textContent="Chargement…";boot()};if(had)k.focus()}}
 boot();
