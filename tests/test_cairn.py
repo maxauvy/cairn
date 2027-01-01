@@ -2155,6 +2155,39 @@ class Bareme(unittest.TestCase):
             self.assertEqual((e.exception.field, e.exception.item), (field, item))
             self.assertIn(why, e.exception.short)
 
+    def test_account_name_is_unique(self):
+        new = lambda name: self.op("addaccount", name=name, kind="PEA", avail="Disponible", opened="2020-01-01")
+        names = lambda: [tuple(r) for r in self.conn.execute("SELECT id,name FROM accounts ORDER BY rowid")]
+        new(" PEA ")
+        new("Livret")
+        for name, why in (("pea", "« PEA » existe déjà"), ("", "à renseigner"), ("  ", "à renseigner")):
+            for act in (lambda: new(name), lambda: self.op("editaccount", account="livret", name=name)):
+                with self.subTest(name=name), self.assertRaises(self.c.FieldError) as e:
+                    act()
+                self.assertEqual(e.exception.field, "name")
+                self.assertIn(why, e.exception.short)
+        self.assertEqual(names(), [("pea", "PEA"), ("livret", "Livret")])
+        self.op("editaccount", account="pea", name="Pea")  # changer la casse de son propre nom
+        self.op("editaccount", account="pea", name="Bourse")
+        new("PEA")  # l'identifiant « pea » reste celui du compte renommé
+        self.assertEqual(names(), [("pea", "Bourse"), ("livret", "Livret"), ("pea_2", "PEA")])
+
+    def test_unreadable_terms_are_refused(self):
+        self.op("addasset", name="Structuré", cls="Produits structurés", source="manual")
+        ok = dict(nominal="1 000", underlying="", autocall="-0,5", coupon_month="0,8334", obs_every="", start="2026-01-01")
+        self.op("editasset", asset="structuré", terms=ok)
+        read = lambda: self.conn.execute("SELECT terms FROM assets WHERE id='structuré'").fetchone()[0]
+        before = read()
+        self.assertEqual([json.loads(before)[k] for k in ("nominal", "autocall", "obs_every")], [1000, -0.5, 1])
+        for k, v, why in (("autocall", "8O", "« 8O » n'est pas un nombre"), ("protection", "x", "« x »"), ("coupon_month", "-1", "négative"),
+                          ("nominal", "0", "supérieure à zéro"), ("obs_every", "1,5", "entier"), ("fixed_coupons", "2,5", "entier"),
+                          ("first_obs", "2026-13-01", "n'est pas une date"), ("underlying", "é ?", "inconnu")):
+            with self.subTest(k=k), self.assertRaises(self.c.FieldError) as e:
+                self.op("editasset", asset="structuré", terms=dict(ok, **{k: v}))
+            self.assertEqual(e.exception.field, k)
+            self.assertIn(why, e.exception.short)
+        self.assertEqual(read(), before)
+
     def test_old_invalid_setting_does_not_block(self):
         self.conn.execute("INSERT OR REPLACE INTO meta VALUES('settings:projection','{\"years\": \"abc\"}')")
         self.conn.commit()

@@ -900,7 +900,11 @@ async function op(d,msg,i){
 
 /* Envoi depuis le dialogue : il ne se ferme qu'une fois l'opération acceptée, pour ne pas perdre la saisie. */
 async function sendDlg(b,d,msg,F){
-  if(b.disabled)return;b.disabled=true;
+  if(b.disabled)return;
+  /* date commencée mais incomplète : le navigateur la donne vide, elle serait ignorée sans le dire */
+  const bad=[...document.querySelectorAll("#opForm input[type=date]")].find(i=>i.validity.badInput&&i.offsetParent);
+  if(bad){fieldErr(bad,"Date incomplète : saisis le jour, le mois et l'année");bad.focus();return}
+  b.disabled=true;
   try{await api("/api/op",d)}catch(e){b.disabled=false;dlgErr(e,F);return}
   $("#dlg").close();b.disabled=false;toast(msg||"Enregistré");
   try{await load()}catch(e){toast("Enregistré, mais l'affichage n'a pas pu être mis à jour : recharge la page")}}
@@ -1507,7 +1511,9 @@ function termsDialog(a){
       start:g("kS"),first_obs:g("kF"),obs_every:g("kE"),final_date:g("kFD"),autocall:g("kA"),step_down:g("kSD"),autocall_floor:g("kFL"),coupon_month:g("kC"),
       coupon_barrier:g("kCB"),coupon_condition:g("kCC"),memory:$("#kM").checked,fixed_coupons:g("kFX"),target:g("kTG"),paid_so_far:g("kPS"),
       final_coupon_barrier:g("kFC"),protection:g("kP")};
-    await sendDlg($("#kOk"),{type:"editasset",asset:a.id,terms},"Conditions enregistrées")};
+    await sendDlg($("#kOk"),{type:"editasset",asset:a.id,terms},"Conditions enregistrées",{nominal:"#kN",underlying:"#kU",initial_level:"#kL",decrement_points:"#kDP",decrement_pct:"#kDC",
+      start:"#kS",first_obs:"#kF",obs_every:"#kE",final_date:"#kFD",autocall:"#kA",step_down:"#kSD",autocall_floor:"#kFL",coupon_month:"#kC",coupon_barrier:"#kCB",
+      fixed_coupons:"#kFX",target:"#kTG",paid_so_far:"#kPS",final_coupon_barrier:"#kFC",protection:"#kP"})};
 }
 /* Export chiffré pour la version mobile : PBKDF2-SHA256 puis AES-256-GCM (WebCrypto), dans ce navigateur.
    Même format que celui que mobile/app.js déchiffre : ne modifier l'un sans l'autre. Le serveur ne voit pas la phrase de passe,
@@ -2401,7 +2407,7 @@ function opDialog(kind,pre,fill={}){
   if(fill.account&&$("#oA")){$("#oA").value=fill.account;if($("#oA").onchange)$("#oA").onchange()}
   if(fill.income&&$("#oK"))$("#oK").value=fill.income;
   const m=$("#oM")||$("#oP");if(fill.amount&&m){m.value=fill.amount;m.focus();look()}
-  $("#oOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#oOk"),read(),"",{amount:"#oM",price:"#oP",date:"#oD"})};
+  $("#oOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#oOk"),read(),"",{amount:"#oM",price:"#oP",date:"#oD",name:"#aN"})};
 }
 /* L'adresse suit la page (#perf) et le compte ouvert (#acc:pea) : recharger, revenir en arrière
    et ouvrir une page dans un nouvel onglet fonctionnent. */
