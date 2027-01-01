@@ -3784,7 +3784,7 @@ def do_op(conn, d):
     return note
 
 
-PREVIEW_OPS = ("deposit", "withdrawal", "income", "setprice")
+PREVIEW_OPS = ("deposit", "withdrawal", "income", "setprice", "statement")
 
 
 def preview_op(conn, d):
@@ -3797,7 +3797,7 @@ def preview_op(conn, d):
         raise ValueError("compte inconnu")
     asset = d["asset"] if t == "setprice" else d["mode"][6:] if str(d.get("mode") or "").startswith("asset:") else None
     old_price = latest_price(conn, asset) if asset else None
-    date, warn = d.get("date") or today(), []
+    date, warn, close = d.get("date") or today(), [], None
     mem = sqlite3.connect(":memory:")
     mem.row_factory = sqlite3.Row
     try:
@@ -3829,7 +3829,20 @@ def preview_op(conn, d):
             lines.append(dict(name="Liquidités", value=[x["cash"] or 0, y["cash"] or 0], qty=None))
         if lines or y["id"] == d.get("account"):
             accounts.append(dict(name=y["name"], value=[x["value"], y["value"]], gain=[x["gain"], y["gain"]], lines=lines))
-    if t != "setprice":
+    if t == "statement":
+        if date > today():
+            warn.append("La date est dans le futur.")
+        x, y = (next(z for z in s["accounts"] if z["id"] == d["account"]) for s in (a, b))
+        px = {p["asset"]: p for p in x["positions"]}
+        late = [p["name"] for p in (px.get(r["asset"]) for r in d["positions"] if r.get("price") not in (None, ""))
+                if p and p["price_date"] and p["price_date"] > date]
+        if late:
+            warn.append("Un cours plus récent que ce relevé existe (%s) : celui du relevé complète l'historique, sans changer la valeur." % ", ".join(late))
+        pairs = [(q["name"], px[q["asset"]]["value"], q["value"]) for q in y["positions"] if q["asset"] in px] + [("Liquidités", x["cash"] or 0, y["cash"] or 0)]
+        for name, v, w in pairs:
+            if v > 0 and w > 0 and not 0.5 <= w / v <= 2:
+                warn.append("%s : plus du double ou moins de la moitié de la valeur actuelle, vérifie la saisie." % name)
+    elif t != "setprice":
         acct, amount = next(y for y in b["accounts"] if y["id"] == d["account"]), abs(num(d["amount"]))
         if date > today():
             warn.append("La date est dans le futur.")
@@ -3846,10 +3859,14 @@ def preview_op(conn, d):
             near = [r["date"] for r in before[acct["id"]]["incomes"] if abs(r["amount"] - amount) < 0.005 and abs((D(r["date"]) - D(date)).days) <= 3]
             if near:
                 warn.append("Un revenu du même montant est déjà enregistré au %s." % fr_date(near[-1]))
+        if t == "withdrawal" and acct["kind"] == "PEA" and amount and (not acct["opened"] or years_between(D(acct["opened"]), D(date)) < 5):
+            who = "Ce PEA aura 5 ans le %s" % fr_date(add_months(D(acct["opened"]), 60).isoformat()) if acct["opened"] else "La date d'ouverture de ce PEA est inconnue"
+            warn.append("%s. Avant 5 ans, sauf exceptions, un retrait ferme le plan : tout l'argent en sort et les gains sont imposés." % who)
+            close = acct["id"]
         for r in b["benchmarks"]["ceilings"]["rows"]:
             if r["id"] == acct["id"] and r["left"] < -0.005 and t != "withdrawal":
                 warn.append("Plafond dépassé de %s (%s, %s)." % (fmt_eur(-r["left"]), r["label"], fmt_eur(r["cap"])))
-    return dict(total=[a["total"], b["total"]], accounts=accounts, warnings=warn)
+    return dict(total=[a["total"], b["total"]], accounts=accounts, warnings=warn, close=close)
 
 
 def delete_account(conn, acct):

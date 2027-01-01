@@ -1284,6 +1284,38 @@ class Annulation(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 pv(**bad)
 
+    def test_preview_warns_before_pea_closes(self):
+        """Un retrait d'un PEA de moins de 5 ans, à la date du retrait, annonce la fermeture du plan."""
+        pv = lambda **k: self.c.preview_op(self.conn, dict(dict(type="withdrawal", account=self.pea, amount="10", date="2026-06-01"), **k))
+        opened = lambda v: (self.conn.execute("UPDATE accounts SET opened=? WHERE id=?", (v, self.pea)), self.conn.commit())
+        said = lambda r: [w for w in r["warnings"] if "ferme le plan" in w]
+        opened("2021-06-02")
+        self.assertIn("5 ans le 02/06/2026", said(pv())[0])
+        self.assertEqual(pv()["close"], self.pea)
+        for k in (dict(date="2026-06-02"), dict(type="deposit"), dict(account="scpi")):
+            r = pv(**k)
+            self.assertEqual((said(r), r["close"]), ([], None), k)
+        opened(None)
+        self.assertIn("inconnue", said(pv())[0])
+
+    def test_preview_statement(self):
+        """Le relevé d'un compte montre son effet, et signale une valeur qui double."""
+        acc = lambda: next(a for a in self.c.build(self.conn)["accounts"] if a["id"] == self.pea)
+        a = acc()
+        self.assertTrue(a["positions"])
+        st = lambda k=1, **more: dict(dict(type="statement", account=self.pea, date=self.c.today(), cash=a["cash"], positions=[
+            dict(asset=p["asset"], qty=p["qty"] * k, price=p["price"], avg_cost=p["avg_cost"]) for p in a["positions"]]), **more)
+        before = self.c._db_state(self.conn)
+        self.assertEqual(self.c.preview_op(self.conn, st())["warnings"], [])
+        r = self.c.preview_op(self.conn, st(3))
+        self.assertIn("plus du double", " ".join(r["warnings"]))
+        self.assertIn("futur", " ".join(self.c.preview_op(self.conn, st(date="2099-01-01"))["warnings"]))
+        self.assertIn("plus récent", " ".join(self.c.preview_op(self.conn, st(date="2020-01-01"))["warnings"]))
+        self.assertEqual(self.c._db_state(self.conn), before)
+        self.op(**st(3))
+        self.assertAlmostEqual(acc()["value"], r["accounts"][0]["value"][1], places=6)
+        self.assertAlmostEqual(self.c.build(self.conn)["total"], r["total"][1], places=6)
+
     def test_withdrawal_limited(self):
         """Un retrait ne dépasse jamais ce qui est là ; vider un compte prend aussi les liquidités."""
         acc = lambda i: next(a for a in self.c.build(self.conn)["accounts"] if a["id"] == i)
