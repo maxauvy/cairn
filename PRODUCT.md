@@ -56,7 +56,7 @@ Le détail des fonctions et des règles de calcul est dans [README.md](README.md
 **Vocabulaire :**
 - « valeur enregistrée » dans l'interface, et non « photo » ;
 - « versé », « plus-value », « net d'impôts », « relevé », « à traiter », « repères », « enveloppe », « support » ;
-- pas de signe moins devant les pertes et les retraits.
+- pas de signe moins quand un mot dit déjà la baisse (« 15 € de pertes », « 200 € retirés ») ; sans ce mot, le signe reste (« −1 615 € »).
 
 **Reporté, à ne pas proposer :** épargne salariale, arbitrages, classe crypto et or, seuil « cours ancien » propre aux fonds hebdomadaires, export `.ics` du calendrier.
 
@@ -91,5 +91,5 @@ Norme visée : **WCAG 2.2 niveau AA**, pour le tableau de bord et la version mob
 - Contraste suffisant en thème clair et en thème sombre.
 - Toutes les actions accessibles au clavier, avec un focus visible.
 - Graphiques et cairns compréhensibles avec un lecteur d'écran.
-- Aucune information portée par la couleur seule, en particulier les gains et les pertes, affichés sans signe moins.
+- Aucune information portée par la couleur seule, en particulier pour les gains et les pertes : un signe ou un mot dit toujours le sens.
 - Préférences du système respectées : mouvement, transparence et contraste.
