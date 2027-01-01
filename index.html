@@ -33,6 +33,8 @@
   --dent:inset 0 1px 3px rgba(0,0,0,.5),inset 0 -1px 0 rgba(255,255,255,.09);
   --psh:0 3px 10px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.2);--lift:linear-gradient(180deg,#8CCDBA,#5FA692);
 }}
+/* la pastille sombre est assez claire : textes et couleurs s'y éclaircissent pour garder 4,5:1 */
+@media(prefers-color-scheme:dark){.btn:not(.p),.seg2 .on,#nav .on,#accPick button.on{--mut:#D3DDDA;--pos:#A9E6C1;--neg:#FFCDC0;--warn:#F4D48F}}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){:root{--glass:var(--surf)}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -94,6 +96,8 @@ p.sub{max-width:72ch;margin:-6px 0 16px}
 .pos{color:var(--pos)}.neg{color:var(--neg)}.mut{color:var(--mut)}.warn{color:var(--warn)}
 .hide{display:none!important}
 .scroll{overflow-x:auto}
+/* des colonnes dépassent : le bord s'estompe du côté où il en reste */
+.scroll.er{mask-image:linear-gradient(270deg,transparent,#000 48px)}.scroll.el{mask-image:linear-gradient(90deg,transparent,#000 48px)}.scroll.el.er{mask-image:linear-gradient(90deg,transparent,#000 48px calc(100% - 48px),transparent)}
 section{animation:none}
 
 /* ---------- ensemble : le patrimoine et son cairn, posés sur le fond ---------- */
@@ -127,7 +131,7 @@ section{animation:none}
 .way .key,.way #hNote{margin-top:12px;font-size:14px}
 .accs{padding-top:64px}
 #tAcc td{padding-top:12px;padding-bottom:12px;font-size:15.5px}#tAcc th{font-size:14px;font-weight:400}
-#tAcc .nm>div{white-space:normal;min-width:150px;overflow-wrap:break-word}
+#tAcc td:last-child{white-space:normal;min-width:116px}#tAcc .nm>div{white-space:normal;min-width:150px;overflow-wrap:break-word}
 #tAcc .nm{display:flex;align-items:center;gap:20px;font-weight:500}#tAcc .nm>i{flex:0 0 76px;display:flex;justify-content:center}
 #tAcc img,#hMs img{filter:drop-shadow(0 3px 3px rgba(14,30,26,.3))}
 #tAcc .nm a{color:inherit;text-decoration:none}#tAcc tr.click td:first-child,#tAcc th:first-child{padding-left:0}
@@ -152,6 +156,7 @@ tr.click td:first-child{font-weight:600;padding-left:12px}
 .tag.w{color:var(--warn);background:var(--warn-bg)}
 
 /* ---------- formulaires ---------- */
+::placeholder{color:var(--mut);opacity:1}
 input,select{background:var(--surf);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-s);padding:7px 9px;font:inherit;font-size:13.5px;max-width:100%}
 input:focus,select:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
 input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
@@ -374,8 +379,8 @@ td input.s{width:64px}
 .reps ul.lst li small{display:block;color:var(--mut);font-size:12px}.reps ul.lst li b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .meter{position:relative;height:10px;border-radius:5px;background:var(--sunk);margin:10px 0 28px}
 .meter>i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--acc)}
-.meter>b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
-.meter>b span{position:absolute;top:15px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:400;color:var(--mut);white-space:nowrap}
+.meter>b{position:absolute;top:-3px;bottom:-3px;width:2px;background:color-mix(in srgb,var(--ink) 55%,transparent)}
+.meter>b span{position:absolute;top:15px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:400;color:var(--mut);white-space:nowrap}
 .meter>em{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:5px}
 /* ---------- bandeaux, dialogue, toast ---------- */
 .reps details,#xPar{scroll-margin-top:24px}
@@ -465,7 +470,15 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
   #nav{order:3;flex:1 0 100%;min-width:0}.actions{flex-direction:row-reverse}
 }
 @media(max-width:860px){.bar{padding:12px 16px}}
-@media(max-width:560px){#bSet{display:none}#tAcc td.l,#tAcc th.l{display:none}#tAcc .nm{gap:12px}#tAcc .nm>i{flex-basis:44px}#tAcc .nm img{max-width:44px;height:auto!important}#nav svg{display:none}#nav a{font-size:14px;padding:0 12px}.actions .btn{padding:0 15px;font-size:14px;min-height:44px}.brand b{font-size:20px}}
+@media(max-width:560px){#bSet{display:none}#tAcc .nm{gap:12px}#tAcc .nm>i{flex-basis:44px}#tAcc .nm img{max-width:44px;height:auto!important}#nav svg{display:none}#nav a{font-size:14px;padding:0 12px}.actions .btn{padding:0 15px;font-size:14px;min-height:44px}.brand b{font-size:20px}}
+/* fenêtre étroite : chaque ligne devient un bloc, chaque montant porte le nom de sa colonne (voir stack) */
+@media(max-width:560px){
+  .stk,.stk thead,.stk tbody,.stk tfoot{display:block}.stk .hd{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .stk tr:not(.hd){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;padding:18px 0;border-bottom:1px solid var(--line)}.stk>:last-child>tr:last-child{border-bottom:0}
+  .stk tr:not(.hd)>*{display:block;min-width:0!important;padding:0!important;border:0;text-align:left!important;white-space:normal}.stk td:empty{display:none!important}
+  .stk tr>:first-child,.stk .ru{grid-column:1/-1}
+  .stk td[data-l]::before{content:attr(data-l);display:block;margin-bottom:1px;font-size:13px;font-weight:400;color:var(--mut)}
+}
 @media(max-width:560px){.its summary{gap:12px}.its summary>i{flex-basis:44px}.its summary img{max-width:44px;height:auto!important}.its summary b{font-size:16px}.its .bd{padding-left:0}.its>li>.btn{display:none}.its .nar{display:block}}
 @media(max-width:480px){.bar{column-gap:8px}.actions{gap:8px}.actions .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 #evStart:not(:empty){text-align:center;padding:26px 16px 20px}
@@ -627,8 +640,8 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
   <div class="part" id="kindCard"><h2>Par enveloppe</h2><ul class="kinds" id="kList"></ul><div id="evKind"></div><details class="fold ctab hide" id="ekTab"><summary>Voir l'évolution en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll" tabindex="0" role="group" aria-label="Valeurs de la courbe"><table class="ytab"></table></div></details></div>
   <div class="part"><div class="head"><div><h2>Revenus perçus</h2><div class="sub" id="incSub"></div></div><button class="btn" id="bInc">+ Revenu</button></div><div id="incBody"></div></div>
   <div class="part"><h2>Frais</h2><p class="sub" id="fSub"></p>
-    <div class="duo2"><div class="scroll"><table id="tFeeS"></table><p class="note">Déjà déduits des cours : ta performance en tient compte. Trouvés pendant l'actualisation quand c'est possible ; ta saisie est prioritaire.</p></div>
-      <div class="scroll"><table id="tFeeC"></table><p class="note">Frais de gestion annuels de l'enveloppe, à lire dans tes conditions générales. Souvent prélevés en parts, donc visibles seulement après un relevé.</p></div></div>
+    <div class="duo2"><div><div class="scroll"><table id="tFeeS"></table></div><p class="note">Déjà déduits des cours : ta performance en tient compte. Trouvés pendant l'actualisation quand c'est possible ; ta saisie est prioritaire.</p></div>
+      <div><div class="scroll"><table id="tFeeC"></table></div><p class="note">Frais de gestion annuels de l'enveloppe, à lire dans tes conditions générales. Souvent prélevés en parts, donc visibles seulement après un relevé.</p></div></div>
     <p class="note" id="fNote"></p></div>
 </section>
 
@@ -692,9 +705,9 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
       <div class="sub" style="font-size:15px">Placements projetés ci-dessus, plus les biens, moins le capital restant dû. Une mensualité qui prend fin n'est pas supposée placée.</div></div><span class="key" id="nKey"></span></div>
     <div id="nChart"></div><div class="row" style="margin-top:14px"><label>Évolution des biens (% par an)<input id="nG" style="width:64px" inputmode="decimal"></label></div>
     <div class="scroll"><table id="tNet"></table></div></div>
-  <div class="part scroll" id="pMatCard"><h2>Échéances prises en compte</h2>
+  <div class="part" id="pMatCard"><h2>Échéances prises en compte</h2>
     <p class="sub">Supports et comptes à durée limitée (produits structurés, tontine…). À leur échéance, la projection réinvestit leur capital selon le réglage « À l'échéance » ci-dessus. Saisis les dates dans « Actifs et cours » (par support) ou dans la fiche du compte. Un produit structuré dont les conditions sont saisies suit son sous-jacent : un indice au rendement de la classe Actions, moins son décrément ; un taux à son niveau du jour (± 1 point dans les scénarios bas et haut). Il sort au premier rappel, à l'objectif de coupons ou à l'échéance, et garde sa valeur d'aujourd'hui jusque-là.</p>
-    <table id="tMat"></table></div>
+    <div class="scroll"><table id="tMat"></table></div></div>
 </section>
 
 <section id="t_cal" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Calendrier</h1><p class="sub" id="calSub"></p></div></div>
@@ -1004,6 +1017,7 @@ function render(){
   if(none)$("#over0").innerHTML=`<div class="empty"><h2>Aucun compte pour l'instant</h2><p>Crée ton premier compte avec « + Opération », ou <a href="#set" onclick="tab('set');return false" style="color:inherit">restaure un export</a>.</p><button class="btn p" onclick="opDialog('addaccount')">Créer un compte</button></div>`;
   else{kpis();cairn();tableAcc();prof()}
   selectAcc();perfTab();yearTab();evoCards();immoTab();releves();assets();rec();allocTab();projTab();netCard();taxTab();if(page=="set")setTab();
+  edges();
 }
 function kpis(){
   const g=O.tracked_gain,w=O.wealth,T=perfOf(null),go=(t,l)=>`<a href="#${t}" onclick="tab('${t}');return false">${l}</a>`;
@@ -1052,8 +1066,9 @@ function cairn(){
   const box=$("#cairn"),W=box.clientWidth,name=k=>BY=="kind"?KIND[k]||k:k;if(!W)return;
   const[e,tot]=entries({cls:O.by_class,kind:O.by_kind,avail:O.by_avail}[BY]);
   if(SEL!=null&&!e.some(x=>x[0]==SEL))SEL=null;
-  const base=Math.min(400,W*.62),H=heights(e.map(x=>x[1]),base,W<480?280:440,W<480?20:28),lx=base+(W<480?16:44),bot=[];
+  const base=Math.min(400,W*.62),H=heights(e.map(x=>x[1]),base,W<480?280:440,29),lx=base+(W<480?16:44),bot=[];
   let y=0;H.forEach(h=>{bot.push(y);y+=h*.85});
+  /* 29 px de pierre au moins, dont 85 % cliquables : 24 px pour le doigt */
   /* les libellés suivent leur pierre, et s'écartent quand les pierres sont trop fines */
   const lab=[];H.forEach((h,i)=>lab.push(Math.max(bot[i]+h/2,i?lab[i-1]+42:18)));
   const n=e.length-1;box.style.height=(n<0?0:Math.max(bot[n]+H[n],lab[n]+20)).toFixed(0)+"px";box.classList.toggle("sel",SEL!=null);
@@ -1074,6 +1089,7 @@ function tableAcc(){
     <td class="${sg(a.track_perf?a.gain:null)}">${a.track_perf&&a.gain!=null?`${sEur(a.gain)}<small class="${sg(a.gain_pct)}">${pct(a.gain_pct)}</small>`:a.track_perf?"—":"non suivi"}</td>
     <td class="${irr[0]=="—"||irr[0]=="&"?"mut":""}">${irr}</td><td>${tax[a.id]?eur(tax[a.id].net,0):"—"}</td><td class="mut">${m?`${E(short(m))}<small>${fdate(m.date)}</small>`:""}</td></tr>`}).join("");
   document.querySelectorAll("#tAcc tr.click").forEach(r=>{r.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();goAcc(r.dataset.id)}});
+  stack("#tAcc");
 }
 /* nom court d'une date, pour la courbe et le tableau */
 const short=m=>{const s=m.kind=="observation"?(m.likely?"Rappel probable":"Observation"):m.kind=="fiscal"?m.title:(m.event||m.title).replace(/ : .*/,"");return s[0].toUpperCase()+(s.length>30?s.slice(1,29)+"…":s.slice(1))};
@@ -1092,6 +1108,16 @@ const spanOf=(d0,d1,a,b,rate=true)=>`du ${fdate(d0)} au ${fdate(d1)}, de ${eur(a
 /* au plus une valeur par mois, ou par an si c'est trop long : la dernière de la période, et toujours la première */
 const thin=P=>{const by=n=>P.filter((p,i)=>!i||i==P.length-1||p.date.slice(0,n)!=P[i+1].date.slice(0,n)),m=P.length>24?by(7):P;return m.length>40?by(4):m};
 const estS=p=>p.est?"<small>estimé</small>":"";
+/* Tableau qui s'empile en fenêtre étroite : le nom de chaque colonne est recopié sur ses cases. Les rôles gardent le tableau
+   lisible par un lecteur d'écran, même affiché en blocs. */
+function stack(q){
+  const t=$(q),H=t.rows[0];if(!H)return;
+  const L=[...H.cells].map(c=>c.textContent);t.classList.add("stk");H.classList.add("hd");t.setAttribute("role","table");
+  [...t.children].forEach(g=>g.setAttribute("role","rowgroup"));
+  [...t.rows].forEach(r=>{r.setAttribute("role","row");[...r.cells].forEach((c,i)=>{c.setAttribute("role",r==H?"columnheader":c.localName=="th"?"rowheader":"cell");if(r!=H&&i&&c.localName=="td")c.dataset.l=L[i]})})}
+/* bords estompés des tableaux qui défilent : à chaque changement de taille de la page, et au défilement */
+const edges=()=>document.querySelectorAll(".scroll").forEach(s=>{const x=s.scrollLeft,m=s.scrollWidth-s.clientWidth;s.classList.toggle("el",x>4);s.classList.toggle("er",x<m-4)});
+new ResizeObserver(edges).observe($("main"));addEventListener("scroll",e=>{if(e.target.classList&&e.target.classList.contains("scroll"))edges()},{capture:true,passive:true});
 function curveTab(id,head,rows){const d=$("#"+id);d.classList.toggle("hide",!rows.length);
   d.querySelector("table").innerHTML=rows.length?`<thead><tr>${head.map(x=>`<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${rows.map(([t,...c])=>`<tr><th scope="row">${t}</th>${c.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</tbody>`:""}
 function prof(){
@@ -1984,7 +2010,7 @@ function projTab(){
     Taux à ${pc2(m.level+m.growth.low)} : ${issue(m.struct.low)}<br>Taux à ${pc2(m.level+m.growth.high)} : ${issue(m.struct.high)}</div>`;
   $("#tMat").innerHTML="<tr><th>Support</th><th style=\"text-align:left\">Compte</th><th>Sortie</th><th>Valeur aujourd'hui</th><th>Valeur estimée à la sortie</th><th style=\"text-align:left\">Ensuite</th></tr>"+
     M.map(m=>`<tr><td style="text-align:left;white-space:normal;min-width:260px"><b>${E(m.name)}</b>${scen(m)}</td><td style="text-align:left;white-space:normal;min-width:130px" class="mut">${E(m.account)}</td><td>${fdate(m.end)}${m.struct?`<small class="mut" style="display:block">${{rappel:"rappel",objectif:"remboursement anticipé",perte:"échéance, perte"}[m.struct.mid.kind]||"échéance"}</small>`:""}</td><td>${eur(m.value_now,0)}</td><td>${m.value==null?'<span class="mut">au-delà de l\'horizon</span>':eur(m.value,0)}</td>
-    <td style="text-align:left;white-space:normal;min-width:150px" class="sub">${m.value==null?"":P.reinvest=="cash"?"à réinvestir : laissé en liquidités dans la projection":"à réinvestir : réparti selon la cible dans la projection"}</td></tr>`).join("");
+    <td style="text-align:left;white-space:normal;min-width:150px" class="sub ru">${m.value==null?"":P.reinvest=="cash"?"à réinvestir : laissé en liquidités dans la projection":"à réinvestir : réparti selon la cible dans la projection"}</td></tr>`).join("");stack("#tMat");
   $("#lP").innerHTML=`<span><i></i>projection</span><span><i class="b"></i>fourchette</span><span><i style="border-top-style:dashed"></i>euros d'aujourd'hui</span><span><i class="d" style="border-top-style:dotted"></i>total apporté</span>`+(P.goal?'<span><i class="g" style="border-top-style:dashed"></i>objectif</span>':"")+((P.maturities||[]).some(m=>m.month)?'<span style="color:var(--warn)">▲ échéance à réinvestir</span>':"");
   $("#cP").setAttribute("aria-label",`Projection sur ${P.years} ans : de ${eur(O.total,0)} aujourd'hui à ${eur(P.final,0)} en ${last.year}, soit ${sEur(P.final-O.total)}, versements compris ; fourchette de ${eur(last.low,0)} à ${eur(last.high,0)}`+(P.goal?`, objectif ${eur(P.goal,0)} ${P.goal_reached?"atteint en "+fdate(P.goal_reached):"non atteint"}`:""));
   projChart();retTab();
@@ -2094,7 +2120,8 @@ async function wdDraw(){
     <td class="ru">${r.wait?`<span class="when">À partir du ${fdate(r.wait.date)} : ${r.wait.tax>.5?`${eur(r.wait.tax,0)} d'impôt`:"aucun impôt"}${r.closes&&!r.missing?", et le plan resterait ouvert":""}</span>`:""}${r.notes.map(x=>`<div class="mut">${up(x)}</div>`).join("")}</td></tr>`;
   box.innerHTML=!R.rows.length?`<p class="note">Aucun compte n'a de valeur à retirer.</p>`:`${ok||!open.length?"":`<p class="note">${sum>=R.amount?"Aucun compte disponible ne suffit seul : il faudrait en combiner plusieurs.":`Même ensemble, tes comptes disponibles ne donneraient qu'environ ${eur(sum,0)} nets.`}</p>`}<div class="scroll"><table id="tWd"><thead><tr><th>Compte</th><th>À retirer</th><th>Impôt</th><th>Il resterait</th><th class="ru">À savoir</th></tr></thead>
     <tbody>${open.map(row).join("")}</tbody>${lk.length?`<tbody><tr><th colspan="5" scope="colgroup">En principe bloqués aujourd'hui</th></tr>${lk.map(row).join("")}</tbody>`:""}</table></div>
-    <p class="note">Impôt estimé avec le même barème que ci-dessus, compte par compte. La part de gains du retrait est celle du compte entier. Attendre suppose des cours et un barème inchangés.</p>`}
+    <p class="note">Impôt estimé avec le même barème que ci-dessus, compte par compte. La part de gains du retrait est celle du compte entier. Attendre suppose des cours et un barème inchangés.</p>`;
+  if(R.rows.length){stack("#tWd");edges()}}
 $("#wdA").oninput=()=>{clearTimeout(wdT);wdT=setTimeout(wdDraw,250)};
 $("#wdF").onsubmit=e=>{e.preventDefault();clearTimeout(wdT);wdDraw()};
 /* Glossaire : [terme, définition, autres mots pour la recherche]. */
@@ -2128,7 +2155,7 @@ function taxTab(){
     <td class="ru">${txt(r.rule)}${r.next?`<span class="when" title="${txt(r.next.detail)}">${E(r.next.title.replace(/^.*?(\d+) ans.*$/,"$1 ans"))} le ${fdate(r.next.date)}</span>`:""}${r.warnings.map(w=>`<div class="mut">${E(w[0].toUpperCase()+w.slice(1))}.</div>`).join("")}</td></tr>`);
   const tg=T.rows.reduce((t,r)=>t+(r.gain||0),0);
   h+=`</tbody><tfoot><tr><td>Total</td><td>${eur(T.gross,0)}</td><td class="${sg(tg)}">${sEur(tg)}</td><td class="${T.tax>.5?"neg":""}">${T.tax>.5?sEur(-T.tax):"0 €"}</td><td>${eur(T.net,0)}</td><td></td></tr></tfoot>`;
-  $("#tTax").innerHTML=h;
+  $("#tTax").innerHTML=h;stack("#tTax");
   $("#xSum").textContent=`tranche à ${fr(S.tmi)} %, versements PER ${S.per_deducted?"déduits":"non déduits"}`;
   $("#xForm").innerHTML=`<label class="w">Tranche marginale d'imposition (%)<select id="xT">${[0,11,30,41,45].map(v=>`<option ${+S.tmi==v?"selected":""}>${v}</option>`).join("")}</select></label>
   <label class="w">Versements PER déduits du revenu<select id="xD"><option value="1" ${S.per_deducted?"selected":""}>oui</option><option value="0" ${S.per_deducted?"":"selected"}>non</option></select></label>
@@ -2171,7 +2198,7 @@ function perfTab(){
     $("#cAltN").innerHTML=[!X?noX:"",!year&&p.rate==null?"Le rendement par an s'affiche quand la moitié du capital a plus d'un an.":"",p.base>cap?`En vrai, un Livret A et un LDDS n'acceptent que ${eur(cap,0)} de versements par personne : ce plafond est ignoré ici.`:"",
       O.today>C.livret_until?`Taux du Livret A connu jusqu'au ${fdate(C.livret_until)}, prolongé depuis à ${pc2f(C.livret_rate)}.`:""].filter(Boolean).join(" ");
     const c=v=>v==null?'<span class="mut">—</span>':`<span class="${Math.abs(v)<.5?"mut":sg(v)}">${sEur(Math.abs(v)<.5?0:v)}</span>`;
-    $("#cAcc").innerHTML=`<thead><tr><th>Compte</th><th>Tes gains</th><th>Sur un Livret A</th><th>Sur un ETF Monde</th></tr></thead><tbody>`+p.rows.map(r=>`<tr><td><b>${E(r.name)}</b>${r.closed?"<small>clôturé</small>":""}</td><td>${c(r.gain)}</td><td>${c(r.livret)}</td><td>${c(r.index)}</td></tr>`).join("")+`</tbody>`;
+    $("#cAcc").innerHTML=`<thead><tr><th>Compte</th><th>Tes gains</th><th>Sur un Livret A</th><th>Sur un ETF Monde</th></tr></thead><tbody>`+p.rows.map(r=>`<tr><td><b>${E(r.name)}</b>${r.closed?"<small>clôturé</small>":""}</td><td>${c(r.gain)}</td><td>${c(r.livret)}</td><td>${c(r.index)}</td></tr>`).join("")+`</tbody>`;stack("#cAcc");
     const M=C.mix,T=M.total;$("#cMixW").classList.toggle("hide",!T);
     if(T)$("#cMix").innerHTML=`<p>Un ETF Monde est composé à 100 % d'actions : il monte et baisse plus qu'un placement prudent. Pour une comparaison à risque proche, Cairn garde ici ta part d'actions (${pc0(M.share)}) sur l'ETF, et fait progresser le reste au rendement supposé dans <a href="#proj" style="color:inherit" onclick="tab('proj');scrollTo(0,0);return false">Projection</a>.</p>
       <p>Depuis le début, tes comptes ont rapporté ${than(T.diff,"dans ce scénario")} : ils valent ${eur(T.value,0)}, contre ${eur(T.index_value,0)}.${old?` Sans ${E(C.missing.join(", "))}, faute de cours assez anciens.`:""}</p>
@@ -2215,6 +2242,7 @@ function yearTab(){
   const cells=r=>`<td class="mut">${m(r.start)}</td><td>${z(r.deposits)}</td><td>${z(r.withdrawals)}</td><td>${gn(r)}</td><td>${z(r.income)}</td><td><b>${m(r.end)}</b></td>`;
   $("#tYear").innerHTML=head("Compte")+`<tbody>${y.accounts.map(r=>`<tr><td><b>${E(r.name)}</b>${r.est?`<small>${est}</small>`:r.tracked?"":"<small>performance non suivie</small>"}</td>${cells(r)}</tr>`).join("")}</tbody>`;
   $("#tYears").innerHTML=head("Année")+`<tbody>${Y.map(r=>`<tr><td><button type="button" class="link" data-yr="${r.year}">${r.year}</button>${r.partial?"<small>en cours</small>":r.est?`<small>${est}</small>`:""}</td>${cells(r)}</tr>`).join("")}</tbody>`;
+  stack("#tYear");stack("#tYears");
   document.querySelectorAll("[data-yr]").forEach(b=>b.onclick=()=>{pick(b.dataset.yr);scrollTo(0,0)});
   const bad=O.accounts.filter(a=>a.status!="ok"&&a.track_perf).map(a=>a.name),un=Y.some(x=>x.gain==null);
   $("#yNote").innerHTML=`Comptes dont la performance est suivie : livrets, comptes à terme et tontines n'y figurent que pour leurs revenus perçus. Les revenus d'un compte suivi sont déjà compris dans ses gains.`+
