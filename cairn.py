@@ -2774,6 +2774,27 @@ def account_name(conn, name, acct=None):
     return name
 
 
+def add_asset(conn, d):
+    """Crée un actif. Son nom et son ISIN doivent être libres : la fiche d'un actif existant (cours, frais, conditions) n'est jamais remplacée."""
+    name, isin = str(d.get("name") or "").strip(), re.sub(r"\s", "", str(d.get("isin") or "")).upper()
+    if not name:
+        raise FieldError("name", "nom de l'actif", "à renseigner")
+    known = conn.execute("SELECT name, isin FROM assets").fetchall()
+    for r in known:
+        if isin and (r["isin"] or "").strip().upper() == isin:
+            raise FieldError("isin", "ISIN", "c'est déjà celui de « %s », que tu peux ajouter depuis la fiche d'un compte" % r["name"])
+    for r in known:
+        if r["name"].strip().casefold() == name.casefold():
+            raise FieldError("name", "nom de l'actif", "« %s » existe déjà, choisis un autre nom" % r["name"].strip())
+    aid = base = isin or re.sub(r"\W+", "_", name.lower())
+    n = 1
+    while conn.execute("SELECT 1 FROM assets WHERE id=?", (aid,)).fetchone():  # nom proche : même identifiant
+        n += 1
+        aid = "%s_%d" % (base, n)
+    conn.execute("INSERT INTO assets(id,name,isin,cls,source,ticker,whole_units,note,last_status,maturity) VALUES(?,?,?,?,?,?,?,?,'',?)",
+                 (aid, name, isin, d["cls"], d.get("source", "auto"), d.get("ticker") or None, int(d.get("whole_units", 0)), d.get("note", ""), d.get("maturity") or None))
+
+
 def _save_row(conn, table, cols, row, rid):
     vals = [row[c] for c in cols]
     if rid in (None, ""):
@@ -3987,10 +4008,7 @@ def apply_op(conn, d):
                      (aid, name, d["kind"], d["avail"], d.get("opened") or today(), int(d.get("track_perf", 1)), "ok", "",
                       d.get("maturity") or None, int(d.get("anniv_exit", 0))))
     elif t == "addasset":
-        aid = d.get("isin") or re.sub(r"\W+", "_", d["name"].lower())
-        conn.execute("INSERT OR REPLACE INTO assets(id,name,isin,cls,source,ticker,whole_units,note,last_status,maturity) VALUES(?,?,?,?,?,?,?,?,'',?)",
-                     (aid, d["name"], d.get("isin") or "", d["cls"], d.get("source", "auto"), d.get("ticker") or None, int(d.get("whole_units", 0)), d.get("note", ""),
-                      d.get("maturity") or None))
+        add_asset(conn, d)
     elif t == "editasset" and "terms" in d:  # conditions d'un produit structuré
         conn.execute("UPDATE assets SET terms=? WHERE id=?", (save_terms(conn, d["terms"]), d["asset"]))
         note = "Conditions enregistrées"

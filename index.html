@@ -2407,7 +2407,7 @@ function opDialog(kind,pre,fill={}){
   if(fill.account&&$("#oA")){$("#oA").value=fill.account;if($("#oA").onchange)$("#oA").onchange()}
   if(fill.income&&$("#oK"))$("#oK").value=fill.income;
   const m=$("#oM")||$("#oP");if(fill.amount&&m){m.value=fill.amount;m.focus();look()}
-  $("#oOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#oOk"),read(),"",{amount:"#oM",price:"#oP",date:"#oD",name:"#aN"})};
+  $("#oOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#oOk"),read(),"",{amount:"#oM",price:"#oP",date:"#oD",name:$("#aN")?"#aN":"#nN",isin:"#nI"})};
 }
 /* L'adresse suit la page (#perf) et le compte ouvert (#acc:pea) : recharger, revenir en arrière
    et ouvrir une page dans un nouvel onglet fonctionnent. */

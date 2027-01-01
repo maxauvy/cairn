@@ -2172,6 +2172,24 @@ class Bareme(unittest.TestCase):
         new("PEA")  # l'identifiant « pea » reste celui du compte renommé
         self.assertEqual(names(), [("pea", "Bourse"), ("livret", "Livret"), ("pea_2", "PEA")])
 
+    def test_new_asset_never_replaces_another(self):
+        new = lambda name, isin="": self.op("addasset", name=name, isin=isin, cls="Actions", source="manual")
+        rows = lambda: [tuple(r) for r in self.conn.execute("SELECT id,name,isin,fee FROM assets ORDER BY rowid")]
+        start = rows()
+        new(" ETF Un ", "ie00b4l5 y983")
+        new("Fonds A")
+        self.op("editasset", asset="IE00B4L5Y983", fee="0,2")
+        self.op("setprice", asset="IE00B4L5Y983", price=10, date="2026-01-02")
+        for name, isin, field, why in (("Autre", "IE00B4L5Y983", "isin", "déjà celui de « ETF Un »"), ("Autre", "ie00b4l5y983", "isin", "déjà celui"),
+                                       ("fonds a", "", "name", "« Fonds A » existe déjà"), ("ETF UN", "FR0000000000", "name", "existe déjà"), (" ", "", "name", "à renseigner")):
+            with self.subTest(name=name, isin=isin), self.assertRaises(self.c.FieldError) as e:
+                new(name, isin)
+            self.assertEqual(e.exception.field, field)
+            self.assertIn(why, e.exception.short)
+        new("Fonds-A")  # nom différent, même identifiant de base
+        self.assertEqual(rows()[len(start):], [("IE00B4L5Y983", "ETF Un", "IE00B4L5Y983", 0.2), ("fonds_a", "Fonds A", "", None), ("fonds_a_2", "Fonds-A", "", None)])
+        self.assertEqual(self.conn.execute("SELECT price FROM prices WHERE asset='IE00B4L5Y983'").fetchone()[0], 10)
+
     def test_unreadable_terms_are_refused(self):
         self.op("addasset", name="Structuré", cls="Produits structurés", source="manual")
         ok = dict(nominal="1 000", underlying="", autocall="-0,5", coupon_month="0,8334", obs_every="", start="2026-01-01")
