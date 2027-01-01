@@ -1486,6 +1486,70 @@ DEFAULTS = {
 RATES_DATE = "2026-12-29"  # dernière vérification des valeurs "tax" et "limits" ci-dessus : à changer avec elles
 
 
+# Valeurs acceptées pour chaque réglage chiffré : (libellé, minimum, maximum, unité). « ans » : nombre entier ;
+# « année » : quatre chiffres.
+_PCT, _EUR = (0, 100, "%"), (0, 1e12, "€")
+_RATE, _YEAR = (-50, 50, "%"), (1900, 2200, "année")
+SETTING_RULES = {
+    "targets": {"contrib": ("Versement",) + _EUR, "band_abs": ("Écart en points", 0, 100, "points"), "band_rel": ("Écart relatif",) + _PCT,
+                "expenses": ("Dépenses par mois",) + _EUR, "cushion_months": ("Mois à garder", 0, 120, "mois"), "horizon": ("Année du besoin",) + _YEAR,
+                "line_max": ("Part par ligne",) + _PCT, "unlisted_max": ("Part du non coté",) + _PCT},
+    "projection": {"years": ("Horizon", 1, 50, "ans"), "inflation": ("Inflation",) + _RATE, "spread": ("Fourchette", 0, 50, "points"),
+                   "extra": ("Versement en plus",) + _EUR, "goal": ("Objectif",) + _EUR, "swr": ("Retrait annuel", 0.1, 100, "%"),
+                   "property_growth": ("Évolution des biens",) + _RATE, "retire_year": ("Année de départ",) + _YEAR,
+                   "retire_spend": ("Dépenses à la retraite",) + _EUR, "pension": ("Pension",) + _EUR, "pension_year": ("Pension à partir de",) + _YEAR,
+                   "retire_income": ("Autres revenus",) + _EUR, "retire_years": ("Durée à couvrir", 1, 60, "ans"),
+                   "retire_return": ("Rendement après le départ",) + _RATE},
+    "tax": {"ps": ("Prélèvements sociaux",) + _PCT, "ps_av": ("Prélèvements sociaux sur assurance-vie",) + _PCT,
+            "ps_immo": ("Prélèvements sociaux sur immobilier",) + _PCT, "pfu_ir": ("Impôt flat tax",) + _PCT,
+            "av_ir_8y": ("Impôt assurance-vie après 8 ans",) + _PCT, "av_ir_8y_high": ("Impôt assurance-vie au-delà du seuil",) + _PCT,
+            "av_premium_cap": ("Seuil du taux réduit",) + _EUR, "av_abatt": ("Abattement assurance-vie",) + _EUR,
+            "immo_ir": ("Impôt plus-value immobilière",) + _PCT, "tmi": ("Tranche marginale",) + _PCT},
+    "limits": {k: ("Plafond ou garantie",) + _EUR for k in DEFAULTS["limits"]},
+}
+
+
+def check_number(v, label, lo, hi, unit):
+    """Refuse un réglage chiffré illisible ou hors bornes. L'erreur est affichée telle quelle, sous le champ."""
+    try:
+        x = num(v)
+    except ValueError:
+        raise ValueError("%s : « %s » n'est pas un nombre, écris par exemple %s" % (label, str(v).strip()[:40], {"année": "2050", "ans": "20", "€": "1500"}.get(unit, "2,5")))
+    if unit == "année" and not (x == int(x) and lo <= x <= hi):
+        raise ValueError("%s : quatre chiffres, par exemple 2050" % label)
+    if x < 0 and lo == 0:
+        raise ValueError("%s : la valeur ne peut pas être négative" % label)
+    if not lo <= x <= hi:
+        if unit == "€":
+            raise ValueError("%s : montant trop élevé" % label)
+        raise ValueError(("%s : entre %g et %g %s" % (label, lo, hi, unit)).replace(".", ",").replace("-", "−"))
+    if unit == "ans" and x != int(x):
+        raise ValueError("%s : un nombre entier d'années" % label)
+
+
+def check_settings(key, value, old):
+    """Contrôle les valeurs qui changent (une ancienne valeur invalide ne bloque pas les autres réglages).
+    Champ vidé : retour à la valeur par défaut."""
+    for k, rule in SETTING_RULES[key].items():
+        if k not in value or value[k] == old.get(k):
+            continue
+        if value[k] is None or not str(value[k]).strip():
+            value[k] = DEFAULTS[key][k]
+        else:
+            check_number(value[k], *rule)
+    group, label, bounds = {"targets": ("targets", "Cible %s", _PCT), "projection": ("returns", "Rendement %s", _RATE)}.get(key, (None,) * 3)
+    if group and value.get(group) is not None:
+        if not isinstance(value[group], dict):
+            raise ValueError("réglage inconnu : %s" % group)
+        for c, v in list(value[group].items()):
+            if v == (old.get(group) or {}).get(c):
+                continue
+            if v is None or not str(v).strip():
+                del value[group][c]
+            else:
+                check_number(v, label % c, *bounds)
+
+
 def changed_only(key, value):
     """Réglages différents des valeurs par défaut : les autres suivront le barème d'une prochaine version de Cairn."""
     def same(v, dflt):
@@ -3891,6 +3955,7 @@ def apply_op(conn, d):
     elif t == "settings":  # réglages : allocation cible, hypothèses de projection, paramètres fiscaux
         if d.get("key") not in DEFAULTS or not isinstance(d.get("value"), dict):
             raise ValueError("réglage inconnu : %s" % d.get("key"))
+        check_settings(d["key"], d["value"], settings(conn)[d["key"]])
         if d["key"] == "limits":  # champ vidé : retour à la valeur par défaut
             for k, v in d["value"].items():
                 d["value"][k] = _pos({k: v}, k, "plafond ou garantie") or None

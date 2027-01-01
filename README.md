@@ -143,7 +143,7 @@ Sans décision, rien n'est modifié et le cours est vérifié de nouveau à la p
 
 ## Objectifs : allocation, projection, fiscalité
 
-Quatre pages : Allocation, Repères, Projection et Fiscalité. Leurs réglages sont enregistrés dans la base (table `meta`, clés `settings:*`), donc inclus dans les exports.
+Quatre pages : Allocation, Repères, Projection et Fiscalité. Leurs réglages sont enregistrés dans la base (table `meta`, clés `settings:*`), donc inclus dans les exports. Une valeur illisible ou hors bornes est refusée, avec la raison sous le champ.
 
 - **Allocation** : deux petits cairns à la même échelle, aujourd'hui et ta cible, puis une jauge par classe. Tu fixes tes pourcentages cibles par classe d'actifs, à la main ou en partant d'un profil type (prudent, équilibré, dynamique). Une classe sans cible (un livret de précaution, par exemple) est laissée de côté. Un total supérieur à 100 % est signalé et n'est pas enregistré. Cairn affiche l'écart en euros. Les versements récurrents, déjà fléchés, sont ventilés par classe d'après leurs supports et comparés à la cible. Pour un versement ponctuel, saisis un montant : Cairn le répartit sans rien vendre, les classes les plus en retard d'abord, puis selon les cibles.
 - **Repères** : des règles courantes, pas des conseils. Un point « À traiter » ouvre directement le repère concerné.

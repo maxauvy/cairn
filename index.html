@@ -41,10 +41,7 @@ body{margin:0;min-height:100vh;overflow-x:clip;font:14px/1.5 var(--sans);backgro
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 /* ---------- en-tête ---------- */
-header{position:sticky;top:0;z-index:5}
-/* le contenu qui défile s'efface sous l'en-tête, sans trait ni aplat */
-header::before{content:"";position:absolute;inset:0 0 -18px;background:var(--bg);-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);pointer-events:none;transition:opacity .2s}
-header.top::before{opacity:0}
+header{z-index:5}
 .bar{position:relative;max-width:1240px;margin:0 auto;padding:18px 32px 14px;display:flex;align-items:center;gap:12px 24px}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
 .brand svg{display:block}
@@ -246,7 +243,9 @@ td select{padding:5px 7px}
 .much .fld input{width:120px;text-align:right;font-size:20px;font-weight:500}
 input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;padding:0;border:0;background:none;accent-color:var(--acc);cursor:pointer}
 #aNote.bad{padding:10px 14px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn);font-weight:500}
-[data-tg][aria-invalid=true]{border-color:var(--neg,var(--warn))}
+input[aria-invalid=true]{border-color:var(--neg)}
+small.ferr{display:block;max-width:44ch;font-size:13px;line-height:1.4;font-weight:400;color:var(--neg);white-space:normal;text-align:left}.much .ferr{grid-column:1/-1}
+.hyp:has(.ferr),.row:has(.ferr){align-items:start}#aOff li:has(.ferr){flex-wrap:wrap}#aOff .ferr{flex:0 0 100%;color:var(--neg);max-width:none;text-align:right}
 .key i.sw{width:12px;height:8px;border:0;border-radius:2px;background:var(--acc);vertical-align:0}.key i.sw.t{background:var(--neg)}
 #tTax td small,#tWd td small,#tProj td small,#t_perf td small{display:block;font-size:12px;color:var(--mut)}
 tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
@@ -437,7 +436,6 @@ dialog .row:last-of-type{margin:20px 0 0}
   :root{--side:264px}
   .page{margin-left:var(--side)}
   header{position:fixed;inset:0 auto 0 0;width:var(--side);overflow-y:auto;scrollbar-width:thin}
-  header::before{display:none}
   .bar{flex-direction:column;align-items:stretch;gap:18px;min-height:100%;padding:22px 16px}
   .brand{padding:0 12px}.eye{position:absolute;top:12px;right:12px}#bHide{right:54px}
   .actions{flex-direction:column;margin:0}.actions .btn{min-height:44px}
@@ -457,7 +455,7 @@ dialog .row:last-of-type{margin:20px 0 0}
 @media(min-width:1181px){#status .nar{display:none}}
 /* fenêtre étroite : la navigation passe dessous et défile */
 @media(max-width:1180px){
-  header{position:static}.bar{flex-wrap:wrap}
+  .bar{flex-wrap:wrap}
   #nav{order:3;flex:1 0 100%;min-width:0}.actions{flex-direction:row-reverse}
 }
 @media(max-width:860px){.bar{padding:12px 16px}}
@@ -543,7 +541,7 @@ dialog .row:last-of-type{margin:20px 0 0}
 </style>
 </head>
 <body>
-<header class="top">
+<header>
   <div class="bar">
     <a class="brand" href="#over" aria-label="Cairn, ensemble">
       <svg width="30" height="30" viewBox="0 0 96 96" aria-hidden="true"><path fill="var(--acc)" d="M7 73.5C6.5 63.5 21 57.6 43 56.8C66 56 88.6 61 89 72.6C89.3 83.6 73 88 48 88C23.5 88 7.5 85 7 73.5Z"/><path fill="var(--acc)" d="M25.5 45.6C24.4 37.6 36.5 33 53.5 31.6C70.5 30.2 80.6 34.4 80.8 42C81 50 69 53.2 52.6 54C36.6 54.8 26.6 53.6 25.5 45.6Z"/><path fill="#C98A35" d="M31.6 20.8C30.4 13.4 37.6 8.4 47.4 8C56.8 7.6 63.4 11.6 62.8 18.4C62.2 25.4 54.4 28.2 45.8 28.6C37.6 29 32.6 27.4 31.6 20.8Z"/></svg>
@@ -825,13 +823,46 @@ const COL=["#2D6A5C","#B08A4E","#4F6D8A","#A9573B","#7C8B5A","#8A7FA0","#9AA4A2"
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 let O=null,A=null,cur=null;
 
-async function api(path,body){const r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
+async function api(path,body){let r;
+  try{r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})}
+  catch(e){throw Object.assign(new Error("Cairn ne répond pas. Relance-le dans un terminal (./cairn serve), puis réessaie."),{net:true})}
   const j=await r.json();if(j.ok===false)throw new Error(j.error);return j}
 /* popover : affiché dans la couche supérieure du navigateur, donc au-dessus d'un dialogue ouvert et de son voile flou ;
    le masquer puis le rouvrir le replace devant un dialogue ouvert entre-temps. */
 function toast(m){const t=$("#toast"),pop=!!t.showPopover,hide=()=>{if(pop&&t.matches(":popover-open"))t.hidePopover();t.style.display="none"};
   hide();t.textContent=m;t.style.display="block";if(pop)t.showPopover();clearTimeout(toast.h);toast.h=setTimeout(hide,4500)}
-async function load(){O=await api("/api/overview");A=await api("/api/assets");render();if(J&&J.result)renderJob()}
+async function load(){O=await api("/api/overview");A=await api("/api/assets");const back=keepFocus();render();if(J&&J.result)renderJob();back();staleErr()}
+/* L'affichage est reconstruit après chaque enregistrement : le focus du clavier revient sur le même contrôle, retrouvé
+   par son id ou ses data-*, sinon par sa place sous le premier parent qui en a. S'il n'existe plus (versement supprimé,
+   annulation consommée), il va au titre de la page. Un texte tapé entre-temps dans un autre champ est gardé. */
+let SENT={};
+function focusKey(e){
+  let p=e,path="";
+  for(;p&&p!=document.body;p=p.parentElement){
+    const own=p.id?"#"+CSS.escape(p.id):[...p.attributes].filter(a=>a.name.startsWith("data-")).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join("");
+    if(own){const q=(p.id?"":p.localName)+own+path;return{q,n:[...document.querySelectorAll(q)].indexOf(e)}}
+    path=`>${p.localName}:nth-child(${[...p.parentElement.children].indexOf(p)+1})`+path}
+  return null}
+function keepFocus(){
+  const e=document.activeElement;if(!e||e==document.body)return()=>{};
+  const k=focusKey(e),text=e.localName=="input"&&/^(text|search)$/.test(e.type),v=e.value,
+    typed=text&&v!=e.defaultValue&&!(SENT.e==e&&SENT.v==v),at=text?[e.selectionStart,e.selectionEnd]:null;
+  return()=>{
+    if(e.isConnected&&document.activeElement==e)return;
+    const n=k&&document.querySelectorAll(k.q)[k.n],now=document.activeElement;
+    if(now&&now!=document.body&&now!=n)return;
+    if(n){n.focus({preventScroll:true});
+      if(typed){n.value=v;n.addEventListener("blur",()=>{if(n.value==v)n.dispatchEvent(new Event("change"))},{once:true})}
+      if(at&&n.type==e.type)n.setSelectionRange(...at);
+      if(document.activeElement==n)return}
+    const h=document.querySelector("main>section:not(.hide) h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}}
+/* Valeur refusée : elle reste dans le champ, avec la raison dessous (sans le nom du champ, déjà affiché), jusqu'à la prochaine frappe. */
+function fieldErr(i,m){
+  clearErr(i);const s=document.createElement("small");s.className="ferr";s.textContent=m.replace(/^.*? : (.)/,(_,c)=>c.toUpperCase());i.ferr=s;s.of=i;s.v=i.value;i.setAttribute("aria-invalid","true");
+  const l=i.closest("label")||i.closest("li");if(l)l.append(s);else(i.closest(".fld")||i).after(s);
+  i.addEventListener("input",()=>clearErr(i),{once:true})}
+function clearErr(i){if(i.ferr){i.ferr.remove();i.ferr=null;i.removeAttribute("aria-invalid")}}
+function staleErr(){document.querySelectorAll(".ferr").forEach(s=>{if(s.of.value!=s.v)clearErr(s.of)})}
 /* Champ enregistré à la volée. Une date n'est enregistrée qu'en quittant le champ ou avec Entrée :
    le navigateur la juge complète dès le premier chiffre de l'année (0002), et l'enregistrement redessine la page. */
 function onEdit(i,save){
@@ -843,7 +874,13 @@ function onEdit(i,save){
   i.onchange=null;i.onblur=go;i.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();go()}};
 }
 function undoOp(){if(confirm(`Annuler la dernière opération ?\n\n${hid(O.undo.label)}`))op({type:"undo",id:O.undo.id},"Annulé : "+hid(O.undo.label))}
-async function op(d,msg){try{await api("/api/op",d);toast(msg||"Enregistré");await load()}catch(e){toast("Erreur : "+e.message)}}
+/* i : champ à marquer si la valeur est refusée. Rend true si l'opération est enregistrée. */
+async function op(d,msg,i){
+  const e=document.activeElement;SENT={e,v:e&&e.value};
+  try{await api("/api/op",d)}catch(x){if(i&&!x.net)fieldErr(i,x.message);toast((i&&!x.net?"Non enregistré. ":"Erreur : ")+x.message);return false}
+  toast(msg||"Enregistré");
+  try{await load()}catch(x){toast("Enregistré, mais l'affichage n'a pas pu être mis à jour : recharge la page")}
+  return true}
 
 /* Envoi depuis le dialogue : il ne se ferme qu'une fois l'opération acceptée, pour ne pas perdre la saisie. */
 async function sendDlg(b,d,msg){
@@ -1662,7 +1699,7 @@ function rec(){
 const CLASSES=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Compte à terme","Produits structurés","Tontine"];
 const pc0=x=>x==null?"—":(x*100).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %";
 const fr=x=>String(x??"").replace(".",",");
-function saveSetting(key,patch,msg){const v=Object.assign({},O.settings[key],patch);return op({type:"settings",key,value:v},msg||"Réglage enregistré")}
+function saveSetting(key,patch,msg,i){const v=Object.assign({},O.settings[key],patch);return op({type:"settings",key,value:v},msg||"Réglage enregistré",i)}
 
 /* Couleur d'une classe, d'après son rang par valeur. */
 
@@ -1713,7 +1750,7 @@ const tgOver=t=>tgSum(t)>100.05;
 function tgCheck(t){
   const s=tgSum(t),over=tgOver(t),low=s>0&&s<99.95,f=x=>fr(Math.round(x*100)/100),n=$("#aNote");
   $("#aSum").innerHTML=`<b class="${over?"neg":""}">${f(s)} %</b>`;
-  document.querySelectorAll("[data-tg]").forEach(i=>i.setAttribute("aria-invalid",over&&num0(i.value)>0));
+  document.querySelectorAll("[data-tg]").forEach(i=>i.setAttribute("aria-invalid",!!i.ferr||over&&num0(i.value)>0));
   n.classList.toggle("bad",over||low);
   n.textContent=over?`Le total des cibles atteint ${f(s)} % : retire ${f(s-100)} point${s-100>=2?"s":""}. Les cibles ne sont pas enregistrées tant que le total dépasse 100 %.`:
     low?`Le total des cibles est de ${f(s)} % : il manque ${f(100-s)} point${100-s>=2?"s":""}. En attendant, les cibles sont ramenées à 100 % en gardant leurs proportions.`:
@@ -1735,12 +1772,12 @@ function allocTab(){
   $("#aOffW").classList.toggle("hide",!off.length);$("#aOffW").classList.toggle("first",!al);$("#aOffH").textContent=al?"Classes sans cible":"Tes classes";
   $("#aOff").innerHTML=off.map(c=>`<li><span><b class="${val(c)>.5?"":"mut"}">${E(c)}</b>${val(c)>.5?`<small>${eur(val(c),0)}</small>`:""}</span><span class="to">${inp(c)} %</span></li>`).join("");
   tgCheck(tg);$("#aTot").classList.toggle("hide",!al&&!tgSum(tg));
-  const save=()=>saveSetting("targets",{contrib:$("#aAmt").value.trim()||null});
+  const save=()=>saveSetting("targets",{contrib:$("#aAmt").value.trim()||null},"",$("#aAmt"));
   $("#aAmt").value=S.contrib==null||S.contrib===""?"":fr(S.contrib);$("#aAmt").onchange=save;slider($("#aRng"),$("#aAmt"),10000,save);
   allocViz(al);schedViz();repTab();
   document.querySelectorAll("[data-tg]").forEach(i=>{i.oninput=()=>tgCheck(tgRead());if(i.dataset.tg==was)i.focus({preventScroll:true});
     i.onchange=()=>{const t=tgRead();if(tgOver(t)){tgDraft=t;toast("Cibles non enregistrées : le total dépasse 100 %");return}
-      tgDraft=null;saveSetting("targets",{targets:t},"Cibles enregistrées")}});
+      tgDraft=null;saveSetting("targets",{targets:t},"Cibles enregistrées",[...document.querySelectorAll("[data-tg]")].find(x=>x.ferr)||i)}}); /* les cibles partent ensemble : l'erreur reste sous celle qui bloque */
   document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{
     if(b.classList.contains("on"))return;
     const has=Object.values(S.targets||{}).some(v=>num0(v)>0);
@@ -1809,13 +1846,13 @@ function repTab(){
     `<p class="mut">Par personne et par établissement : ${lim("g_depots")} pour les dépôts (comptes, livrets, comptes à terme, espèces d'un PEA ou d'un compte-titres tenu par une banque), ${lim("g_livrets")} de plus pour Livret A, LDDS et LEP ensemble, ${lim("g_fgap")} pour les contrats d'un même assureur (assurance-vie, PER assurantiel, tontine). Un compte joint ou un contrat co-souscrit se partage à parts égales, sauf autre répartition saisie dans la fiche du compte : chaque moitié s'ajoute aux autres comptes de chacun chez le même établissement, et chacun a son propre plafond. Les titres (${lim("g_titres")}) ne sont garantis que s'ils ne peuvent pas être restitués : ils restent normalement à leur propriétaire. SCPI et non coté ne sont pas couverts.</p>
     ${GA.missing.length?`<p class="mut">Sans établissement saisi, chaque compte est compté seul : renseigne-le dans la fiche du compte pour additionner les comptes d'une même banque ou d'un même assureur (${E(GA.missing.join(", "))}).</p>`:""}`);
   const keep=v=>{v=v.trim();return v===""?null:v};
-  $("#aLM").onchange=e=>saveSetting("targets",{line_max:keep(e.target.value)??0},"Repère enregistré");
-  $("#aUM").onchange=e=>saveSetting("targets",{unlisted_max:keep(e.target.value)??0},"Repère enregistré");
-  $("#aExp").onchange=e=>saveSetting("targets",{expenses:keep(e.target.value)||0},"Dépenses enregistrées");
-  $("#aKeep").onchange=e=>saveSetting("targets",{cushion_months:keep(e.target.value)},"Repère enregistré");
-  $("#aHzY").onchange=e=>saveSetting("targets",{horizon:keep(e.target.value)},"Horizon enregistré");
-  $("#aBA").onchange=e=>saveSetting("targets",{band_abs:keep(e.target.value)??0},"Seuil enregistré");
-  $("#aBR").onchange=e=>saveSetting("targets",{band_rel:keep(e.target.value)??0},"Seuil enregistré");
+  $("#aLM").onchange=e=>saveSetting("targets",{line_max:keep(e.target.value)??0},"Repère enregistré",e.target);
+  $("#aUM").onchange=e=>saveSetting("targets",{unlisted_max:keep(e.target.value)??0},"Repère enregistré",e.target);
+  $("#aExp").onchange=e=>saveSetting("targets",{expenses:keep(e.target.value)||0},"Dépenses enregistrées",e.target);
+  $("#aKeep").onchange=e=>saveSetting("targets",{cushion_months:keep(e.target.value)},"Repère enregistré",e.target);
+  $("#aHzY").onchange=e=>saveSetting("targets",{horizon:keep(e.target.value)},"Horizon enregistré",e.target);
+  $("#aBA").onchange=e=>saveSetting("targets",{band_abs:keep(e.target.value)??0},"Seuil enregistré",e.target);
+  $("#aBR").onchange=e=>saveSetting("targets",{band_rel:keep(e.target.value)??0},"Seuil enregistré",e.target);
 }
 
 /* Hypothèses de projection : enregistrées pendant la frappe, après une courte pause (si la valeur est un nombre
@@ -1824,7 +1861,9 @@ function repTab(){
 let projQ=Promise.resolve();
 function projSave(k,i,get){
   projQ=projQ.then(()=>{const v=get(i);if(JSON.stringify(v)===JSON.stringify(O.settings.projection[k]))return;
-    return saveSetting("projection",{[k]:v},"Hypothèses enregistrées, projection recalculée")});
+    return saveSetting("projection",{[k]:v},"Hypothèses enregistrées, projection recalculée",i).then(ok=>{
+      /* champ vidé : il montre la valeur par défaut, rétablie par le serveur */
+      if(ok&&i.isConnected&&i.type=="text"&&!i.value&&i!=document.activeElement){const d=i.dataset.ret?O.settings.projection.returns[i.dataset.ret]:O.settings.projection[k];if(num0(d))i.value=fr(d)}})});
   return projQ;
 }
 function projField(i,k,get){
@@ -1858,7 +1897,8 @@ function projTab(){
   }
   [["#pY","years"],["#pI","inflation"],["#pS","spread"],["#pG","goal"],["#pSW","swr"]].forEach(([s,k])=>$(s)&&projField($(s),k,i=>i.value));
   projField($("#pE"),"extra",i=>i.value.trim()||"0");
-  if($("#pGR"))projField($("#pGR"),"goal_real",i=>i.checked);$("#pGM").onchange=e=>{e.target.blur();projSave("goal_mode",e.target,i=>i.value)};projField($("#pRI"),"reinvest",i=>i.value);
+  if($("#pGR"))projField($("#pGR"),"goal_real",i=>i.checked);/* le champ suivant dépend de ce choix : le formulaire est reconstruit, puis le focus revient */
+  $("#pGM").onchange=async e=>{e.target.blur();await projSave("goal_mode",e.target,i=>i.value);if(document.activeElement==document.body)$("#pGM").focus({preventScroll:true})};projField($("#pRI"),"reinvest",i=>i.value);
   document.querySelectorAll("[data-ret]").forEach(i=>projField(i,"returns",i=>Object.assign({},O.settings.projection.returns,{[i.dataset.ret]:i.value})));
   let h="<thead><tr><th>Année</th><th>Apporté</th><th>Projection</th><th>Euros d'auj.</th></tr></thead>";
   P.points.forEach((p,i)=>{if(i%5&&i!=P.points.length-1)return;h+=`<tr><td>${p.year}</td><td class="mut">${eur(p.contributed,0)}</td><td><b>${eur(p.nominal,0)}</b><small>${kfmt(p.low)} – ${kfmt(p.high)}</small></td><td>${eur(p.real,0)}</td></tr>`});
@@ -1887,7 +1927,7 @@ function retTab(){
       i("rtP","Pension nette par mois (€)",num0(S.pension)?fr(S.pension):"","0")+i("rtPY","Pension à partir de",S.pension_year||"","le départ")+i("rtO","Autres revenus nets par mois (€)",num0(S.retire_income)?fr(S.retire_income):"","0")+i("rtN","Durée à couvrir (ans)",fr(S.retire_years))+i("rtR","Rendement après le départ (%)",fr(S.retire_return))}
   [["rtY","retire_year"],["rtE","retire_spend"],["rtP","pension"],["rtPY","pension_year"],["rtO","retire_income"],["rtN","retire_years"],["rtR","retire_return"]].forEach(([id,k])=>{const e=$("#"+id);
     if(k.endsWith("_year")){e.oninput=()=>{clearTimeout(e.t);if(/^\d{4}$/.test(e.value.trim()))e.t=setTimeout(()=>projSave(k,e,i=>i.value.trim()),500)};
-      e.onchange=()=>{clearTimeout(e.t);const v=e.value.trim();if(v&&!/^\d{4}$/.test(v)){toast("Année : quatre chiffres, par exemple 2050");return}projSave(k,e,i=>i.value.trim())}}
+      e.onchange=()=>{clearTimeout(e.t);projSave(k,e,i=>i.value.trim())}}
     else projField(e,k,i=>i.value.trim())});
   $("#rtBody").classList.toggle("hide",!R);
   if(!R){$("#rtTot").innerHTML=`<div class="parts">Saisis une année de départ pour lancer la simulation.</div>`;$("#rtNote").textContent="";return}
@@ -2007,9 +2047,9 @@ function taxTab(){
   $("#xRates").innerHTML=Object.entries(rates).map(([k,l])=>`<label>${l}<input data-x="${k}" value="${fr(S[k])}" inputmode="decimal"></label>`).join("");
   $("#xCopy").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
   $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"});
-  document.querySelectorAll("[data-x]").forEach(i=>{i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value});if(i.dataset.x==was)i.focus({preventScroll:true})});
+  document.querySelectorAll("[data-x]").forEach(i=>{i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value},"",i);if(i.dataset.x==was)i.focus({preventScroll:true})});
   $("#xLim").innerHTML=Object.entries(LIMITS).map(([k,l])=>`<label>${l}<input data-lim="${k}" value="${fr(O.settings.limits[k])}" inputmode="decimal"></label>`).join("");
-  document.querySelectorAll("[data-lim]").forEach(i=>{i.onchange=async()=>{await saveSetting("limits",{[i.dataset.lim]:i.value.trim()});if(i.isConnected)i.value=fr(O.settings.limits[i.dataset.lim])};if(i.dataset.lim==wasL)i.focus({preventScroll:true})});
+  document.querySelectorAll("[data-lim]").forEach(i=>{i.onchange=()=>saveSetting("limits",{[i.dataset.lim]:i.value.trim()},"",i);if(i.dataset.lim==wasL)i.focus({preventScroll:true})});
   const R=O.rates;
   $("#xChk").innerHTML=`<p class="${R.due?"warn":"mut"}">Barème vérifié le ${fdate(R.checked)}. ${R.due=="year"?`L'année a changé : compare ces valeurs aux <a href="#guide">sources du guide</a>, corrige-les si besoin, puis confirme.`:R.due?`Taux et plafonds des livrets réglementés ont pu changer le ${fdate(R.change)}.`:"Cairn te le rappellera au 1<sup>er</sup> janvier, et aux révisions du Livret A (1<sup>er</sup> février et 1<sup>er</sup> août) si tu en as un."} Le rendement des livrets se règle dans <a href="#proj" onclick="tab('proj');scrollTo(0,0);return false">Projection</a>.</p><button class="btn ${R.due?"p":""}" id="xOk">C'est vérifié</button>`;
   const ga=$('#xChk [href="#guide"]');if(ga)ga.onclick=e=>{e.preventDefault();$("#guide").scrollIntoView({behavior:calm()?"auto":"smooth"})};
@@ -2262,7 +2302,7 @@ function netCard(){
   $("#nChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-size="12.5" fill="var(--mut)" role="img" aria-label="Patrimoine net : ${eur(w.net,0)} aujourd'hui, ${eur(last.net,0)} en ${last.year}">${g}</svg>`;
   $("#nKey").innerHTML=S.map(([k,l,c,d])=>`<span><i style="border-color:${c};${d?"border-top-style:dashed":""}"></i>${l.toLowerCase()}</span>`).join("");
   if(document.activeElement!=$("#nG"))$("#nG").value=fr(O.settings.projection.property_growth);
-  $("#nG").onchange=e=>saveSetting("projection",{property_growth:e.target.value});
+  $("#nG").onchange=e=>saveSetting("projection",{property_growth:e.target.value},"",e.target);
   $("#tNet").innerHTML=`<tr><th>Année</th><th>Placements</th><th>Immobilier</th><th>Crédits restants</th><th>Patrimoine net</th><th>Euros d'auj.</th></tr>`+P.filter((p,i)=>i%5==0||i==P.length-1).map(p=>`<tr><td>${p.year}</td><td class="mut">${eur(p.placements,0)}</td><td class="mut">${eur(p.property,0)}</td><td class="mut">${p.debt>.5?"−"+eur(p.debt,0):"0 €"}</td><td><b>${eur(p.net,0)}</b></td><td>${eur(p.net_real,0)}</td></tr>`).join("");
 }
 
@@ -2349,7 +2389,7 @@ $("#bSet").onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.pr
 $(".brand").onclick=e=>{e.preventDefault();tab("over");scrollTo(0,0)};
 const navEdge=()=>{const n=$("#nav"),x=n.scrollLeft,m=n.scrollWidth-n.clientWidth;n.classList.toggle("l",!SIDE.matches&&x>4);n.classList.toggle("r",!SIDE.matches&&x<m-4)};
 $("#nav").addEventListener("scroll",navEdge,{passive:true});addEventListener("resize",navEdge);document.fonts.ready.then(navEdge);navEdge();
-const topbar=()=>$("header").classList.toggle("top",scrollY<8);addEventListener("scroll",topbar,{passive:true});topbar();
+
 route();
 $("#bAdd").onclick=()=>opDialog("deposit");
 /* ---------- recherche (⌘K) : pages, comptes, actifs, biens, actions, et phrases comme « versement 200 pea » ---------- */
@@ -2411,6 +2451,7 @@ const MAC=/Mac|iPhone|iPad/.test(navigator.platform);$("#bFind kbd").textContent
 addEventListener("keydown",e=>{if((MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=="k"){e.preventDefault();$("#find").open?$("#find").close():findOpen()}});
 /* ---------- actualisation : tâche de fond côté serveur, suivie ici ---------- */
 let J=null,jobT=null;
+let JX=null,jobMiss=0; /* JX : lancement en attente ({wait}) ou échec ({title,msg}) ; il prime sur la dernière actualisation connue */
 function jobOpen(){expClose(false);const d=$("#job");d.classList.add("open");renderJob();if(!J)poll();$("#jobX").focus()}
 function jobClose(){$("#job").classList.remove("open");$("#bRefresh").focus()}
 const pl=(n,w)=>`${n} ${w}${n>1?"s":""}`;
@@ -2450,12 +2491,17 @@ function jobPile(){
   top.querySelector(".now").textContent=J.total&&J.done==J.total?"Derniers calculs":J.current||"";
 }
 function renderJob(){
-  const b=$("#bRefresh"),run=J&&J.running;
+  const b=$("#bRefresh"),run=!JX&&J&&J.running;
   b.innerHTML=run?`<span class="spin" aria-hidden="true"></span>Actualisation${J.total?` ${J.done}/${J.total}`:"…"}`:'Actualiser<span class="lg"> les cours</span>';
   b.title=run?"Voir la progression":"";
   if(!$("#job").classList.contains("open"))return;
   const foot=$("#jobFoot"),sub=t=>{const e=$("#jobSub");if(e.textContent!=t)e.textContent=t},none=!J||!J.id;
-  $("#jobLogD").hidden=none;
+  $("#jobLogD").hidden=none||!!JX;
+  if(JX){
+    const last=J&&J.finished&&!J.error?`<p>Dernière mise à jour réussie : ${J.finished.slice(0,10)==O?.today?"aujourd'hui":"le "+fdate(J.finished.slice(0,10))} à ${J.finished.slice(11,16)}.</p>`:"";
+    sub(JX.wait?"Lancement…":"Échec");$("#jobTop").innerHTML="";$("#jobRows").innerHTML="";
+    $("#jobRecap").innerHTML=JX.wait?"":`<div class="recap"><article><h3>${JX.title}</h3><p>${txt(JX.msg)}</p>${last}</article></div>`;
+    foot.innerHTML=JX.wait?"":`<div><button class="btn p" onclick="startJob()">Réessayer</button></div>`;return}
   if(none){
     sub("Aucune depuis le lancement de Cairn");$("#jobTop").innerHTML="";$("#jobRows").innerHTML="";
     $("#jobRecap").innerHTML=`<p>Cairn cherche le cours de chaque actif par son ISIN, ajoute les versements programmés arrivés à échéance, puis enregistre la valeur du jour.</p>`;
@@ -2513,15 +2559,27 @@ async function decideGo(asset){
   J=await api("/api/refresh");renderJob();
 }
 document.addEventListener("click",e=>{const b=e.target.closest("[data-dc]");if(b)decideGo(b.dataset.dc)});
+function jobFail(title,msg){JX={title,msg};renderJob();if(!$("#job").classList.contains("open"))toast(title+". "+msg)}
 async function poll(){
   clearTimeout(jobT);
-  try{const was=J&&J.running;J=await api("/api/refresh");renderJob();
-    if(J.running)jobT=setTimeout(poll,600);
-    else if(was){$("#job .dbody").scrollTop=0;if(!$("#job").classList.contains("open"))toast(J.error?"Mise à jour interrompue : "+J.error:summary(J.result));await load()}}
-  catch(e){jobT=setTimeout(poll,2000)}
+  const was=J&&J.running;let j;
+  try{j=await api("/api/refresh")}
+  catch(e){
+    /* trois essais manqués pendant une actualisation : on le dit, et on continue d'essayer */
+    if(++jobMiss==3&&was)jobFail("Contact perdu pendant la mise à jour",e.message);
+    jobT=setTimeout(poll,2000);return}
+  jobMiss=0;J=j;JX=null;
+  if(J.running){renderJob();jobT=setTimeout(poll,600);return}
+  if(was&&!J.id)jobFail("La mise à jour a été interrompue","Cairn a redémarré avant la fin. Relance la mise à jour des cours.");
+  else{renderJob();if(was){$("#job .dbody").scrollTop=0;if(!$("#job").classList.contains("open"))toast(J.error?"Mise à jour interrompue : "+J.error:summary(J.result))}}
+  if(was)try{await load()}catch(e){toast("L'affichage n'a pas pu être mis à jour : recharge la page")}
 }
-async function startJob(){expClose(false);$("#job").classList.add("open");try{J=await api("/api/refresh",{});renderJob();poll()}catch(e){toast("Erreur : "+e.message)}}
-$("#bRefresh").onclick=()=>J&&J.running?jobOpen():startJob();
+async function startJob(){
+  clearTimeout(jobT);expClose(false);$("#job").classList.add("open");JX={wait:true};renderJob();
+  try{J=await api("/api/refresh",{});JX=null;jobMiss=0;renderJob();poll()}
+  catch(e){jobFail("La mise à jour n'a pas démarré",e.message)}
+  if(document.activeElement==document.body)$("#jobX").focus()}
+$("#bRefresh").onclick=()=>J&&J.running&&!JX?jobOpen():startJob();
 $("#jobX").onclick=jobClose;
 addEventListener("keydown",e=>{if(e.key=="Escape"&&$("#job").classList.contains("open")&&!$("#dlg").open)jobClose()});
 addEventListener("keydown",e=>{if(e.key=="Escape"&&$("#exp").classList.contains("open")&&!$("#dlg").open&&!$("#find").open)expClose()});
