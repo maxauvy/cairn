@@ -1786,7 +1786,11 @@ class Retraite(unittest.TestCase):
 
     def test_invalid_settings(self):
         for k in (dict(retire_years="abc"), dict(retire_years=0), dict(retire_return=-150, spread=5), dict(retire_year=9999), dict(retire_year=1990), dict(pension=-10), dict(pension=10, pension_year=9999), dict(pension=10, pension_year=1990)):
-            r = self.ret(retire_spend=1000, **k)
+            # refusées à la saisie, ces valeurs peuvent rester d'une ancienne version : le calcul doit les supporter
+            v = dict(inflation=0, spread=0, retire_return=0, retire_year=2026, retire_spend=1000, returns={"Livrets": 0, "Espèces": 0})
+            self.conn.execute("INSERT OR REPLACE INTO meta VALUES('settings:projection',?)", (json.dumps(dict(v, **k)),))
+            self.conn.commit()
+            r = self.c.build(self.conn)["retirement"]
             json.dumps(r, allow_nan=False)
             self.assertLessEqual(r["months"], 600)
 
@@ -2105,6 +2109,57 @@ class Bareme(unittest.TestCase):
         for bad in ("abc", "-1"):
             with self.assertRaises(ValueError):
                 self.set("limits", livretA=bad)
+
+    def test_settings_refused(self):
+        bad = [("projection", dict(years="abc"), "Horizon : « abc » n'est pas un nombre"), ("projection", dict(years=-5), "Horizon : entre 1 et 50 ans"),
+               ("projection", dict(years="2,5"), "entier"), ("projection", dict(inflation="1e999"), "Inflation"), ("projection", dict(swr=0), "entre 0,1 et 100 %"),
+               ("projection", dict(retire_year="50"), "quatre chiffres"), ("projection", dict(extra=-1), "négative"), ("projection", dict(goal=True), "nombre"),
+               ("projection", dict(returns={"Actions": "x"}), "Rendement Actions"), ("projection", dict(returns=3), "inconnu"),
+               ("targets", dict(targets={"Actions": "abc"}), "Cible Actions"), ("targets", dict(targets={"Actions": -5}), "négative"),
+               ("targets", dict(horizon="bientôt"), "par exemple 2050"), ("targets", dict(line_max=150), "entre 0 et 100 %"),
+               ("tax", dict(ps="beaucoup"), "Prélèvements sociaux"), ("tax", dict(pfu_ir=101), "entre 0 et 100 %"), ("limits", dict(pea="abc"), "Plafond")]
+        for key, v, msg in bad:
+            before = self.c.settings(self.conn)
+            with self.subTest(v=v), self.assertRaisesRegex(ValueError, msg):
+                self.set(key, **v)
+            self.assertEqual(self.c.settings(self.conn), before)
+
+    def test_settings_accepted(self):
+        self.set("projection", years="25", inflation="-0,5", extra="1 250,50", retire_year="2050", returns={"Actions": "-2"})
+        self.set("targets", contrib=None, horizon="2040", targets={"Actions": "60", "Fonds euros": 40})
+        p = self.c.build(self.conn)["settings"]["projection"]
+        self.assertEqual((p["years"], p["extra"], p["returns"]["Actions"]), ("25", "1 250,50", "-2"))
+        # champ vidé : valeur par défaut
+        self.set("projection", years="", inflation=" ", retire_year="", returns={"Actions": ""})
+        p = self.c.settings(self.conn)["projection"]
+        self.assertEqual((p["years"], p["inflation"], p["retire_year"], p["returns"]["Actions"]), (20, 2.0, None, 5.0))
+        self.set("tax", ps="")
+        self.assertEqual(self.c.settings(self.conn)["tax"]["ps"], 18.6)
+
+    def test_refused_field_is_named(self):
+        self.op("addaccount", name="PEA", kind="PEA", avail="Disponible", opened="2020-01-01")
+        loan = dict(name="Prêt", rate=1, payment=500, end="2040-01-01")
+        bad = [("deposit", dict(account="pea", amount="12x"), "amount", None, "« 12x » n'est pas un nombre"),
+               ("withdrawal", dict(account="pea", amount=50), "amount", None, "retrait trop grand"),
+               ("income", dict(account="pea", amount=5, date="2030-01-01"), "date", None, "futur"),
+               ("statement", dict(account="pea", positions=[dict(asset="fonds", qty="abc")]), "qty", "fonds", "« abc »"),
+               ("editaccount", dict(account="pea", fee=-1), "fee", None, "la valeur ne peut pas être négative"),
+               ("editaccount", dict(account="pea", fee=30), "fee", None, "20 au plus"),
+               ("addrecurring", dict(account="pea", amount=0, day=1, next_due="2027-02-01"), "amount", None, "supérieure à zéro"),
+               ("addrecurring", dict(account="pea", amount=5, day=32, next_due="2027-02-01"), "day", None, "entre 1 et 31"),
+               ("saveloan", dict(loan, rate="x"), "rate", None, "« x » n'est pas un nombre"),
+               ("saveloan", dict(loan, steps=[{}, {"from": "2030-01-01", "payment": ""}]), "steps.payment", 1, "à renseigner")]
+        for t, d, field, item, why in bad:
+            with self.subTest(t=t, d=d), self.assertRaises(self.c.FieldError) as e:
+                self.op(t, **d)
+            self.assertEqual((e.exception.field, e.exception.item), (field, item))
+            self.assertIn(why, e.exception.short)
+
+    def test_old_invalid_setting_does_not_block(self):
+        self.conn.execute("INSERT OR REPLACE INTO meta VALUES('settings:projection','{\"years\": \"abc\"}')")
+        self.conn.commit()
+        self.set("projection", inflation="3")
+        self.assertEqual(self.c.settings(self.conn)["projection"]["inflation"], "3")
 
     def test_calendar_text_follows_rates(self):
         self.op("addaccount", name="AV", kind="AV", avail="Disponible", opened="2020-01-01")

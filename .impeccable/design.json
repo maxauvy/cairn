@@ -1,0 +1,839 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-01T16:12:52+00:00",
+  "title": "Design System: Cairn",
+  "extensions": {
+    "colorMeta": {
+      "vert-cairn": {
+        "role": "primary",
+        "displayName": "Vert cairn",
+        "canonical": "#2D6A5C",
+        "tonalRamp": [
+          "oklch(15% 0.034 176)",
+          "oklch(27% 0.054 176)",
+          "oklch(38% 0.067 176)",
+          "oklch(50% 0.067 176)",
+          "oklch(62% 0.067 176)",
+          "oklch(74% 0.057 176)",
+          "oklch(85% 0.040 176)",
+          "oklch(95% 0.017 176)"
+        ]
+      },
+      "vert-cairn-sombre": {
+        "role": "primary",
+        "displayName": "Vert cairn (sombre)",
+        "canonical": "#74BAA6",
+        "tonalRamp": [
+          "oklch(15% 0.038 174)",
+          "oklch(27% 0.062 174)",
+          "oklch(38% 0.077 174)",
+          "oklch(50% 0.077 174)",
+          "oklch(62% 0.077 174)",
+          "oklch(74% 0.065 174)",
+          "oklch(85% 0.046 174)",
+          "oklch(95% 0.019 174)"
+        ]
+      },
+      "sur-vert": {
+        "role": "primary",
+        "displayName": "Texte sur vert",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(15% 0.000 148)",
+          "oklch(27% 0.000 148)",
+          "oklch(38% 0.000 148)",
+          "oklch(50% 0.000 148)",
+          "oklch(62% 0.000 148)",
+          "oklch(74% 0.000 148)",
+          "oklch(85% 0.000 148)",
+          "oklch(95% 0.000 148)"
+        ]
+      },
+      "sur-vert-sombre": {
+        "role": "primary",
+        "displayName": "Texte sur vert (sombre)",
+        "canonical": "#0F1A17",
+        "tonalRamp": [
+          "oklch(15% 0.008 176)",
+          "oklch(27% 0.014 176)",
+          "oklch(38% 0.017 176)",
+          "oklch(50% 0.017 176)",
+          "oklch(62% 0.017 176)",
+          "oklch(74% 0.014 176)",
+          "oklch(85% 0.010 176)",
+          "oklch(95% 0.004 176)"
+        ]
+      },
+      "ocre-sommet": {
+        "role": "secondary",
+        "displayName": "Ocre du sommet",
+        "canonical": "#C98A35",
+        "tonalRamp": [
+          "oklch(15% 0.062 71)",
+          "oklch(27% 0.100 71)",
+          "oklch(38% 0.125 71)",
+          "oklch(50% 0.125 71)",
+          "oklch(62% 0.125 71)",
+          "oklch(74% 0.106 71)",
+          "oklch(85% 0.075 71)",
+          "oklch(95% 0.031 71)"
+        ]
+      },
+      "brume": {
+        "role": "neutral",
+        "displayName": "Brume",
+        "canonical": "#E8ECE7",
+        "tonalRamp": [
+          "oklch(15% 0.004 139)",
+          "oklch(27% 0.006 139)",
+          "oklch(38% 0.008 139)",
+          "oklch(50% 0.008 139)",
+          "oklch(62% 0.008 139)",
+          "oklch(74% 0.007 139)",
+          "oklch(85% 0.005 139)",
+          "oklch(95% 0.002 139)"
+        ]
+      },
+      "brume-sombre": {
+        "role": "neutral",
+        "displayName": "Brume (sombre)",
+        "canonical": "#101819",
+        "tonalRamp": [
+          "oklch(15% 0.006 206)",
+          "oklch(27% 0.010 206)",
+          "oklch(38% 0.012 206)",
+          "oklch(50% 0.012 206)",
+          "oklch(62% 0.012 206)",
+          "oklch(74% 0.010 206)",
+          "oklch(85% 0.007 206)",
+          "oklch(95% 0.003 206)"
+        ]
+      },
+      "craie": {
+        "role": "neutral",
+        "displayName": "Craie",
+        "canonical": "#F9FBF8",
+        "tonalRamp": [
+          "oklch(15% 0.002 135)",
+          "oklch(27% 0.004 135)",
+          "oklch(38% 0.004 135)",
+          "oklch(50% 0.004 135)",
+          "oklch(62% 0.004 135)",
+          "oklch(74% 0.004 135)",
+          "oklch(85% 0.003 135)",
+          "oklch(95% 0.001 135)"
+        ]
+      },
+      "craie-sombre": {
+        "role": "neutral",
+        "displayName": "Craie (sombre)",
+        "canonical": "#1A2525",
+        "tonalRamp": [
+          "oklch(15% 0.008 196)",
+          "oklch(27% 0.012 196)",
+          "oklch(38% 0.015 196)",
+          "oklch(50% 0.015 196)",
+          "oklch(62% 0.015 196)",
+          "oklch(74% 0.013 196)",
+          "oklch(85% 0.009 196)",
+          "oklch(95% 0.004 196)"
+        ]
+      },
+      "pastille": {
+        "role": "neutral",
+        "displayName": "Pastille",
+        "canonical": "#FCFDFB",
+        "tonalRamp": [
+          "oklch(15% 0.001 128)",
+          "oklch(27% 0.002 128)",
+          "oklch(38% 0.003 128)",
+          "oklch(50% 0.003 128)",
+          "oklch(62% 0.003 128)",
+          "oklch(74% 0.002 128)",
+          "oklch(85% 0.002 128)",
+          "oklch(95% 0.001 128)"
+        ]
+      },
+      "pastille-sombre": {
+        "role": "neutral",
+        "displayName": "Pastille (sombre)",
+        "canonical": "#4A605C",
+        "tonalRamp": [
+          "oklch(15% 0.014 183)",
+          "oklch(27% 0.022 183)",
+          "oklch(38% 0.027 183)",
+          "oklch(50% 0.027 183)",
+          "oklch(62% 0.027 183)",
+          "oklch(74% 0.023 183)",
+          "oklch(85% 0.016 183)",
+          "oklch(95% 0.007 183)"
+        ]
+      },
+      "encre": {
+        "role": "neutral",
+        "displayName": "Encre",
+        "canonical": "#1B2624",
+        "tonalRamp": [
+          "oklch(15% 0.008 183)",
+          "oklch(27% 0.013 183)",
+          "oklch(38% 0.016 183)",
+          "oklch(50% 0.016 183)",
+          "oklch(62% 0.016 183)",
+          "oklch(74% 0.013 183)",
+          "oklch(85% 0.009 183)",
+          "oklch(95% 0.004 183)"
+        ]
+      },
+      "encre-sombre": {
+        "role": "neutral",
+        "displayName": "Encre (sombre)",
+        "canonical": "#E6ECE8",
+        "tonalRamp": [
+          "oklch(15% 0.004 157)",
+          "oklch(27% 0.007 157)",
+          "oklch(38% 0.008 157)",
+          "oklch(50% 0.008 157)",
+          "oklch(62% 0.008 157)",
+          "oklch(74% 0.007 157)",
+          "oklch(85% 0.005 157)",
+          "oklch(95% 0.002 157)"
+        ]
+      },
+      "lichen": {
+        "role": "neutral",
+        "displayName": "Lichen",
+        "canonical": "#45554F",
+        "tonalRamp": [
+          "oklch(15% 0.011 171)",
+          "oklch(27% 0.018 171)",
+          "oklch(38% 0.022 171)",
+          "oklch(50% 0.022 171)",
+          "oklch(62% 0.022 171)",
+          "oklch(74% 0.019 171)",
+          "oklch(85% 0.013 171)",
+          "oklch(95% 0.006 171)"
+        ]
+      },
+      "lichen-sombre": {
+        "role": "neutral",
+        "displayName": "Lichen (sombre)",
+        "canonical": "#B4C2BE",
+        "tonalRamp": [
+          "oklch(15% 0.008 177)",
+          "oklch(27% 0.013 177)",
+          "oklch(38% 0.016 177)",
+          "oklch(50% 0.016 177)",
+          "oklch(62% 0.016 177)",
+          "oklch(74% 0.014 177)",
+          "oklch(85% 0.010 177)",
+          "oklch(95% 0.004 177)"
+        ]
+      },
+      "repere": {
+        "role": "neutral",
+        "displayName": "Repère",
+        "canonical": "#93A09A",
+        "tonalRamp": [
+          "oklch(15% 0.009 166)",
+          "oklch(27% 0.014 166)",
+          "oklch(38% 0.017 166)",
+          "oklch(50% 0.017 166)",
+          "oklch(62% 0.017 166)",
+          "oklch(74% 0.015 166)",
+          "oklch(85% 0.010 166)",
+          "oklch(95% 0.004 166)"
+        ]
+      },
+      "repere-sombre": {
+        "role": "neutral",
+        "displayName": "Repère (sombre)",
+        "canonical": "#7F8E8A",
+        "tonalRamp": [
+          "oklch(15% 0.009 178)",
+          "oklch(27% 0.015 178)",
+          "oklch(38% 0.018 178)",
+          "oklch(50% 0.018 178)",
+          "oklch(62% 0.018 178)",
+          "oklch(74% 0.016 178)",
+          "oklch(85% 0.011 178)",
+          "oklch(95% 0.005 178)"
+        ]
+      },
+      "filet": {
+        "role": "neutral",
+        "displayName": "Filet",
+        "canonical": "rgba(69,85,79,.2)",
+        "tonalRamp": [
+          "oklch(15% 0.011 171)",
+          "oklch(27% 0.018 171)",
+          "oklch(38% 0.022 171)",
+          "oklch(50% 0.022 171)",
+          "oklch(62% 0.022 171)",
+          "oklch(74% 0.019 171)",
+          "oklch(85% 0.013 171)",
+          "oklch(95% 0.006 171)"
+        ]
+      },
+      "filet-sombre": {
+        "role": "neutral",
+        "displayName": "Filet (sombre)",
+        "canonical": "rgba(180,194,190,.2)",
+        "tonalRamp": [
+          "oklch(15% 0.008 177)",
+          "oklch(27% 0.013 177)",
+          "oklch(38% 0.016 177)",
+          "oklch(50% 0.016 177)",
+          "oklch(62% 0.016 177)",
+          "oklch(74% 0.014 177)",
+          "oklch(85% 0.010 177)",
+          "oklch(95% 0.004 177)"
+        ]
+      },
+      "creux": {
+        "role": "neutral",
+        "displayName": "Creux",
+        "canonical": "rgba(46,72,64,.1)",
+        "tonalRamp": [
+          "oklch(15% 0.017 173)",
+          "oklch(27% 0.028 173)",
+          "oklch(38% 0.035 173)",
+          "oklch(50% 0.035 173)",
+          "oklch(62% 0.035 173)",
+          "oklch(74% 0.030 173)",
+          "oklch(85% 0.021 173)",
+          "oklch(95% 0.009 173)"
+        ]
+      },
+      "creux-sombre": {
+        "role": "neutral",
+        "displayName": "Creux (sombre)",
+        "canonical": "rgba(0,0,0,.3)",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(62% 0.000 0)",
+          "oklch(74% 0.000 0)",
+          "oklch(85% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "verre": {
+        "role": "neutral",
+        "displayName": "Verre",
+        "canonical": "rgba(250,252,249,.7)",
+        "tonalRamp": [
+          "oklch(15% 0.002 135)",
+          "oklch(27% 0.004 135)",
+          "oklch(38% 0.004 135)",
+          "oklch(50% 0.004 135)",
+          "oklch(62% 0.004 135)",
+          "oklch(74% 0.004 135)",
+          "oklch(85% 0.003 135)",
+          "oklch(95% 0.001 135)"
+        ]
+      },
+      "verre-sombre": {
+        "role": "neutral",
+        "displayName": "Verre (sombre)",
+        "canonical": "rgba(30,44,43,.76)",
+        "tonalRamp": [
+          "oklch(15% 0.010 191)",
+          "oklch(27% 0.015 191)",
+          "oklch(38% 0.019 191)",
+          "oklch(50% 0.019 191)",
+          "oklch(62% 0.019 191)",
+          "oklch(74% 0.016 191)",
+          "oklch(85% 0.011 191)",
+          "oklch(95% 0.005 191)"
+        ]
+      },
+      "gain": {
+        "role": "semantic",
+        "displayName": "Gain",
+        "canonical": "#226540",
+        "tonalRamp": [
+          "oklch(15% 0.045 156)",
+          "oklch(27% 0.073 156)",
+          "oklch(38% 0.091 156)",
+          "oklch(50% 0.091 156)",
+          "oklch(62% 0.091 156)",
+          "oklch(74% 0.077 156)",
+          "oklch(85% 0.055 156)",
+          "oklch(95% 0.023 156)"
+        ]
+      },
+      "gain-sombre": {
+        "role": "semantic",
+        "displayName": "Gain (sombre)",
+        "canonical": "#74C897",
+        "tonalRamp": [
+          "oklch(15% 0.055 157)",
+          "oklch(27% 0.087 157)",
+          "oklch(38% 0.109 157)",
+          "oklch(50% 0.109 157)",
+          "oklch(62% 0.109 157)",
+          "oklch(74% 0.093 157)",
+          "oklch(85% 0.065 157)",
+          "oklch(95% 0.027 157)"
+        ]
+      },
+      "perte": {
+        "role": "semantic",
+        "displayName": "Perte",
+        "canonical": "#993621",
+        "tonalRamp": [
+          "oklch(15% 0.068 34)",
+          "oklch(27% 0.110 34)",
+          "oklch(38% 0.137 34)",
+          "oklch(50% 0.137 34)",
+          "oklch(62% 0.137 34)",
+          "oklch(74% 0.116 34)",
+          "oklch(85% 0.082 34)",
+          "oklch(95% 0.034 34)"
+        ]
+      },
+      "perte-sombre": {
+        "role": "semantic",
+        "displayName": "Perte (sombre)",
+        "canonical": "#F0917A",
+        "tonalRamp": [
+          "oklch(15% 0.060 34)",
+          "oklch(27% 0.096 34)",
+          "oklch(38% 0.121 34)",
+          "oklch(50% 0.121 34)",
+          "oklch(62% 0.121 34)",
+          "oklch(74% 0.102 34)",
+          "oklch(85% 0.072 34)",
+          "oklch(95% 0.030 34)"
+        ]
+      },
+      "attention": {
+        "role": "semantic",
+        "displayName": "Attention",
+        "canonical": "#74490A",
+        "tonalRamp": [
+          "oklch(15% 0.046 69)",
+          "oklch(27% 0.074 69)",
+          "oklch(38% 0.092 69)",
+          "oklch(50% 0.092 69)",
+          "oklch(62% 0.092 69)",
+          "oklch(74% 0.078 69)",
+          "oklch(85% 0.055 69)",
+          "oklch(95% 0.023 69)"
+        ]
+      },
+      "attention-sombre": {
+        "role": "semantic",
+        "displayName": "Attention (sombre)",
+        "canonical": "#E6B95F",
+        "tonalRamp": [
+          "oklch(15% 0.060 83)",
+          "oklch(27% 0.096 83)",
+          "oklch(38% 0.120 83)",
+          "oklch(50% 0.120 83)",
+          "oklch(62% 0.120 83)",
+          "oklch(74% 0.102 83)",
+          "oklch(85% 0.072 83)",
+          "oklch(95% 0.030 83)"
+        ]
+      },
+      "attention-fond": {
+        "role": "semantic",
+        "displayName": "Fond attention",
+        "canonical": "#EFDDB6",
+        "tonalRamp": [
+          "oklch(15% 0.027 86)",
+          "oklch(27% 0.044 86)",
+          "oklch(38% 0.055 86)",
+          "oklch(50% 0.055 86)",
+          "oklch(62% 0.055 86)",
+          "oklch(74% 0.047 86)",
+          "oklch(85% 0.033 86)",
+          "oklch(95% 0.014 86)"
+        ]
+      },
+      "attention-fond-sombre": {
+        "role": "semantic",
+        "displayName": "Fond attention (sombre)",
+        "canonical": "#3D3420",
+        "tonalRamp": [
+          "oklch(15% 0.017 86)",
+          "oklch(27% 0.028 86)",
+          "oklch(38% 0.035 86)",
+          "oklch(50% 0.035 86)",
+          "oklch(62% 0.035 86)",
+          "oklch(74% 0.030 86)",
+          "oklch(85% 0.021 86)",
+          "oklch(95% 0.009 86)"
+        ]
+      },
+      "galet-sauge": {
+        "role": "tertiary",
+        "displayName": "Galet sauge",
+        "canonical": "#5E8577",
+        "tonalRamp": [
+          "oklch(15% 0.024 170)",
+          "oklch(27% 0.039 170)",
+          "oklch(38% 0.049 170)",
+          "oklch(50% 0.049 170)",
+          "oklch(62% 0.049 170)",
+          "oklch(74% 0.041 170)",
+          "oklch(85% 0.029 170)",
+          "oklch(95% 0.012 170)"
+        ]
+      },
+      "galet-sable": {
+        "role": "tertiary",
+        "displayName": "Galet sable",
+        "canonical": "#A08860",
+        "tonalRamp": [
+          "oklch(15% 0.031 80)",
+          "oklch(27% 0.050 80)",
+          "oklch(38% 0.063 80)",
+          "oklch(50% 0.063 80)",
+          "oklch(62% 0.063 80)",
+          "oklch(74% 0.053 80)",
+          "oklch(85% 0.038 80)",
+          "oklch(95% 0.016 80)"
+        ]
+      },
+      "galet-ardoise": {
+        "role": "tertiary",
+        "displayName": "Galet ardoise",
+        "canonical": "#6E7F92",
+        "tonalRamp": [
+          "oklch(15% 0.018 251)",
+          "oklch(27% 0.028 251)",
+          "oklch(38% 0.035 251)",
+          "oklch(50% 0.035 251)",
+          "oklch(62% 0.035 251)",
+          "oklch(74% 0.030 251)",
+          "oklch(85% 0.021 251)",
+          "oklch(95% 0.009 251)"
+        ]
+      },
+      "galet-argile": {
+        "role": "tertiary",
+        "displayName": "Galet argile",
+        "canonical": "#97705F",
+        "tonalRamp": [
+          "oklch(15% 0.028 45)",
+          "oklch(27% 0.045 45)",
+          "oklch(38% 0.056 45)",
+          "oklch(50% 0.056 45)",
+          "oklch(62% 0.056 45)",
+          "oklch(74% 0.048 45)",
+          "oklch(85% 0.034 45)",
+          "oklch(95% 0.014 45)"
+        ]
+      },
+      "galet-bruyere": {
+        "role": "tertiary",
+        "displayName": "Galet bruyère",
+        "canonical": "#7C7783",
+        "tonalRamp": [
+          "oklch(15% 0.010 305)",
+          "oklch(27% 0.015 305)",
+          "oklch(38% 0.019 305)",
+          "oklch(50% 0.019 305)",
+          "oklch(62% 0.019 305)",
+          "oklch(74% 0.016 305)",
+          "oklch(85% 0.011 305)",
+          "oklch(95% 0.005 305)"
+        ]
+      },
+      "galet-gravier": {
+        "role": "tertiary",
+        "displayName": "Galet gravier",
+        "canonical": "#8A8A7F",
+        "tonalRamp": [
+          "oklch(15% 0.008 107)",
+          "oklch(27% 0.013 107)",
+          "oklch(38% 0.016 107)",
+          "oklch(50% 0.016 107)",
+          "oklch(62% 0.016 107)",
+          "oklch(74% 0.014 107)",
+          "oklch(85% 0.010 107)",
+          "oklch(95% 0.004 107)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Le patrimoine, sur l'Ensemble."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Le titre de chaque page."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Les parties d'une page."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Titres de panneau et de dialogue."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texte des pages."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Légendes et précisions sous un chiffre."
+      }
+    },
+    "shadows": [
+      {
+        "name": "Verre",
+        "value": "inset 0 1px 0 rgba(255,255,255,.95), 0 12px 32px rgba(34,58,50,.16), 0 2px 6px rgba(34,58,50,.08)",
+        "purpose": "la barre de navigation étroite et la fiche d'un compte."
+      },
+      {
+        "name": "Pastille",
+        "value": "0 3px 10px rgba(34,58,50,.2), inset 0 1px 0 #fff",
+        "purpose": "bouton secondaire, élément choisi, panneau « À traiter »."
+      },
+      {
+        "name": "Creux",
+        "value": "inset 0 1px 3px rgba(34,58,50,.2), inset 0 -1px 0 rgba(255,255,255,.7)",
+        "purpose": "sélecteurs et jauges."
+      },
+      {
+        "name": "Posé",
+        "value": "0 1px 2px rgba(34,58,50,.06), 0 8px 24px rgba(34,58,50,.07)",
+        "purpose": "filtres et recherche ; aucune ombre en thème sombre."
+      },
+      {
+        "name": "Dialogue",
+        "value": "0 24px 60px rgba(10,20,20,.28)",
+        "purpose": "au-dessus d'un voile sombre, flouté de 2px."
+      },
+      {
+        "name": "Galet",
+        "value": "drop-shadow(0 3px 3px rgba(14,30,26,.3))",
+        "purpose": "suit le contour de la pierre."
+      }
+    ],
+    "motion": [
+      {
+        "name": "etat",
+        "value": "0.2s",
+        "purpose": "Changement d'état : opacité, rotation d'un chevron."
+      },
+      {
+        "name": "panneau",
+        "value": "0.22s ease",
+        "purpose": "Ouverture du panneau latéral."
+      },
+      {
+        "name": "dialogue",
+        "value": "0.16s ease-out",
+        "purpose": "Apparition d'un dialogue."
+      },
+      {
+        "name": "galet-pose",
+        "value": "0.45s cubic-bezier(.3,1.3,.6,1)",
+        "purpose": "Un galet se pose pendant l'actualisation."
+      },
+      {
+        "name": "onglet-mobile",
+        "value": "0.28s cubic-bezier(.3,1.3,.5,1)",
+        "purpose": "La pastille glisse entre les onglets mobiles."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "menu-lateral",
+        "value": "1181px"
+      },
+      {
+        "name": "releves",
+        "value": "1000px"
+      },
+      {
+        "name": "liste-fiche",
+        "value": "920px"
+      },
+      {
+        "name": "une-colonne",
+        "value": "860px"
+      },
+      {
+        "name": "etroit",
+        "value": "560px"
+      },
+      {
+        "name": "tres-etroit",
+        "value": "480px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Action principale d'une zone.",
+      "html": "<button class=\"ds-btn-p\" type=\"button\">+ Opération</button>",
+      "css": ".ds-btn-p{font-family:var(--sans,Geologica,system-ui,sans-serif);min-height:44px;padding:0 20px;border:0;border-radius:999px;background:var(--lift,linear-gradient(180deg,#38796A,#265C4F));box-shadow:var(--psh,0 3px 10px rgba(34,58,50,.2),inset 0 1px 0 #fff);color:var(--acc-ink,#fff);font-size:15px;font-weight:500;cursor:pointer}.ds-btn-p:hover{filter:brightness(1.08)}.ds-btn-p:active{opacity:.85}.ds-btn-p:focus-visible{outline:2px solid var(--acc,#2D6A5C);outline-offset:2px}.ds-btn-p:disabled{opacity:.55}"
+    },
+    {
+      "name": "Bouton secondaire",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Action courante, sur une pastille claire.",
+      "html": "<button class=\"ds-btn-s\" type=\"button\">Saisir les relevés</button>",
+      "css": ".ds-btn-s{font-family:var(--sans,Geologica,system-ui,sans-serif);min-height:40px;padding:9px 16px;border:1px solid transparent;border-radius:999px;background:var(--on,#FCFDFB);box-shadow:var(--psh,0 3px 10px rgba(34,58,50,.2),inset 0 1px 0 #fff);color:var(--ink,#1B2624);font-size:13.5px;line-height:1.3;cursor:pointer}.ds-btn-s:hover{border-color:var(--line,rgba(69,85,79,.2))}.ds-btn-s:active{opacity:.85}.ds-btn-s:focus-visible{outline:2px solid var(--acc,#2D6A5C);outline-offset:2px}"
+    },
+    {
+      "name": "Bouton discret",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Action facultative, comme « Plus tard ».",
+      "html": "<button class=\"ds-btn-q\" type=\"button\">Plus tard</button>",
+      "css": ".ds-btn-q{font-family:var(--sans,Geologica,system-ui,sans-serif);min-height:40px;padding:9px 16px;border:0;border-radius:999px;background:none;color:var(--mut,#45554F);font-size:13.5px;cursor:pointer}.ds-btn-q:hover,.ds-btn-q:active{color:var(--ink,#1B2624)}.ds-btn-q:focus-visible{outline:2px solid var(--acc,#2D6A5C);outline-offset:2px}"
+    },
+    {
+      "name": "Bouton icône",
+      "kind": "button",
+      "refersTo": "button-icon",
+      "description": "Commande ronde de l'en-tête.",
+      "html": "<button class=\"ds-eye\" type=\"button\" aria-label=\"Masquer les montants\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></svg></button>",
+      "css": ".ds-eye{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--mut,#45554F);cursor:pointer}.ds-eye:hover,.ds-eye:active{color:var(--ink,#1B2624);background:var(--sunk,rgba(46,72,64,.1))}.ds-eye:focus-visible{outline:2px solid var(--acc,#2D6A5C);outline-offset:2px}"
+    },
+    {
+      "name": "Sélecteur de vue",
+      "kind": "custom",
+      "refersTo": "segmented",
+      "description": "Change de vue sans changer de page.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Regrouper par\"><button type=\"button\" class=\"ds-on\" aria-pressed=\"true\">Classes</button><button type=\"button\" aria-pressed=\"false\">Enveloppes</button><button type=\"button\" aria-pressed=\"false\">Disponibilité</button></div>",
+      "css": ".ds-seg{display:inline-flex;gap:2px;padding:4px;border-radius:999px;background:var(--seg,rgba(46,72,64,.1));box-shadow:var(--dent,inset 0 1px 3px rgba(34,58,50,.2),inset 0 -1px 0 rgba(255,255,255,.7))}.ds-seg button{font-family:var(--sans,Geologica,system-ui,sans-serif);min-height:38px;padding:0 16px;border:0;border-radius:999px;background:none;color:var(--ink,#1B2624);font-size:14px;font-weight:500;cursor:pointer}.ds-seg button:hover,.ds-seg button:active{color:var(--acc,#2D6A5C)}.ds-seg button.ds-on{background:var(--on,#FCFDFB);color:var(--ink,#1B2624);box-shadow:var(--psh,0 3px 10px rgba(34,58,50,.2),inset 0 1px 0 #fff)}.ds-seg button:focus-visible{outline:2px solid var(--acc,#2D6A5C);outline-offset:2px}"
+    },
+    {
+      "name": "Ligne du menu",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Menu latéral ; la page courante est une pastille.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Exemple\"><a href=\"#\" class=\"ds-on\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 20h18M6 16l4-5 4 3 5-7\"/></svg>Ensemble</a><a href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 20V10M10 20V4M16 20v-7M21 20H3\"/></svg>Performance</a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:232px}.ds-nav a{font-family:var(--sans,Geologica,system-ui,sans-serif);display:flex;align-items:center;gap:12px;min-height:40px;padding:0 14px;border-radius:14px;color:var(--ink,#1B2624);font-size:15px;font-weight:500;text-decoration:none}.ds-nav a:hover,.ds-nav a:active{background:var(--sunk,rgba(46,72,64,.1))}.ds-nav a.ds-on{background:var(--on,#FCFDFB);box-shadow:var(--psh,0 3px 10px rgba(34,58,50,.2),inset 0 1px 0 #fff)}.ds-nav a:focus-visible{outline:2px solid var(--acc,#2D6A5C);outline-offset:2px}"
+    },
+    {
+      "name": "Champ",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Saisie d'un montant, aligné à droite.",
+      "html": "<label class=\"ds-field\">Montant<input inputmode=\"decimal\" value=\"200,00\"></label>",
+      "css": ".ds-field{font-family:var(--sans,Geologica,system-ui,sans-serif);display:flex;flex-direction:column;gap:4px;width:180px;color:var(--mut,#45554F);font-size:12.5px}.ds-field input{font-family:var(--sans,Geologica,system-ui,sans-serif);padding:7px 9px;border:1px solid var(--line,rgba(69,85,79,.2));border-radius:12px;background:var(--surf,#F9FBF8);color:var(--ink,#1B2624);font-size:13.5px;text-align:right}.ds-field input:hover{border-color:var(--mut,#45554F)}.ds-field input:focus,.ds-field input:focus-visible{outline:none;border-color:var(--acc,#2D6A5C);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc,#2D6A5C) 22%,transparent)}"
+    },
+    {
+      "name": "Étiquettes",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "État court d'un support ou d'un compte.",
+      "html": "<span class=\"ds-tag\">manuel</span> <span class=\"ds-tag ds-w\">cours ancien</span>",
+      "css": ".ds-tag{font-family:var(--sans,Geologica,system-ui,sans-serif);display:inline-block;padding:1px 8px;border-radius:999px;background:var(--sunk,rgba(46,72,64,.1));color:var(--mut,#45554F);font-size:11.5px;font-weight:500}.ds-tag.ds-w{background:var(--warn-bg,#EFDDB6);color:var(--warn,#74490A)}"
+    },
+    {
+      "name": "À traiter",
+      "kind": "card",
+      "refersTo": "card-glass",
+      "description": "Panneau de verre : quoi, pourquoi, et le bouton qui y mène.",
+      "html": "<section class=\"ds-todo\"><h2>À traiter <span>1 point</span></h2><div><p><b>4 relevés à saisir</b>Livret et 3 autres : valeurs de plus de 3 mois.</p><button type=\"button\">Saisir les relevés</button></div></section>",
+      "css": ".ds-todo{font-family:var(--sans,Geologica,system-ui,sans-serif);padding:20px 24px 10px;border-radius:24px;background:var(--glass,rgba(250,252,249,.7));box-shadow:var(--psh,0 3px 10px rgba(34,58,50,.2),inset 0 1px 0 #fff);color:var(--ink,#1B2624)}.ds-todo h2{margin:0 0 8px;font-size:20px;font-weight:500;letter-spacing:-.01em}.ds-todo h2 span{margin-left:10px;color:var(--mut,#45554F);font-size:14.5px;font-weight:400}.ds-todo div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:12px 0;border-top:1px solid var(--line,rgba(69,85,79,.2))}.ds-todo p{flex:1 1 220px;margin:0;color:var(--mut,#45554F);font-size:14px}.ds-todo b{display:block;color:var(--ink,#1B2624);font-size:15.5px;font-weight:500}.ds-todo button{font-family:var(--sans,Geologica,system-ui,sans-serif);min-height:40px;padding:9px 16px;border:1px solid transparent;border-radius:999px;background:var(--on,#FCFDFB);box-shadow:var(--psh,0 3px 10px rgba(34,58,50,.2),inset 0 1px 0 #fff);color:var(--ink,#1B2624);font-size:13.5px;cursor:pointer}.ds-todo button:hover{border-color:var(--line,rgba(69,85,79,.2))}.ds-todo button:active{opacity:.85}.ds-todo button:focus-visible{outline:2px solid var(--acc,#2D6A5C);outline-offset:2px}"
+    },
+    {
+      "name": "Jauge d'allocation",
+      "kind": "custom",
+      "refersTo": "segmented",
+      "description": "Part actuelle en teinte de galet, cible en trait encre.",
+      "html": "<div class=\"ds-jauge\" role=\"img\" aria-label=\"actuel 31 %, cible 40 %\"><i></i><b></b></div>",
+      "css": ".ds-jauge{position:relative;height:22px;min-width:240px;margin:8px 0;border-radius:11px;background:var(--sunk,rgba(46,72,64,.1));box-shadow:var(--dent,inset 0 1px 3px rgba(34,58,50,.2),inset 0 -1px 0 rgba(255,255,255,.7))}.ds-jauge i{position:absolute;inset:0 auto 0 0;width:31%;border-radius:11px;background:#A08860}.ds-jauge b{position:absolute;top:-4px;bottom:-4px;left:40%;width:3px;margin-left:-1px;border-radius:2px;background:var(--ink,#1B2624)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le cairn dans la lumière",
+    "overview": "Des pierres réelles, posées l'une sur l'autre, sur un fond minéral éclairé d'en haut à gauche. Cette image commande tout le reste : le patrimoine est un objet que l'on regarde avant d'être une série de chiffres, et chaque galet représente une part réelle du patrimoine. La scène principale n'a pas de cadre : le grand chiffre et le cairn sont posés directement sur le fond.\n\nLe caractère est calme, minéral et précis. Beaucoup d'air autour d'un grand chiffre, puis des listes nettes, séparées par de simples filets. Trois matières suffisent à dire ce que fait chaque élément : le verre flotte, le creux se remplit, la pastille est choisie. Le relief reste doux et vient toujours de la même lumière.\n\nLe tableau de bord (`index.html`) et la version mobile (`mobile/`) partagent ce système ; les écarts voulus sont signalés plus bas. Cairn refuse deux esthétiques : la plateforme de trading (fond noir, chiffres qui clignotent, rouge et vert partout, urgence) et le jeu à récompenses (badges, confettis, séries, félicitations pour avoir épargné).",
+    "keyCharacteristics": [
+      "Un grand chiffre par page de synthèse, sans cadre autour.",
+      "Des galets photoréalistes, seules images matricielles de l'interface.",
+      "Un fond de brume traversé de trois halos : blanc, vert d'eau, sable.",
+      "Une seule police, Geologica, avec des chiffres de largeur égale.",
+      "Un seul accent, le vert du cairn.",
+      "Des thèmes clair et sombre de même valeur, choisis par le système."
+    ],
+    "rules": [
+      {
+        "name": "The Accent Unique Rule",
+        "body": "Le vert cairn est le seul accent d'action. Une nouvelle couleur vive n'entre pas dans l'interface : une donnée à distinguer prend une teinte de galet.",
+        "section": "colors"
+      },
+      {
+        "name": "The Signe Rule",
+        "body": "Une variation ne se lit jamais par sa seule couleur. Elle porte un signe (+1 200 €, −1 615 €) ou un mot qui dit le sens (15 € de pertes, 200 € retirés), jamais les deux pour une baisse.",
+        "section": "colors"
+      },
+      {
+        "name": "The Texte Lisible Rule",
+        "body": "Encre, Lichen, Vert cairn, Gain, Perte et Attention dépassent 4,5:1 sur Brume et sur Craie, dans les deux thèmes. Le plus juste est le Vert cairn sur Brume, à 5,3:1. Tout nouveau couple de texte respecte ce seuil.",
+        "section": "colors"
+      },
+      {
+        "name": "The Grand Chiffre Rule",
+        "body": "Une page de synthèse a un seul très grand chiffre. Les autres ne dépassent pas 25px, hors total de panneau.",
+        "section": "typography"
+      },
+      {
+        "name": "The Casse Simple Rule",
+        "body": "Titres, boutons et étiquettes s'écrivent en minuscules avec une majuscule initiale. Pas de capitales espacées.",
+        "section": "typography"
+      },
+      {
+        "name": "The Filet Rule",
+        "body": "Dans une page, les éléments d'une même liste sont séparés par un filet de 1px, pas enfermés chacun dans une carte.",
+        "section": "layout"
+      },
+      {
+        "name": "The Trois Matières Rule",
+        "body": "Le verre flotte, le creux se remplit, la pastille est choisie. Un élément qui ne fait rien de cela reste à plat sur le fond.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Lumière Unique Rule",
+        "body": "La lumière vient d'en haut à gauche pour les galets et le fond, d'en haut pour les commandes : reflet sur le bord supérieur, ombre en dessous.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Pierre Fidèle Rule",
+        "body": "Dans un cairn, la surface d'un galet est proportionnelle au montant qu'il représente. Ailleurs, un galet de taille fixe peut servir de repère. Une classe d'actifs garde la même pierre d'une page à l'autre.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** poser la scène principale directement sur le fond, sans carte autour du grand chiffre ni du cairn.",
+      "**Do** utiliser les jetons CSS existants (`--acc`, `--glass`, `--dent`, `--psh`) pour qu'un élément suive les deux thèmes.",
+      "**Do** accompagner chaque variation d'un signe ou d'un mot, en plus de la couleur.",
+      "**Do** tracer en pointillés ce qui est estimé ou projeté, et le dire en légende.",
+      "**Do** garder la même pierre pour la même classe d'actifs, sur toutes les pages.",
+      "**Do** garder au moins 44px de haut pour une nouvelle commande tactile.",
+      "**Do** vérifier chaque écran en clair, en sombre et à 390px de large."
+    ],
+    "donts": [
+      "**Don't** imiter une plateforme de trading : pas de chiffres qui clignotent, pas de rouge et vert partout, pas d'urgence mise en scène.",
+      "**Don't** récompenser l'épargne : pas de badges, de confettis, de séries ni de félicitations.",
+      "**Don't** ajouter une deuxième police ou des capitales espacées.",
+      "**Don't** utiliser l'ocre du sommet (#C98A35) hors du logo.",
+      "**Don't** écrire un signe moins devant un montant déjà qualifié de perte ou de retrait.",
+      "**Don't** empiler du verre sur du verre, ni ajouter une ombre hors du vocabulaire ci-dessus.",
+      "**Don't** semer des galets décoratifs dans les pages : une pierre représente un montant, une classe, un compte, une date ou un avancement. Seul l'écran d'accueil de la version mobile fait exception."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "37691b26f4d83c57a1724c428617cf76d7b2c3fda61aefb8f2bdb735b4d9409a"
+  }
+}
