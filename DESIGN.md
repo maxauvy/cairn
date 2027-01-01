@@ -195,7 +195,7 @@ Les teintes des galets, pour les jauges et les courbes qui prolongent le cairn. 
 ### Neutral
 - **Brume** (#E8ECE7 ; sombre #101819) : le fond de page, sous les trois halos.
 - **Craie** (#F9FBF8 ; sombre #1A2525) : champs, dialogues et panneau latéral, toujours opaques.
-- **Pastille** (#FCFDFB ; sombre #4A605C) : élément choisi et bouton secondaire.
+- **Pastille** (#FCFDFB ; sombre #4A605C) : élément choisi et bouton secondaire. En sombre, le texte secondaire et les couleurs de sens s'y éclaircissent (#D3DDDA, #A9E6C1, #FFCDC0, #F4D48F) pour garder 4,5:1.
 - **Encre** (#1B2624 ; sombre #E6ECE8) : texte et chiffres.
 - **Lichen** (#45554F ; sombre #B4C2BE) : texte secondaire, légendes, icônes au repos.
 - **Repère** (#93A09A ; sombre #7F8E8A) : part restant à rembourser. Jamais pour du texte.
