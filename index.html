@@ -183,7 +183,7 @@ td select{padding:5px 7px}
 #posList li{padding:12px 0;border-top:1px solid var(--line)}
 #posList .ln{display:flex;justify-content:space-between;gap:16px}#posList .ln>div:first-child{min-width:0;overflow-wrap:break-word}#posList .ln>div+div{text-align:right;white-space:nowrap}
 #posList b{font-weight:500}#posList small{display:block;font-size:13.5px;color:var(--mut)}#posList small.pos{color:var(--pos)}#posList small.neg{color:var(--neg)}
-#posList .st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}#posList .st label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mut)}
+#posList .st:has(.ferr){align-items:start}#posList .st{display:grid;align-items:end;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}#posList .st label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mut)}
 #stmtRow{padding-top:16px;border-top:1px solid var(--line);margin:4px 0 0}
 .fiche .acts{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 20px}.fiche .acts .btn{min-height:46px;padding:0 20px;font-size:15px;font-weight:500}
 .fiche .next{margin:18px 0 22px;color:var(--mut)}.fiche .next b{font-weight:500;color:var(--ink)}
@@ -349,6 +349,7 @@ td input.s{width:64px}
 .guide details[open] summary::after{transform:rotate(-135deg);margin-top:4px}
 .guide summary span{margin-left:auto;font-size:14.5px;font-weight:400;color:var(--mut)}
 .guide ul{margin:0 0 20px;padding-left:20px;max-width:80ch;font-size:15px}.guide li{margin:5px 0}
+.glo{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:20px 40px;margin:24px 0 0}.glo dt{font-size:16px;font-weight:500}.glo dd{margin:3px 0 0;font-size:15px;color:var(--mut);max-width:60ch}
 .guide .src{font-size:13px;max-width:100ch;color:var(--mut);margin-top:16px}.guide .src a{color:inherit}
 
 /* ---------- repères usuels (page Repères) ---------- */
@@ -754,6 +755,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
       <a href="https://www.lafinancepourtous.com/2026/01/20/csg-quels-sont-les-placements-concernes-par-la-hausse-de-la-contribution-sociale-generalisee/" target="_blank" rel="noopener">La finance pour tous, placements concernés par la hausse</a>,
       <a href="https://www.info.gouv.fr/actualite/augmentation-du-taux-du-livret-a-a-compter-du-1er-aout-2026" target="_blank" rel="noopener">info.gouv.fr, taux du Livret A</a>. Règles vérifiées en décembre 2026.</p>
   </div>
+  <div class="part"><h2>Les mots de Cairn</h2><p class="sub">Les termes employés dans les pages, en une phrase.</p><dl class="glo" id="glo"></dl></div>
 </section>
 
 <section id="t_stmt" class="pg hide"><div class="acchead"><h2>Relevés et cours</h2><div class="seg2 vues" role="group" aria-label="Vue"><button type="button" data-v="stmt" class="on" aria-pressed="true">Relevés</button><button type="button" data-v="assets" class="" aria-pressed="false">Actifs et cours</button></div></div><div class="acchead sous"><div>
@@ -789,7 +791,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
 </div>
 
 <dialog id="find" aria-label="Rechercher"><div class="fh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg>
-  <input id="fQ" role="combobox" aria-expanded="true" aria-controls="fL" aria-autocomplete="list" aria-label="Rechercher une page, un compte, un actif ou une action" placeholder="Page, compte, actif ou action" autocomplete="off" spellcheck="false" enterkeyhint="go"><button type="button" class="btn" id="fX">Fermer</button></div>
+  <input id="fQ" role="combobox" aria-expanded="true" aria-controls="fL" aria-autocomplete="list" aria-label="Rechercher une page, un compte, un actif, une notion ou une action" placeholder="Page, compte, actif, notion ou action" autocomplete="off" spellcheck="false" enterkeyhint="go"><button type="button" class="btn" id="fX">Fermer</button></div>
   <div id="fL" role="listbox" aria-label="Résultats"></div><p id="fN" role="status"></p></dialog>
 <dialog id="dlg"><form method="dialog" id="opForm"></form></dialog>
 <div id="toast" popover="manual" role="status" aria-live="polite"></div>
@@ -977,14 +979,18 @@ function kpis(){
   const M=O.month,d=M&&M.delta,P=M&&M.split,big=x=>Math.abs(x)>=1;
   const parts=P?[big(P.deposits)&&`${wEur(P.deposits)} ${P.deposits>0?"versés":"retirés"}`,`${wEur(big(P.gain)?P.gain:0)} de ${P.gain<=-1?"pertes":"gains"}`,
     big(P.paid_out)&&`${sEur(-P.paid_out)} de revenus sortis`,big(P.other)&&`${sEur(P.other)} sur les livrets et autres comptes`].filter(Boolean).join(", "):"versements compris";
-  const fig=(l,v,s,c="",ti="")=>`<div><dt${ti?` title="${ti}"`:""}>${l}</dt><dd class="${c}">${v}<span>${s}</span></dd></div>`;
+  /* comptes hors du « versé » et de la plus-value (règle du serveur : tracked) : sans eux, le total semble ne pas tomber juste */
+  const off=O.accounts.filter(a=>(a.value||0)>.5&&(!a.track_perf||a.status!="ok"||["Tontine","CAT"].includes(a.kind))),
+    offN=[...new Set(off.map(a=>({Livret:"livrets","Espèces":"espèces",CAT:"comptes à terme",Tontine:"tontines"})[a.kind]||(a.status!="ok"?"comptes à compléter":"comptes non suivis")))],
+    offT=off.length?`hors ${offN.join(", ").replace(/, ([^,]*)$/," et $1")} (${eur(off.reduce((s,a)=>s+a.value,0),0)})`:"";
+  const fig=(l,v,s,c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}<span>${s}</span></dd></div>`;
   $("#kpis").innerHTML=`<div class="l">${w.any?"Patrimoine net":"Patrimoine"}</div><div class="v">${eur(w.any?w.net:O.total,0)}</div>`+
     (w.any?`<div class="parts">Placements ${eur(O.total,0)}${w.property?` + ${go("immo","immobilier")} ${eur(w.property,0)}`:""}${w.debt?` − ${go("immo","crédits")} ${eur(w.debt,0)}`:""}</div>`:"")+
-    `<div class="g">${O.tracked_invested?`<span class="${sg(g)}" title="plus-value des comptes d'investissement">${sEur(g)}${O.tracked_gain_pct!=null?`, soit ${pct(O.tracked_gain_pct)} sur le versé`:""}</span>`:""}
-    <small>${[M&&(big(d)||P&&(big(P.gain)||big(P.deposits)))?`<span title="depuis le ${fdate(M.date)}">${w.any?"Placements : ":""}${sEur(d)} sur 30 jours${P?" : ":", "}${parts}</span>`:"",O.income.paid_out?`Dont ${eur(O.income.paid_out,0)} de ${go("perf","revenus versés")} hors des comptes`:""].filter(Boolean).join("<br>")}</small></div>
+    `<div class="g">${O.tracked_invested?`<span class="${sg(g)}">${wEur(g)} de ${g<0?"moins":"plus"}-value${O.tracked_gain_pct!=null?`, soit ${pct(O.tracked_gain_pct)} sur le versé`:""}</span>`:""}
+    <small>${[M&&(big(d)||P&&(big(P.gain)||big(P.deposits)))?`<span>${w.any?"Placements : ":""}${sEur(d)} depuis le ${fdate(M.date)}${P?" : ":", "}${parts}</span>`:"",O.income.paid_out?`Dont ${eur(O.income.paid_out,0)} de ${go("perf","revenus versés")} hors des comptes`:""].filter(Boolean).join("<br>")}</small></div>
   <dl class="stats">`+
-    fig("Versé",eur(O.tracked_invested,0),`et ${eur(O.monthly,0)} programmés par mois`,"","sur les comptes d'investissement, hors tontines dont la valeur n'est connue qu'au dénouement")+
-    fig(w.any?"Placements nets d'impôts":"Net d'impôts",O.tax?eur(O.tax.net,0):"—",O.tax?`${eur(O.tax.tax,0)} d'${go("tax","impôts estimés")}`:"","","si tout était retiré aujourd'hui"+(w.any?", hors immobilier et crédits":""))+
+    fig("Versé",eur(O.tracked_invested,0),[offT,`${offT?"":"et "}${eur(O.monthly,0)} programmés par mois`].filter(Boolean).join("<br>"))+
+    fig(w.any?"Placements nets d'impôts":"Net d'impôts",O.tax?eur(O.tax.net,0):"—",O.tax?`${eur(O.tax.tax,0)} d'${go("tax","impôts estimés")} si tu retirais tout aujourd'hui${w.any?", hors immobilier et crédits":""}`:"")+
     fig("Performance annualisée",O.irr==null?"—":pct(O.irr),O.irr==null?"affichée quand la moitié du capital a plus d'un an":"depuis l'ouverture des comptes",O.irr==null?"":sg(O.irr))+
     fig("Par rapport à un Livret A",T?sEur(T.livret.diff):"—",T?`de gains, avec les ${go("perf","mêmes versements")}`:"affiché avec tes premiers versements",T?sg(T.livret.diff):"")+`</dl>`;
 }
@@ -1255,7 +1261,7 @@ function accDetail(){
     (a.cash||["Tontine","CAT"].includes(a.kind)?dl(a.kind=="Tontine"?"Capital de la tontine":a.kind=="CAT"?"Capital placé":"Liquidités / latent",eur(a.cash)):"")+`</dl>`;
   if(a.note)h+=`<p class="accnote" style="margin:20px 0 0">${E(a.note)}</p>`;
   h+=`<div id="posCard"><h3>Contenu</h3><ul id="posList">`+a.positions.map(p=>`<li data-a="${E(p.asset)}"><div class="ln"><div><b>${E(p.name)}</b>${p.stale?'<span class="tag w">cours ancien</span>':""}${p.source=="manual"?'<span class="tag">manuel</span>':""}
-    <small>${p.price===1&&!p.isin?`saisi${p.price_date?` le ${fdate(p.price_date)}`:""}`:`${qt(p.qty,5)} part${p.qty>=2?"s":""} à ${nb(p.price,4)} €${p.price_date?`, cours du ${fdate(p.price_date)}`:""}`}${p.avg_cost?`, PRU ${qt(p.avg_cost,4)} €`:""}</small>${p.isin?`<small>${E(p.isin)}</small>`:""}</div>
+    <small>${p.price===1&&!p.isin?`saisi${p.price_date?` le ${fdate(p.price_date)}`:""}`:`${qt(p.qty,5)} part${p.qty>=2?"s":""} à ${nb(p.price,4)} €${p.price_date?`, cours du ${fdate(p.price_date)}`:""}`}${p.avg_cost?`, prix d'achat moyen (PRU) ${qt(p.avg_cost,4)} €`:""}</small>${p.isin?`<small>${E(p.isin)}</small>`:""}</div>
     <div><b>${eur(p.value)}</b>${p.gain==null?"":`<small class="${sg(p.gain)}">${p.gain>0?"+":""}${eur(p.gain)}</small>`}</div></div></li>`).join("")+
     (a.positions.length?"":`<li class="mut">${a.kind=="Tontine"?"Une tontine n'a pas de support coté : son capital est suivi comme un montant, compté dans la classe « Tontine ». Mets-le à jour avec « Mettre à jour d'après un relevé ».":a.kind=="CAT"?"Un compte à terme n'a pas de support coté : son capital est suivi comme un montant, compté dans la classe « Compte à terme ». Saisis-le avec « Mettre à jour d'après un relevé » et sa date d'échéance dans « Réglages du compte ».":"Aucune position. Utilise « Mettre à jour d'après un relevé »."}</li>`)+
     `</ul><div class="row hide" id="stmtRow"><button class="btn p" id="bStmt">Enregistrer le relevé</button></div></div>`;
@@ -1303,7 +1309,7 @@ function accDetail(){
   $("#bStmtTop").onclick=()=>{$("#accActs").classList.add("hide");$("#stmtRow").classList.remove("hide");stmtMode(a);$("#posCard").scrollIntoView({behavior:calm()?"auto":"smooth",block:"nearest"})};
 }
 function stmtMode(a){
-  const rows=document.querySelectorAll("#posList li[data-a]"),F={qty:"Parts",price:"Cours (€)",avg_cost:"PRU (€)"};
+  const rows=document.querySelectorAll("#posList li[data-a]"),F={qty:"Parts",price:"Cours (€)",avg_cost:"Prix d'achat moyen (PRU, €)"};
   rows.forEach(r=>{const p=a.positions.find(x=>x.asset==r.dataset.a);
     r.insertAdjacentHTML("beforeend",`<div class="st">${Object.entries(F).map(([k,l])=>`<label>${l}<input data-f="${k}" value="${p[k]==null?"":p[k]}" inputmode="decimal"></label>`).join("")}</div>`)});
   const b=$("#bStmt");
@@ -1323,7 +1329,7 @@ function stmtMode(a){
 function addPosition(a){
   const opts=A.assets.map(x=>`<option value="${E(x.id)}">${E(x.name)} ${x.isin?"("+E(x.isin)+")":""}</option>`).join("");
   $("#opForm").innerHTML=`<h2>Ajouter un actif à ${E(a.name)}</h2><div class="row"><label>Actif<select id="fA">${opts}</select></label>
-  <label>Parts<input id="fQt" inputmode="decimal"></label><label>Cours<input id="fP" inputmode="decimal"></label><label>PRU<input id="fC" inputmode="decimal"></label></div>
+  <label>Parts<input id="fQt" inputmode="decimal"></label><label>Cours<input id="fP" inputmode="decimal"></label><label>Prix d'achat moyen (PRU, €)<input id="fC" inputmode="decimal"></label></div>
   <p class="sub">L'actif n'existe pas encore ? Crée-le d'abord avec « + Opération », type « Nouvel actif ».</p>
   <div class="row"><button class="btn p" id="fOk" value="ok">Ajouter l'actif</button><button class="btn" value="cancel">Annuler</button></div>`;
   $("#dlg").showModal();
@@ -2041,7 +2047,26 @@ async function wdDraw(){
     <p class="note">Impôt estimé avec le même barème que ci-dessus, compte par compte. La part de gains du retrait est celle du compte entier. Attendre suppose des cours et un barème inchangés.</p>`}
 $("#wdA").oninput=()=>{clearTimeout(wdT);wdT=setTimeout(wdDraw,250)};
 $("#wdF").onsubmit=e=>{e.preventDefault();clearTimeout(wdT);wdDraw()};
+/* Glossaire : [terme, définition, autres mots pour la recherche]. */
+const GLO=()=>{const S=O.settings.tax,p=x=>fr(Math.round(x*100)/100)+" %";return[
+  ["Abattement","Part d'un gain qui n'est pas imposée, par exemple chaque année pour une assurance-vie de plus de 8 ans.","exoneration"],
+  ["Allocation cible","Répartition que tu vises entre les classes d'actifs : actions, obligations, immobilier…","classe d'actifs repartition"],
+  ["Enveloppe","Compte ou contrat qui contient tes placements : PEA, assurance-vie, PER, compte-titres. C'est elle qui détermine l'impôt.",""],
+  ["ETF","Fonds coté en Bourse qui suit un indice, par exemple les grandes entreprises mondiales, avec des frais en général faibles.","tracker indice"],
+  ["Flat tax",`Impôt unique sur les gains d'un placement : ${p(num0(S.pfu_ir)+num0(S.ps))} en général, dont ${p(num0(S.pfu_ir))} d'impôt sur le revenu et ${p(num0(S.ps))} de prélèvements sociaux.`,"pfu prelevement forfaitaire unique"],
+  ["Fonds euros","Support d'une assurance-vie ou d'un PER dont l'assureur garantit le capital, le plus souvent hors frais de gestion.",""],
+  ["ISIN","Code de 12 caractères qui identifie un fonds ou une action. Cairn s'en sert pour trouver son cours.","code"],
+  ["Liquidités","Argent présent sur un compte, mais pas encore investi.","cash especes"],
+  ["Performance annualisée","Rendement moyen par an, en tenant compte de la date de chaque versement.","rendement taux tri"],
+  ["Plus-value","Ce que tes placements ont gagné : leur valeur, plus les revenus sortis, moins ce que tu as versé. Si le résultat est négatif, c'est une moins-value.","gain perte moins-value benefice"],
+  ["Prélèvements sociaux","Contributions (dont la CSG) prises sur les gains, en plus de l'impôt sur le revenu.","csg crds"],
+  ["Prix d'achat moyen (PRU)","Prix moyen payé pour une part, tous achats confondus. PRU veut dire « prix de revient unitaire » ; ton relevé l'indique.","pru revient unitaire"],
+  ["Rééquilibrer","Ramener chaque classe d'actifs vers sa cible, de préférence en orientant les prochains versements.","reequilibrage"],
+  ["SCPI","Société qui achète et loue des immeubles. Tu en détiens des parts et reçois une partie des loyers.","immobilier pierre papier loyers"],
+  ["Tranche marginale","Taux d'impôt appliqué à la dernière part de tes revenus. Il figure sur ton avis d'imposition.","tmi imposition bareme"],
+  ["Versé","Tes versements, moins tes retraits.","capital investi"]]};
 function taxTab(){
+  $("#glo").innerHTML=GLO().map(([t,d])=>`<div><dt tabindex="-1">${t}</dt><dd>${d}</dd></div>`).join("");
   wdDraw();
   const T=O.tax,S=O.settings.tax,act=document.activeElement&&document.activeElement.dataset||{},was=act.x,wasL=act.lim;
   calTab();
@@ -2428,6 +2453,13 @@ function phrase(txt){
     lab={deposit:["Verser","sur"],withdrawal:["Retirer","de"],income:["Noter un revenu de","sur"]}[t];
   if(!w.length)return[{l:`${lab[0]} ${say}`,s:"Ouvre la saisie préremplie, avec le compte à choisir",run:()=>opDialog(t,null,{amount:amt,income})}];
   return O.accounts.filter(a=>hits(w,`${a.name} ${a.kind} ${KIND[a.kind]||""}`)).slice(0,3).map(a=>({l:`${lab[0]} ${say} ${lab[1]} ${a.name}`,s:"Ouvre la saisie préremplie, à la date d'aujourd'hui",run:()=>opDialog(t,null,{account:a.id,amount:amt,income})}))}
+/* Aide : règles par placement, repères et glossaire. Une définition se lit dans la liste ; Entrée ouvre sa place dans la page. */
+function helpItems(){
+  const go=(t,e,f=e)=>()=>{tab(t);const d=e.closest("details");if(d)d.open=true;e.scrollIntoView({block:"start"});f.focus({preventScroll:true})},
+    sum=d=>d.querySelector("summary");
+  return[...GLO().map(([t,d,k],n)=>[t,d,"",k,()=>{const e=document.querySelectorAll("#glo dt")[n];go("tax",e)()}]),
+    ...[...document.querySelectorAll("#t_rep .reps details")].map(d=>{const b=sum(d).querySelector("b").textContent;return[b,"Repère : "+(sum(d).querySelector(".vd").textContent||"voir le détail"),"","repere regle",go("rep",d,sum(d))]}),
+    ...[...document.querySelectorAll("#guide details")].map(d=>[sum(d).firstChild.data.trim(),"Règles et impôts de ce placement","","regles impots fiscalite "+d.textContent,go("tax",d,sum(d))])]}
 function findAll(txt){
   const q=wordsOf(txt),late=rvLate().length,lu=O.meta.last_price_update,wl=O.wealth;
   const G=[["Actions",[
@@ -2440,12 +2472,13 @@ function findAll(txt){
     ["Comptes",byValue().map(a=>[a.name,[KIND[a.kind]||a.kind,a.avail].filter(Boolean).join(", "),eur(a.value),`${a.kind} ${a.institution||""}`,()=>goAcc(a.id)]).concat(O.closed.map(a=>[a.name,`clôturé le ${fdate(a.closed)}`,"",a.kind,()=>goAcc(a.id)]))],
     ["Actifs",A.assets.map(a=>{const h=O.accounts.filter(c=>c.positions.some(p=>p.asset==a.id)).map(c=>c.name);
       return[a.name,[a.cls,h.length?"dans "+h.join(", "):"non détenu"].join(", "),a.price==null?"":a.cls=="Indice"?nb(a.price,3)+" pts":a.cls=="Taux"?nb(a.price,3)+" %":nb(a.price)+" €",a.isin||"",()=>{AF="all";AQ=a.name;OPEN.add("a"+a.id);tab("assets");assets();scrollTo(0,0)}]})],
+    ["Aide et notions",helpItems()],
     ["Biens et crédits",[...wl.properties,...wl.loans].map(p=>[p.name,"","","immobilier",()=>{tab("immo");scrollTo(0,0)}])],
     ["Pages",[...document.querySelectorAll("#nav a")].flatMap(a=>a.dataset.t=="stmt"?[["Relevés","stmt"],["Actifs et cours","assets"]]:[[[...a.childNodes].filter(n=>n.nodeType==3).map(n=>n.data).join("").trim(),a.dataset.t]]).concat([["Réglages","set"]]).map(([l,t])=>[l,"","","page "+KEYS[t],()=>{tab(t);scrollTo(0,0)}])]];
   /* le nom d'abord, puis le détail et les mots-clés ; les groupes suivent leur meilleur résultat */
   const rank=i=>plain(i[0]).startsWith(plain(txt).trim())?0:hits(q,i[0])?1:2;
   if(!q.length)return[["Actions",G[0][1].slice(0,5)],["Comptes",G[1][1].slice(0,6)]].map(([t,l])=>[t,l.map(([l,s,r,,run])=>({l,s,r,run}))]).filter(g=>g[1].length);
-  const ph=phrase(txt),out=G.map(([t,l])=>{const m=l.filter(i=>hits(q,i[0]+" "+i[1]+" "+i[3])).map(i=>[rank(i),i]).sort((a,b)=>a[0]-b[0]).slice(0,5);return{t,best:m.length?m[0][0]:9,l:m.map(([,[l,s,r,,run]])=>({l,s,r,run}))}})
+  const ph=phrase(txt),out=G.map(([t,l])=>{const m=l.filter(i=>hits(q,i[0]+" "+(t=="Aide et notions"?"":i[1])+" "+i[3])).map(i=>[rank(i),i]).sort((a,b)=>a[0]-b[0]).slice(0,5);return{t,best:m.length?m[0][0]:9,l:m.map(([,[l,s,r,,run]])=>({l,s,r,run}))}})
     .filter(g=>g.l.length).sort((a,b)=>a.best-b.best).map(g=>[g.t,g.l]);
   return ph.length?[["Action comprise",ph],...out]:out}
 let FI=[],fAt=0;
@@ -2454,7 +2487,7 @@ function fDraw(){
   const txt=$("#fQ").value,g=findAll(txt);FI=g.flatMap(x=>x[1]);let k=0;
   $("#fL").innerHTML=g.map(([t,l],n)=>`<div role="group" aria-labelledby="fg${n}"><div class="g" id="fg${n}">${t}</div>${l.map(i=>`<div role="option" id="fo${k}" data-i="${k++}" aria-selected="false"><span><b>${E(i.l)}</b>${i.s?`<small>${E(i.s)}</small>`:""}</span>${i.r?`<span class="r">${i.r}</span>`:""}</div>`).join("")}</div>`).join("");
   $("#fL").scrollTop=0;$("#fQ").removeAttribute("aria-activedescendant");
-  $("#fN").textContent=FI.length?"↑ ↓ pour choisir, Entrée pour ouvrir. Une phrase marche aussi : « versement 200 pea ».":"Aucun résultat. Essaie le nom d'un compte ou d'un actif, ou une phrase comme « versement 200 pea ».";
+  $("#fN").textContent=FI.length?"↑ ↓ pour choisir, Entrée pour ouvrir. Une phrase marche aussi : « versement 200 pea ».":"Aucun résultat. Essaie le nom d'un compte ou d'un actif, une notion comme « plus-value », ou une phrase comme « versement 200 pea ».";
   if(FI.length)fMark(0)}
 function fRun(i){const x=FI[i];if(!x)return;$("#find").close();x.run()}
 function findOpen(){if(!O||!A||$("#dlg").open||$("#find").open)return;$("#fQ").value="";$("#find").showModal();fDraw();$("#fQ").focus()}
@@ -2558,7 +2591,7 @@ function decide(x){
   const pos=(O?O.accounts:[]).flatMap(a=>a.positions.filter(p=>p.asset==x.asset).map(p=>({acc:a.name,qty:p.qty,pru:p.avg_cost})));
   const k=d.split,n=k?(k>1?k:Math.round(1/k)):0,fx=v=>nb(v,4);
   const who=d.sources.length>1?`${d.sources.slice(0,-1).join(", ")} et ${d.sources.slice(-1)} donnent`:`${d.sources[0]} donne`;
-  const qty=pos.map(p=>`${E(p.acc)} : ${qt(p.qty)} → ${qt(p.qty*k)} parts${p.pru?`, PRU ${qt(p.pru)} → ${qt(p.pru/k)} €`:""}`).join(" ; ");
+  const qty=pos.map(p=>`${E(p.acc)} : ${qt(p.qty)} → ${qt(p.qty*k)} parts${p.pru?`, prix d'achat moyen (PRU) ${qt(p.pru)} → ${qt(p.pru/k)} €`:""}`).join(" ; ");
   return `<div class="decide" id="${id}">
     <p>${who} <b>${eur(d.price)}</b>, contre ${eur(d.prev.price)} le ${fdate(d.prev.date)} : ${d.ratio>1?`÷ ${nb(d.ratio,2)}`:`× ${nb(1/d.ratio,2)}`}.
     ${k?`<b>${k>1?`Probablement une division d'actions par ${n}`:`Probablement un regroupement de ${n} parts en 1`}.</b>`:""} Vérifie sur ton relevé ou le site du gérant, puis choisis :</p>
