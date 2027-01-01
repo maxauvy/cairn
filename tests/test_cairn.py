@@ -2155,6 +2155,57 @@ class Bareme(unittest.TestCase):
             self.assertEqual((e.exception.field, e.exception.item), (field, item))
             self.assertIn(why, e.exception.short)
 
+    def test_account_name_is_unique(self):
+        new = lambda name: self.op("addaccount", name=name, kind="PEA", avail="Disponible", opened="2020-01-01")
+        names = lambda: [tuple(r) for r in self.conn.execute("SELECT id,name FROM accounts ORDER BY rowid")]
+        new(" PEA ")
+        new("Livret")
+        for name, why in (("pea", "« PEA » existe déjà"), ("", "à renseigner"), ("  ", "à renseigner")):
+            for act in (lambda: new(name), lambda: self.op("editaccount", account="livret", name=name)):
+                with self.subTest(name=name), self.assertRaises(self.c.FieldError) as e:
+                    act()
+                self.assertEqual(e.exception.field, "name")
+                self.assertIn(why, e.exception.short)
+        self.assertEqual(names(), [("pea", "PEA"), ("livret", "Livret")])
+        self.op("editaccount", account="pea", name="Pea")  # changer la casse de son propre nom
+        self.op("editaccount", account="pea", name="Bourse")
+        new("PEA")  # l'identifiant « pea » reste celui du compte renommé
+        self.assertEqual(names(), [("pea", "Bourse"), ("livret", "Livret"), ("pea_2", "PEA")])
+
+    def test_new_asset_never_replaces_another(self):
+        new = lambda name, isin="": self.op("addasset", name=name, isin=isin, cls="Actions", source="manual")
+        rows = lambda: [tuple(r) for r in self.conn.execute("SELECT id,name,isin,fee FROM assets ORDER BY rowid")]
+        start = rows()
+        new(" ETF Un ", "ie00b4l5 y983")
+        new("Fonds A")
+        self.op("editasset", asset="IE00B4L5Y983", fee="0,2")
+        self.op("setprice", asset="IE00B4L5Y983", price=10, date="2026-01-02")
+        for name, isin, field, why in (("Autre", "IE00B4L5Y983", "isin", "déjà celui de « ETF Un »"), ("Autre", "ie00b4l5y983", "isin", "déjà celui"),
+                                       ("fonds a", "", "name", "« Fonds A » existe déjà"), ("ETF UN", "FR0000000000", "name", "existe déjà"), (" ", "", "name", "à renseigner")):
+            with self.subTest(name=name, isin=isin), self.assertRaises(self.c.FieldError) as e:
+                new(name, isin)
+            self.assertEqual(e.exception.field, field)
+            self.assertIn(why, e.exception.short)
+        new("Fonds-A")  # nom différent, même identifiant de base
+        self.assertEqual(rows()[len(start):], [("IE00B4L5Y983", "ETF Un", "IE00B4L5Y983", 0.2), ("fonds_a", "Fonds A", "", None), ("fonds_a_2", "Fonds-A", "", None)])
+        self.assertEqual(self.conn.execute("SELECT price FROM prices WHERE asset='IE00B4L5Y983'").fetchone()[0], 10)
+
+    def test_unreadable_terms_are_refused(self):
+        self.op("addasset", name="Structuré", cls="Produits structurés", source="manual")
+        ok = dict(nominal="1 000", underlying="", autocall="-0,5", coupon_month="0,8334", obs_every="", start="2026-01-01")
+        self.op("editasset", asset="structuré", terms=ok)
+        read = lambda: self.conn.execute("SELECT terms FROM assets WHERE id='structuré'").fetchone()[0]
+        before = read()
+        self.assertEqual([json.loads(before)[k] for k in ("nominal", "autocall", "obs_every")], [1000, -0.5, 1])
+        for k, v, why in (("autocall", "8O", "« 8O » n'est pas un nombre"), ("protection", "x", "« x »"), ("coupon_month", "-1", "négative"),
+                          ("nominal", "0", "supérieure à zéro"), ("obs_every", "1,5", "entier"), ("fixed_coupons", "2,5", "entier"),
+                          ("first_obs", "2026-13-01", "n'est pas une date"), ("underlying", "é ?", "inconnu")):
+            with self.subTest(k=k), self.assertRaises(self.c.FieldError) as e:
+                self.op("editasset", asset="structuré", terms=dict(ok, **{k: v}))
+            self.assertEqual(e.exception.field, k)
+            self.assertIn(why, e.exception.short)
+        self.assertEqual(read(), before)
+
     def test_old_invalid_setting_does_not_block(self):
         self.conn.execute("INSERT OR REPLACE INTO meta VALUES('settings:projection','{\"years\": \"abc\"}')")
         self.conn.commit()
