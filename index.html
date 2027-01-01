@@ -40,6 +40,9 @@ html{background:var(--bg)}
 body{margin:0;min-height:100vh;overflow-x:clip;font:14px/1.5 var(--sans);background:var(--sky) no-repeat;color:var(--ink);font-variant-numeric:tabular-nums}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
+/* visible seulement au clavier : premier arrêt de la page */
+.skip{position:fixed;top:10px;left:10px;z-index:30;text-decoration:none}.skip:not(:focus){transform:translateY(-80px)}
+
 /* ---------- en-tête ---------- */
 header{z-index:5}
 .bar{position:relative;max-width:1240px;margin:0 auto;padding:18px 32px 14px;display:flex;align-items:center;gap:12px 24px}
@@ -52,7 +55,7 @@ header{z-index:5}
 .eye .slash{opacity:0}.eye[aria-pressed=true]{color:var(--ink)}.eye[aria-pressed=true] .slash{opacity:1}
 /* montants masqués : les champs de saisie aussi, sauf celui qu'on remplit */
 .masked main input[inputmode=decimal]:not(:focus),.masked main input[type=number]:not(:focus){-webkit-text-security:disc}
-h1{font:600 22px/1 var(--sans);margin:0;letter-spacing:-.01em}
+.brand b{font:600 22px/1 var(--sans);letter-spacing:-.01em}
 #nav{display:flex;gap:2px;padding:5px;border-radius:999px;background:var(--glass);box-shadow:var(--float);overflow-x:auto;scrollbar-width:none}
 #nav.l{mask-image:linear-gradient(90deg,transparent,#000 56px)}#nav.r{mask-image:linear-gradient(270deg,transparent,#000 56px)}#nav.l.r{mask-image:linear-gradient(90deg,transparent,#000 56px calc(100% - 56px),transparent)}
 #nav .grp{display:contents}#nav .grp>span{display:none}
@@ -85,7 +88,7 @@ main{max-width:1240px;margin:0 auto;padding:8px 32px 56px}
 .seg2 button.on{background:var(--on);color:var(--ink);box-shadow:var(--psh)}
 .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin-bottom:16px}
 .head h2{margin:0}.head .sub{margin-top:3px}
-h2{font:500 20px/1.25 var(--serif);letter-spacing:-.01em;margin:0 0 14px}
+h1,h2{font:500 20px/1.25 var(--serif);letter-spacing:-.01em;margin:0 0 14px}
 .sub{color:var(--mut);font-size:12.5px}
 p.sub{max-width:72ch;margin:-6px 0 16px}
 .pos{color:var(--pos)}.neg{color:var(--neg)}.mut{color:var(--mut)}.warn{color:var(--warn)}
@@ -127,7 +130,7 @@ section{animation:none}
 #tAcc .nm>div{white-space:normal;min-width:150px;overflow-wrap:break-word}
 #tAcc .nm{display:flex;align-items:center;gap:20px;font-weight:500}#tAcc .nm>i{flex:0 0 76px;display:flex;justify-content:center}
 #tAcc img,#hMs img{filter:drop-shadow(0 3px 3px rgba(14,30,26,.3))}
-#tAcc tr.click td:first-child,#tAcc th:first-child{padding-left:0}
+#tAcc .nm a{color:inherit;text-decoration:none}#tAcc tr.click td:first-child,#tAcc th:first-child{padding-left:0}
 #tAcc tr.click:hover td:first-child{box-shadow:none}#tAcc tr.click:hover td{background:none;}#tAcc tr.click:hover .nm b{color:var(--acc)}
 #tAcc b{font-weight:500}#tAcc td.l,#tAcc th.l{text-align:left}
 .sr{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)}
@@ -159,7 +162,7 @@ td select{padding:5px 7px}
 
 /* ---------- compte ---------- */
 .acchead{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;padding:20px 0 18px}
-.acchead h2{font:500 38px/1.1 var(--serif);letter-spacing:-.03em;margin:0}
+.acchead h1{font:500 38px/1.1 var(--serif);letter-spacing:-.03em;margin:0}
 .acchead .sub{margin:6px 0 0;max-width:72ch}
 .acchead.sous{padding-top:0}
 .acchead .acts{display:flex;flex-wrap:wrap;gap:8px}
@@ -191,7 +194,7 @@ td select{padding:5px 7px}
 .fold summary{display:flex;align-items:center;gap:12px;min-height:58px;cursor:pointer;list-style:none;font-size:16px;font-weight:500}
 .fold summary::-webkit-details-marker{display:none}.fold summary span{margin-left:auto;font-size:14px;font-weight:400;color:var(--mut)}
 .fold summary svg{flex:none;transition:transform .2s}.fold[open] summary svg{transform:rotate(90deg)}
-.fold>div{padding:2px 0 22px}
+.fold>div{padding:2px 0 22px}.ctab{margin-top:18px}.ctab th[scope=row]{font-size:14.5px;color:var(--ink);border-bottom-color:var(--line)}.ctab th small{display:block;font-size:12px;color:var(--mut)}.ctab tr:last-child th[scope=row]{border-bottom:0}.ctab td{font-size:14.5px;padding-top:8px;padding-bottom:8px}
 #accSet{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px;align-items:start}
 @media(max-width:1180px){.fiche{scroll-margin-top:16px}#accPick{top:16px;max-height:calc(100vh - 32px)}}
 @media(max-width:920px){.duo{grid-template-columns:minmax(0,1fr);gap:28px}#accPick{position:static;max-height:none}}
@@ -213,7 +216,7 @@ td select{padding:5px 7px}
 /* objectifs : deux cairns à la même échelle, puis une jauge par classe */
 .duo2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px 64px;align-items:start}
 .pg{font-size:15.5px}
-.pg h2{font-size:28px;letter-spacing:-.02em;margin:0}.pg .acchead h2{font-size:38px;letter-spacing:-.03em}
+.pg h2{font-size:28px;letter-spacing:-.02em;margin:0}
 .pg p.sub{margin:6px 0 16px;font-size:15px}
 .pg .part{padding-top:56px}
 .piles{position:sticky;top:104px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px);align-items:end;padding:12px 0 10px}
@@ -395,7 +398,7 @@ dialog{border:1px solid var(--card-bd);border-radius:var(--r-l);background:var(-
 #fN{margin:0;padding:8px 24px 14px;font-size:13.5px;color:var(--mut)}
 #bFind{display:inline-flex;align-items:center;justify-content:center;gap:8px}#bFind kbd{font:inherit;font-weight:400;color:var(--mut)}
 @media(max-width:1180px){#bFind{padding:0 15px}#bFind .t,#bFind kbd{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
-@media(max-width:480px){.brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media(max-width:480px){.brand b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 dialog::backdrop{background:rgba(14,22,24,.5);backdrop-filter:blur(2px)}
 dialog[open]{animation:pop .16s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}
@@ -426,7 +429,7 @@ dialog .row:last-of-type{margin:20px 0 0}
 .key i.d{border-top-style:dashed;border-color:var(--mut)}
 
 main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(--mut)}
-.empty h2{color:var(--ink)}
+.empty h1,.empty h2{color:var(--ink)}
 
 @media(max-width:860px){
   .hero{grid-template-columns:minmax(0,1fr);padding-top:16px}
@@ -462,7 +465,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
   #nav{order:3;flex:1 0 100%;min-width:0}.actions{flex-direction:row-reverse}
 }
 @media(max-width:860px){.bar{padding:12px 16px}}
-@media(max-width:560px){#bSet{display:none}#tAcc td.l,#tAcc th.l{display:none}#tAcc .nm{gap:12px}#tAcc .nm>i{flex-basis:44px}#tAcc .nm img{max-width:44px;height:auto!important}#nav svg{display:none}#nav a{font-size:14px;padding:0 12px}.actions .btn{padding:0 15px;font-size:14px;min-height:44px}.brand h1{font-size:20px}}
+@media(max-width:560px){#bSet{display:none}#tAcc td.l,#tAcc th.l{display:none}#tAcc .nm{gap:12px}#tAcc .nm>i{flex-basis:44px}#tAcc .nm img{max-width:44px;height:auto!important}#nav svg{display:none}#nav a{font-size:14px;padding:0 12px}.actions .btn{padding:0 15px;font-size:14px;min-height:44px}.brand b{font-size:20px}}
 @media(max-width:560px){.its summary{gap:12px}.its summary>i{flex-basis:44px}.its summary img{max-width:44px;height:auto!important}.its summary b{font-size:16px}.its .bd{padding-left:0}.its>li>.btn{display:none}.its .nar{display:block}}
 @media(max-width:480px){.bar{column-gap:8px}.actions{gap:8px}.actions .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 #evStart:not(:empty){text-align:center;padding:26px 16px 20px}
@@ -544,14 +547,17 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
 </style>
 </head>
 <body>
+<a class="skip btn p" id="skip" href="#">Aller au contenu</a>
 <header>
   <div class="bar">
     <a class="brand" href="#over" aria-label="Cairn, ensemble">
       <svg width="30" height="30" viewBox="0 0 96 96" aria-hidden="true"><path fill="var(--acc)" d="M7 73.5C6.5 63.5 21 57.6 43 56.8C66 56 88.6 61 89 72.6C89.3 83.6 73 88 48 88C23.5 88 7.5 85 7 73.5Z"/><path fill="var(--acc)" d="M25.5 45.6C24.4 37.6 36.5 33 53.5 31.6C70.5 30.2 80.6 34.4 80.8 42C81 50 69 53.2 52.6 54C36.6 54.8 26.6 53.6 25.5 45.6Z"/><path fill="#C98A35" d="M31.6 20.8C30.4 13.4 37.6 8.4 47.4 8C56.8 7.6 63.4 11.6 62.8 18.4C62.2 25.4 54.4 28.2 45.8 28.6C37.6 29 32.6 27.4 31.6 20.8Z"/></svg>
-      <h1>Cairn</h1>
+      <b>Cairn</b>
     </a>
     <button class="eye" id="bHide" type="button" aria-label="Masquer les montants" title="Masquer les montants" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="slash" d="M4 20 20 4"/></svg></button>
     <a class="eye" id="bSet" href="#set" aria-label="Réglages" title="Réglages"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></a>
+    <!-- avant le menu : au clavier, la saisie n'attend pas quinze liens -->
+    <div class="actions"><button class="btn p" id="bAdd">+ Opération</button><button class="btn" id="bFind" aria-haspopup="dialog" title="Rechercher"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg><span class="t">Rechercher</span><kbd></kbd></button><button class="btn" id="bRefresh">Actualiser<span class="lg"> les cours</span></button></div>
     <nav id="nav" aria-label="Pages">
       <div class="grp" role="group" aria-labelledby="ng0"><span id="ng0">Mon patrimoine</span>
         <a href="#over" data-t="over"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>Ensemble<span class="nb hide" id="ndTodo"></span></a>
@@ -573,7 +579,6 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
         <button type="button" id="bExp"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M4 14v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/></svg><span>Sauvegarde et téléphone<small id="bExpS"></small></span></button>
       </div>
     </nav>
-    <div class="actions"><button class="btn p" id="bAdd">+ Opération</button><button class="btn" id="bFind" aria-haspopup="dialog" title="Rechercher"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg><span class="t">Rechercher</span><kbd></kbd></button><button class="btn" id="bRefresh">Actualiser<span class="lg"> les cours</span></button></div>
   </div>
 </header>
 <div class="page">
@@ -581,6 +586,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
 <main>
 <div id="boot" class="empty hide" role="alert"></div>
 <section id="t_over">
+  <h1 class="sr" tabindex="-1">Ensemble</h1>
   <div id="over0" class="hide"></div>
   <div id="over1">
   <div class="hero">
@@ -595,6 +601,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
       <div class="seg2" id="hz" role="group" aria-label="Horizon"></div></div>
     <div class="chart bleed"><canvas id="cH" role="img" aria-label="Évolution du patrimoine et projection"></canvas><div id="tip"></div></div>
     <div class="key" id="hKey"></div>
+    <details class="fold ctab hide" id="hTab"><summary>Voir la courbe en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll" tabindex="0" role="group" aria-label="Valeurs de la courbe"><table class="ytab"></table></div></details>
     <ol id="hMs" aria-label="Dates à venir"></ol>
     <div class="sub" id="hNote"></div></div>
   <div class="accs"><div class="head"><h2>Comptes</h2></div><div class="scroll"><table id="tAcc"></table></div></div>
@@ -602,22 +609,22 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
 </section>
 
 <section id="t_acc" class="hide">
-  <div class="acchead"><div><h2>Comptes</h2><p class="sub" id="accSum"></p></div><div class="acts"><button class="btn" onclick="opDialog('addaccount')">+ Compte</button></div></div>
+  <div class="acchead"><div><h1 tabindex="-1">Comptes</h1><p class="sub" id="accSum"></p></div><div class="acts"><button class="btn" onclick="opDialog('addaccount')">+ Compte</button></div></div>
   <div class="duo"><div id="accPick" role="group" aria-label="Choisir un compte"></div><div id="accDetail" class="fiche"></div></div>
 </section>
 
-<section id="t_perf" class="pg hide"><div class="acchead"><div><h2>Performance</h2>
+<section id="t_perf" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Performance</h1>
   <p class="sub">Ce que tes placements t'ont rapporté, et ce que le même argent aurait donné ailleurs.</p></div><div class="seg2" id="cPer" role="group" aria-label="Période"></div></div>
   <div class="duo2 pjh"><div class="total" id="cTot"></div><div id="cAltW"><div class="scroll"><table id="cAlt"></table></div><p class="note" id="cAltN"></p></div></div>
   <div class="part" id="cChartW"><h2>Gains au fil du temps</h2><p class="sub">Trois façons de placer le même argent, aux mêmes dates.</p>
-    <div class="bleed" id="cChart"></div><div class="key" id="cKey"></div><p class="note" id="cChartN"></p></div>
+    <div class="bleed" id="cChart"></div><div class="key" id="cKey"></div><p class="note" id="cChartN"></p><details class="fold ctab hide" id="cTab"><summary>Voir les gains en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll" tabindex="0" role="group" aria-label="Valeurs de la courbe"><table class="ytab"></table></div></details></div>
   <div class="part" id="cAccW"><h2>Compte par compte</h2><p class="sub">Les gains de chaque compte, et ceux du même argent sur un Livret A ou un ETF Monde.</p>
     <div class="scroll"><table class="ytab" id="cAcc"></table></div></div>
   <div class="part" id="cMore"><details class="fold" id="cMixW"><summary>Et avec le même dosage d'actions que toi ?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div id="cMix"></div></details>
     <details class="fold"><summary>Comment c'est calculé<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div id="cHow"></div></details></div>
   <div class="part"><div class="head"><div><h2>Valeur et versements</h2><div class="sub" id="evSub"></div></div><div class="seg2 evhz" role="group" aria-label="Période"></div></div>
-    <div class="bleed" id="evChart"></div><div class="key" id="evKey"></div><div id="evGain"></div><div id="evStart"></div><div class="note" id="evNote"></div></div>
-  <div class="part" id="kindCard"><h2>Par enveloppe</h2><ul class="kinds" id="kList"></ul><div id="evKind"></div></div>
+    <div class="bleed" id="evChart"></div><div class="key" id="evKey"></div><div id="evGain"></div><details class="fold ctab hide" id="evTab"><summary>Voir les deux courbes en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll" tabindex="0" role="group" aria-label="Valeurs de la courbe"><table class="ytab"></table></div></details><div id="evStart"></div><div class="note" id="evNote"></div></div>
+  <div class="part" id="kindCard"><h2>Par enveloppe</h2><ul class="kinds" id="kList"></ul><div id="evKind"></div><details class="fold ctab hide" id="ekTab"><summary>Voir l'évolution en tableau<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary><div class="scroll" tabindex="0" role="group" aria-label="Valeurs de la courbe"><table class="ytab"></table></div></details></div>
   <div class="part"><div class="head"><div><h2>Revenus perçus</h2><div class="sub" id="incSub"></div></div><button class="btn" id="bInc">+ Revenu</button></div><div id="incBody"></div></div>
   <div class="part"><h2>Frais</h2><p class="sub" id="fSub"></p>
     <div class="duo2"><div class="scroll"><table id="tFeeS"></table><p class="note">Déjà déduits des cours : ta performance en tient compte. Trouvés pendant l'actualisation quand c'est possible ; ta saisie est prioritaire.</p></div>
@@ -625,14 +632,14 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
     <p class="note" id="fNote"></p></div>
 </section>
 
-<section id="t_year" class="pg hide"><div class="acchead"><div><h2>Bilan annuel</h2>
+<section id="t_year" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Bilan annuel</h1>
   <p class="sub">Ce que tu as versé, ce que tes placements ont gagné ou perdu, et leur valeur au 31 décembre.</p></div><div class="seg2" id="yBy" role="group" aria-label="Année"></div></div>
   <div class="duo2 pjh"><div class="total" id="yTot"></div><dl class="stats" id="yStats"></dl></div>
   <div class="part" id="yAccW"><h2>Compte par compte</h2><div class="scroll"><table class="ytab" id="tYear"></table></div></div>
   <div class="part" id="yAllW"><h2>Toutes les années</h2><div class="scroll"><table class="ytab" id="tYears"></table></div></div>
   <p class="note" id="yNote"></p></section>
 
-<section id="t_immo" class="pg hide"><div class="acchead"><div><h2>Immobilier et crédits</h2>
+<section id="t_immo" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Immobilier et crédits</h1>
   <p class="sub">Tes biens et ce qu'il te reste à rembourser, pour connaître ton patrimoine net. Ils restent hors des placements : l'allocation, les repères et l'objectif ne portent que sur tes comptes.</p></div></div>
   <div class="duo2 pjh"><div class="total" id="iTot"></div><dl class="stats" id="iStats"></dl></div>
   <div class="part"><div class="head"><h2>Biens</h2><button class="btn" id="bProp">+ Bien</button></div>
@@ -642,7 +649,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
     <p class="note" id="iLoanN">Le capital restant dû est calculé d'après le taux, la mensualité et la date de fin, en supposant un taux fixe : compare-le à ton tableau d'amortissement. Après un remboursement anticipé, corrige la date de fin ou les mensualités.</p></div>
 </section>
 
-<section id="t_alloc" class="pg hide"><div class="acchead"><div><h2>Allocation cible</h2><p class="sub" id="aSub"></p></div>
+<section id="t_alloc" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Allocation cible</h1><p class="sub" id="aSub"></p></div>
     <div class="seg2" id="aPre" role="group" aria-label="Remplir les cibles avec un profil type"></div></div>
   <div class="duo2">
     <div class="piles" id="aPiles"></div>
@@ -656,7 +663,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
   </div>
 </section>
 
-<section id="t_rep" class="pg hide"><div class="acchead"><div><h2>Repères</h2>
+<section id="t_rep" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Repères</h1>
   <p class="sub">Des règles de bon sens couramment citées, pas des conseils adaptés à ta situation. Ouvre une ligne pour le détail et les réglages.</p></div></div>
   <div class="reps">
     <details><summary><span class="st"></span><b>Épargne de précaution</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aCush"></div></details>
@@ -667,7 +674,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
     <details><summary><span class="st"></span><b>Garanties en cas de faillite</b><span class="vd"></span><span class="kv"></span></summary><div class="rb" id="aGar"></div></details></div>
 </section>
 
-<section id="t_proj" class="pg hide"><div class="acchead"><div><h2>Projection</h2>
+<section id="t_proj" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Projection</h1>
   <p class="sub">Simulation mois par mois, à rendement constant par classe. Ce n'est ni une prévision ni un conseil : ajuste les hypothèses à ta vision.</p></div></div>
   <div class="duo2 pjh"><div class="total" id="pTot"></div>
     <div><div class="much" id="pMore"><label for="pE">Et si tu versais en plus, chaque mois</label><span class="fld"><input id="pE" inputmode="decimal">€</span><input type="range" id="pRng" min="0" step="25" aria-label="Versement mensuel en plus"></div>
@@ -690,11 +697,11 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
     <table id="tMat"></table></div>
 </section>
 
-<section id="t_cal" class="pg hide"><div class="acchead"><div><h2>Calendrier</h2><p class="sub" id="calSub"></p></div></div>
+<section id="t_cal" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Calendrier</h1><p class="sub" id="calSub"></p></div></div>
   <ol id="tCal"></ol><p class="note" id="calNote"></p>
 </section>
 
-<section id="t_tax" class="pg hide"><div class="acchead"><div><h2>Fiscalité</h2>
+<section id="t_tax" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Fiscalité</h1>
   <p class="sub">Ce que l'impôt prendrait aujourd'hui, le barème utilisé et les règles de chaque placement.</p></div></div>
   <div><div class="head" style="align-items:end"><div><h2>Si tu retirais tout aujourd'hui</h2>
       <p class="sub" style="margin-bottom:0">Ce que rapporterait la clôture de chaque compte, impôts déduits.</p></div><div class="net" id="xNet"></div></div>
@@ -760,20 +767,20 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
   <div class="part"><h2>Les mots de Cairn</h2><p class="sub">Les termes employés dans les pages, en une phrase.</p><dl class="glo" id="glo"></dl></div>
 </section>
 
-<section id="t_stmt" class="pg hide"><div class="acchead"><h2>Relevés et cours</h2><div class="seg2 vues" role="group" aria-label="Vue"><button type="button" data-v="stmt" class="on" aria-pressed="true">Relevés</button><button type="button" data-v="assets" class="" aria-pressed="false">Actifs et cours</button></div></div><div class="acchead sous"><div>
+<section id="t_stmt" class="pg hide"><div class="acchead"><h1 tabindex="-1">Relevés et cours</h1><div class="seg2 vues" role="group" aria-label="Vue"><button type="button" data-v="stmt" class="on" aria-pressed="true">Relevés</button><button type="button" data-v="assets" class="" aria-pressed="false">Actifs et cours</button></div></div><div class="acchead sous"><div>
   <p class="sub">Les valeurs que Cairn ne trouve pas seul. Laisse vide ce que tu n'as pas reçu.</p></div>
   <label class="rvd">Relevés datés du<input type="date" id="rvDate"></label></div>
   <form id="rvForm" novalidate><div class="rvh" aria-hidden="true"><span>Support</span><span>Dernier relevé</span><span>Nouvelle valeur</span><span>Écart</span><span>Tu détiens</span></div>
   <ul class="rv" id="rvList"></ul>
   <div class="rvs" id="rvSum"><div aria-live="polite"><b id="rvT"></b><span id="rvN"></span></div><button class="btn p" id="rvSave">Enregistrer</button></div></form>
   <p class="sub" id="rvAuto"></p></section>
-<section id="t_assets" class="pg hide"><div class="acchead"><h2>Relevés et cours</h2><div class="seg2 vues" role="group" aria-label="Vue"><button type="button" data-v="stmt" class="" aria-pressed="false">Relevés</button><button type="button" data-v="assets" class="on" aria-pressed="true">Actifs et cours</button></div></div><div class="acchead sous"><div>
+<section id="t_assets" class="pg hide"><div class="acchead"><h1 tabindex="-1">Relevés et cours</h1><div class="seg2 vues" role="group" aria-label="Vue"><button type="button" data-v="stmt" class="" aria-pressed="false">Relevés</button><button type="button" data-v="assets" class="on" aria-pressed="true">Actifs et cours</button></div></div><div class="acchead sous"><div>
   <p class="sub">Source « auto » : le cours est cherché par ISIN à chaque actualisation. Source « manuel » : tu saisis le cours quand tu reçois un relevé (structurés, fonds euros, SCPI, livrets).</p></div><div class="acts"><button class="btn" id="bNewAsset">+ Nouvel actif</button></div></div>
   <div class="tools"><div class="fchips" id="aFilt" role="group" aria-label="Filtrer les actifs"></div>
     <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="aQ" type="search" placeholder="Nom ou ISIN" aria-label="Rechercher un actif"></label></div>
   <ul class="its" id="aList"></ul></section>
 
-<section id="t_rec" class="pg hide"><div class="acchead"><div><h2>Versements récurrents</h2>
+<section id="t_rec" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Versements récurrents</h1>
   <p class="sub">Ajoutés automatiquement à chaque ouverture de l'outil et à chaque actualisation, jusqu'à la date du jour. Ils sont répartis selon la règle choisie, au dernier cours connu, puis au cours du jour du versement dès l'actualisation suivante, s'il est trouvé en ligne : l'écart restant se corrige à chaque relevé.</p></div></div>
   <div class="duo2 pjh"><div class="total" id="rTot"></div><dl class="stats" style="margin:0" id="rStats"></dl></div>
   <div class="part" id="rMonth"><h2>Un mois type</h2><p class="sub">Du 1<sup>er</sup>, à gauche, au 31, à droite.</p><div class="mois" id="rLine" role="img"></div></div>
@@ -781,7 +788,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
   <div class="part"><div class="fiche" style="padding-bottom:28px"><h2 style="margin-bottom:18px">Nouveau versement récurrent</h2><div class="hyp" id="recForm"></div></div></div>
 </section>
 
-<section id="t_set" class="pg hide"><div class="acchead"><div><h2>Réglages</h2>
+<section id="t_set" class="pg hide"><div class="acchead"><div><h1 tabindex="-1">Réglages</h1>
   <p class="sub">Tes sauvegardes, et où se règle le reste.</p></div></div>
   <div><h2>Sauvegarder</h2><p class="sub" id="sLast"></p><div class="acts"><button class="btn p" id="sExp">Faire un export</button></div></div>
   <div class="part"><h2>Restaurer un export</h2><p class="sub">Remplace toutes tes données par celles du fichier. Cairn te montre d'abord ce qu'il contient, et garde une copie des données actuelles.</p>
@@ -798,7 +805,7 @@ main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(
 <dialog id="dlg"><form method="dialog" id="opForm"></form></dialog>
 <div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <aside id="job" class="drawer" aria-labelledby="jobT">
-  <div class="dhead"><div><h2 id="jobT">Mise à jour des cours</h2><div class="sub" id="jobSub" aria-live="polite"></div></div><button class="btn x" id="jobX" aria-label="Fermer le panneau">×</button></div>
+  <div class="dhead"><div><h2 id="jobT" tabindex="-1" aria-describedby="jobSub">Mise à jour des cours</h2><div class="sub" id="jobSub"></div><p class="sr" id="jobSay" role="status"></p></div><button class="btn x" id="jobX" aria-label="Fermer le panneau">×</button></div>
   <div id="jobTop"></div>
   <div class="dbody"><div id="jobRecap"></div><ul class="jrows" id="jobRows"></ul>
     <details class="jlog" id="jobLogD"><summary><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg>Journal détaillé</summary><ol class="log" id="jobLog"></ol></details></div>
@@ -865,7 +872,8 @@ function focusKey(e){
     if(own){const q=(p.id?"":p.localName)+own+path;return{q,n:[...document.querySelectorAll(q)].indexOf(e)}}
     path=`>${p.localName}:nth-child(${[...p.parentElement.children].indexOf(p)+1})`+path}
   return null}
-function focusTitle(){const h=document.querySelector("main>section:not(.hide) h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
+function focusTitle(preventScroll=true){const h=document.querySelector("main>:not(.hide) h1");if(h)h.focus({preventScroll})}
+$("#skip").onclick=e=>{e.preventDefault();focusTitle(false)};
 function keepFocus(){
   const e=document.activeElement;if(!e||e==document.body)return()=>{};
   const k=focusKey(e),text=e.localName=="input"&&/^(text|search)$/.test(e.type),v=e.value,
@@ -1059,13 +1067,13 @@ function cairn(){
 function tableAcc(){
   const L=byValue(),mx=Math.max(...L.map(a=>a.value||0),1),tax=Object.fromEntries((O.tax?O.tax.rows:[]).map(r=>[r.id,r]));
   const next=a=>(O.milestones||[]).find(m=>m.account_id==a.id&&!m.overdue&&(m.kind!="observation"||m.likely));
-  $("#tAcc").innerHTML=`<tr><th>Compte</th><th class="l">Disponibilité</th><th>Valeur</th><th>Versé</th><th>Plus-value</th><th>Par an</th><th>Net d'impôts</th><th>Prochaine date</th></tr>`+L.map((a,i)=>{
+  $("#tAcc").innerHTML=`<tr><th scope="col">Compte</th><th scope="col" class="l">Disponibilité</th><th scope="col">Valeur</th><th scope="col">Versé</th><th scope="col">Plus-value</th><th scope="col">Par an</th><th scope="col">Net d'impôts</th><th scope="col">Prochaine date</th></tr>`+L.map((a,i)=>{
     const m=next(a),irr=!a.track_perf||a.status!="ok"||["Tontine","CAT"].includes(a.kind)?"—":a.irr==null?"&lt; 1 an":pct(a.irr);
-    return `<tr class="click" data-id="${a.id}" tabindex="0"><td><div class="nm"><i>${galet(i,Math.max(26,74*Math.sqrt((a.value||0)/mx)))}</i><div><b>${E(a.name)}</b>${a.status!="ok"?'<span class="tag w">à compléter</span>':""}<small>${E(KIND[a.kind]||a.kind)}${a.monthly?`, ${eur(a.monthly,0)} par mois`:""}</small></div></div></td><td class="l mut">${E(a.avail||"")}</td>
+    return `<tr class="click" data-id="${a.id}"><td><div class="nm"><i>${galet(i,Math.max(26,74*Math.sqrt((a.value||0)/mx)))}</i><div><a href="#acc:${encodeURIComponent(a.id)}"><b>${E(a.name)}</b></a>${a.status!="ok"?'<span class="tag w">à compléter</span>':""}<small>${E(KIND[a.kind]||a.kind)}${a.monthly?`, ${eur(a.monthly,0)} par mois`:""}</small></div></div></td><td class="l mut">${E(a.avail||"")}</td>
     <td><b>${eur(a.value,0)}</b><small>${share(a.value||0,O.total||1)}</small></td><td class="mut">${a.track_perf?eur(a.invested,0):"—"}</td>
     <td class="${sg(a.track_perf?a.gain:null)}">${a.track_perf&&a.gain!=null?`${sEur(a.gain)}<small class="${sg(a.gain_pct)}">${pct(a.gain_pct)}</small>`:a.track_perf?"—":"non suivi"}</td>
     <td class="${irr[0]=="—"||irr[0]=="&"?"mut":""}">${irr}</td><td>${tax[a.id]?eur(tax[a.id].net,0):"—"}</td><td class="mut">${m?`${E(short(m))}<small>${fdate(m.date)}</small>`:""}</td></tr>`}).join("");
-  document.querySelectorAll("#tAcc tr.click").forEach(r=>{const go=()=>{cur=r.dataset.id;tab("acc");selectAcc()};r.onclick=go;r.onkeydown=e=>{if(e.key=="Enter")go()}});
+  document.querySelectorAll("#tAcc tr.click").forEach(r=>{r.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();goAcc(r.dataset.id)}});
 }
 /* nom court d'une date, pour la courbe et le tableau */
 const short=m=>{const s=m.kind=="observation"?(m.likely?"Rappel probable":"Observation"):m.kind=="fiscal"?m.title:(m.event||m.title).replace(/ : .*/,"");return s[0].toUpperCase()+(s.length>30?s.slice(1,29)+"…":s.slice(1))};
@@ -1079,6 +1087,13 @@ const kfmt=v=>HIDE?DOTS:Math.abs(v)>=1e6?(v/1e6).toLocaleString("fr-FR",{maximum
 const mlabel=t=>new Date(Math.floor(t/12),Math.floor(t%12),15).toLocaleDateString("fr-FR",{month:"short",year:"numeric"});
 /* tronçons d'une courbe, relevés ou estimés : un segment est estimé si l'un de ses bouts l'est */
 const runs=P=>{const r=[];for(let i=1;i<P.length;i++){const e=!!(P[i-1].est||P[i].est),l=r[r.length-1];l&&l.e==e?l.j=i:r.push({i:i-1,j:i,e})}return r};
+/* Une courbe en mots, pour qui ne la voit pas ou n'a pas de souris : début, fin et variation ; puis ses valeurs en tableau. */
+const spanOf=(d0,d1,a,b,rate=true)=>`du ${fdate(d0)} au ${fdate(d1)}, de ${eur(a,0)} à ${eur(b,0)}, soit ${sEur(b-a)}${rate&&a>0?` (${pct((b-a)/a)})`:""}`;
+/* au plus une valeur par mois, ou par an si c'est trop long : la dernière de la période, et toujours la première */
+const thin=P=>{const by=n=>P.filter((p,i)=>!i||i==P.length-1||p.date.slice(0,n)!=P[i+1].date.slice(0,n)),m=P.length>24?by(7):P;return m.length>40?by(4):m};
+const estS=p=>p.est?"<small>estimé</small>":"";
+function curveTab(id,head,rows){const d=$("#"+id);d.classList.toggle("hide",!rows.length);
+  d.querySelector("table").innerHTML=rows.length?`<thead><tr>${head.map(x=>`<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${rows.map(([t,...c])=>`<tr><th scope="row">${t}</th>${c.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</tbody>`:""}
 function prof(){
   const H=O.history,P=O.projection,c=$("#cH"),tip=$("#tip"),C=(P&&P.curve)||[];
   const maxY=Math.floor((C.length-1)/12);
@@ -1087,7 +1102,7 @@ function prof(){
   $("#hz").innerHTML=opts.length>1?opts.map(([l,v])=>`<button data-h="${v}" class="${v==HZ?"on":""}" aria-pressed="${v==HZ}">${l}</button>`).join(""):"";
   $("#hz").querySelectorAll("button").forEach(b=>b.onclick=()=>{HZ=+b.dataset.h;localStorage.setItem("cairn.hz",HZ);prof()});
   const past=H.length>=2,now=mi(O.today);
-  if(!past&&!HZ){c.classList.add("hide");$("#hKey").innerHTML=$("#hMs").innerHTML=$("#hSub").textContent="";tip.style.display="none";
+  if(!past&&!HZ){c.classList.add("hide");curveTab("hTab",[],[]);$("#hKey").innerHTML=$("#hMs").innerHTML=$("#hSub").textContent="";tip.style.display="none";
     $("#hNote").textContent="La courbe se construit au fil des jours : la valeur du patrimoine est enregistrée à chaque ouverture ou actualisation.";return}
   c.classList.remove("hide");
   const PH=past?H.map(h=>({t:mi(h.date),v:h.total,inv:h.tracked_invested,d:h.date,est:h.est})):[],gaps=PH.some(p=>p.est);
@@ -1109,6 +1124,12 @@ function prof(){
   $("#hKey").innerHTML=k.join("");
   $("#hNote").innerHTML=(past?`${H.filter(h=>!h.est).length} valeurs enregistrées depuis le ${fdate(H[0].date)}.${gaps?" Quand Cairn n'a pas été ouvert pendant plus de 7 jours, la valeur est estimée d'après les cours passés.":""}`:"La courbe passée se construit au fil des jours.")+
     (HZ?` Projection selon les hypothèses de l'onglet <a href="#proj" onclick="tab('proj');return false" style="color:inherit">Projection</a> : ce n'est pas une prévision.`:"");
+  const what=O.wealth.any?"Placements":"Patrimoine",p0=PH[0],p1=PH[PH.length-1];
+  c.setAttribute("aria-label",`${what} : ${past?spanOf(p0.d,p1.d,p0.v,p1.v)+", versements compris":eur(O.total,0)+" aujourd'hui"}.`+(end?` Projection : ${eur(end.v,0)} dans ${HZ} ans, entre ${eur(end.lo,0)} et ${eur(end.hi,0)}.`:""));
+  const every=HZ>10?60:12;
+  curveTab("hTab",["Date",what,...(hasInv?["Versé"]:[]),...(end?["Fourchette"]:[])],[
+    ...(past?thin(H):[]).map(r=>[fdate(r.date)+estS(r),eur(r.total,0),...(hasInv?[r.tracked_invested?eur(r.tracked_invested,0):"—"]:[]),...(end?["—"]:[])]),
+    ...F.filter((p,m)=>m&&(m%every==0||m==F.length-1)).map(p=>[mlabel(p.t)+"<small>projection</small>",eur(p.v,0),...(hasInv?["—"]:[]),`${eur(p.lo,0)} à ${eur(p.hi,0)}`])]);
   /* dimensions et échelles */
   const dpr=window.devicePixelRatio||1,W=c.clientWidth,Hh=c.clientHeight;if(!W)return;
   c.width=W*dpr;c.height=Hh*dpr;const x=c.getContext("2d");x.setTransform(dpr,0,0,dpr,0,0);x.font="12px "+css("--sans");
@@ -1134,7 +1155,6 @@ function prof(){
   $("#hMs").classList.toggle("sr",lab.every(l=>l.ly!=null));
   $("#hMs").innerHTML=lab.map((l,i)=>`<li data-m="${i}"><i>${l.goal?"":galet(l.g,36)}</i><span><b>${E(l.name)}</b><small>${E(l.ev)}, ${l.when}</small></span></li>`).join("");
   const pts=[...PH.map(p=>({...p,kind:"past"})),...F.slice(past?1:0).map(p=>({...p,kind:"proj"}))];
-  c.setAttribute("aria-label",`${O.wealth.any?"Placements":"Patrimoine"} : ${eur(O.total,0)} aujourd'hui`+(HZ&&F.length?`, ${eur(F[F.length-1].v,0)} projetés dans ${HZ} ans (entre ${eur(F[F.length-1].lo,0)} et ${eur(F[F.length-1].hi,0)})`:""));
   const draw=(hov,hm)=>{  /* hov : point survolé de la courbe ; hm : jalon survolé */
     x.clearRect(0,0,W,Hh);x.font="12px "+css("--sans");x.lineWidth=1;x.textBaseline="alphabetic";
     for(let i=0;i<=nl;i++){const v=mn+stp*i,y=Math.round(Y(v))+.5;x.strokeStyle=line;x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke()}
@@ -1267,7 +1287,7 @@ function closeDialog(a){
 /* Fiche d'un compte clôturé : ce qu'il a rapporté, et son historique. */
 function closedDetail(a){
   const dl=(l,v,s="",c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}${s?`<span>${s}</span>`:""}</dd></div>`,g=a.track_perf&&a.gain!=null,out=-a.flows.reduce((t,f)=>t+Math.min(0,f.amount),0);
-  $("#accDetail").innerHTML=`<h2>${E(a.name)}<span class="tag">clôturé</span></h2><div class="big ${g?sg(a.gain):""}">${g?(a.gain>0?"+":"")+eur(a.gain):eur(out)}</div><p class="meta">${g?"Plus-value finale":"Total retiré"}. ${[KIND[a.kind]||a.kind,a.opened?`ouvert le ${fdate(a.opened)}`:"",`clôturé le ${fdate(a.closed)}`].filter(Boolean).map(E).join(", ")}</p>
+  $("#accDetail").innerHTML=`<h2 tabindex="-1">${E(a.name)}<span class="tag">clôturé</span></h2><div class="big ${g?sg(a.gain):""}">${g?(a.gain>0?"+":"")+eur(a.gain):eur(out)}</div><p class="meta">${g?"Plus-value finale":"Total retiré"}. ${[KIND[a.kind]||a.kind,a.opened?`ouvert le ${fdate(a.opened)}`:"",`clôturé le ${fdate(a.closed)}`].filter(Boolean).map(E).join(", ")}</p>
   <dl class="fdl">${dl("Versé",eur(a.deposits))}${dl("Retiré",eur(out))}${a.paid_out?dl("Revenus versés hors du compte",eur(a.paid_out)):""}${g&&a.irr!=null?dl("Performance par an",pct(a.irr),"",sg(a.irr)):""}</dl>${a.note?`<p class="accnote" style="margin:20px 0 0">${E(a.note)}</p>`:""}
   <div class="acts" style="margin:24px 0"><button class="btn" id="bReopen">Rouvrir le compte</button></div>`+flowsFold(a);
   bindFold(a);
@@ -1277,7 +1297,7 @@ function accDetail(){
   const meta=[KIND[a.kind]||a.kind,a.opened?`ouverture le ${fdate(a.opened)}`:"",(a.avail||"").toLowerCase()].filter(Boolean).map(E).join(", ");
   const tax=O.tax&&O.tax.rows.find(r=>r.id==a.id),next=(O.milestones||[]).find(m=>m.account_id==a.id&&!m.overdue),dl=(l,v,s="",c="")=>`<div><dt>${l}</dt><dd class="${c}">${v}${s?`<span>${s}</span>`:""}</dd></div>`;
   const irr=a.track_perf&&a.irr!=null&&a.status=="ok"&&!["Tontine","CAT"].includes(a.kind),g=a.track_perf&&a.gain!=null;
-  let h=`<h2>${E(a.name)}${a.status!="ok"?'<span class="tag w">à compléter</span>':""}</h2><div class="big">${eur(a.value)}</div><p class="meta">${meta}</p>
+  let h=`<h2 tabindex="-1">${E(a.name)}${a.status!="ok"?'<span class="tag w">à compléter</span>':""}</h2><div class="big">${eur(a.value)}</div><p class="meta">${meta}</p>
   <dl class="fdl">`+
     dl("Plus-value",g?(a.gain>0?"+":"")+eur(a.gain):a.track_perf?"—":"non suivie",[g&&a.gain_pct!=null?pct(a.gain_pct)+(irr?`, ${pct(a.irr)} par an`:""):"",a.paid_out?`dont ${eur(a.paid_out)} de revenus versés hors du compte`:""].filter(Boolean).join("<br>"),g?sg(a.gain):"")+
     dl("Versé",a.track_perf?eur(a.invested):"—",a.monthly?`${eur(a.monthly,0)} programmés par mois`:"")+
@@ -1966,7 +1986,7 @@ function projTab(){
     M.map(m=>`<tr><td style="text-align:left;white-space:normal;min-width:260px"><b>${E(m.name)}</b>${scen(m)}</td><td style="text-align:left;white-space:normal;min-width:130px" class="mut">${E(m.account)}</td><td>${fdate(m.end)}${m.struct?`<small class="mut" style="display:block">${{rappel:"rappel",objectif:"remboursement anticipé",perte:"échéance, perte"}[m.struct.mid.kind]||"échéance"}</small>`:""}</td><td>${eur(m.value_now,0)}</td><td>${m.value==null?'<span class="mut">au-delà de l\'horizon</span>':eur(m.value,0)}</td>
     <td style="text-align:left;white-space:normal;min-width:150px" class="sub">${m.value==null?"":P.reinvest=="cash"?"à réinvestir : laissé en liquidités dans la projection":"à réinvestir : réparti selon la cible dans la projection"}</td></tr>`).join("");
   $("#lP").innerHTML=`<span><i></i>projection</span><span><i class="b"></i>fourchette</span><span><i style="border-top-style:dashed"></i>euros d'aujourd'hui</span><span><i class="d" style="border-top-style:dotted"></i>total apporté</span>`+(P.goal?'<span><i class="g" style="border-top-style:dashed"></i>objectif</span>':"")+((P.maturities||[]).some(m=>m.month)?'<span style="color:var(--warn)">▲ échéance à réinvestir</span>':"");
-  $("#cP").setAttribute("aria-label",`Projection sur ${P.years} ans : ${eur(P.final,0)} en ${last.year}, fourchette de ${eur(last.low,0)} à ${eur(last.high,0)}`+(P.goal?`, objectif ${eur(P.goal,0)} ${P.goal_reached?"atteint en "+fdate(P.goal_reached):"non atteint"}`:""));
+  $("#cP").setAttribute("aria-label",`Projection sur ${P.years} ans : de ${eur(O.total,0)} aujourd'hui à ${eur(P.final,0)} en ${last.year}, soit ${sEur(P.final-O.total)}, versements compris ; fourchette de ${eur(last.low,0)} à ${eur(last.high,0)}`+(P.goal?`, objectif ${eur(P.goal,0)} ${P.goal_reached?"atteint en "+fdate(P.goal_reached):"non atteint"}`:""));
   projChart();retTab();
 }
 /* Phase de retraite : calculée par le serveur (retirement), en euros d'aujourd'hui. */
@@ -2001,7 +2021,7 @@ function retTab(){
   g+=`<line x1="${dx}" x2="${dx}" y1="${pt}" y2="${H-pb}" stroke="var(--mut)" stroke-dasharray="2 3"/>${R.now?"":`<text x="${dx+(right?-6:6)}" y="${pt-8}" text-anchor="${right?"end":"start"}">départ</text>`}${late&&R.months+R.wait<=end?`<line x1="${X(R.months+R.wait)}" x2="${X(R.months+R.wait)}" y1="${pt}" y2="${H-pb}" stroke="var(--mut)" stroke-dasharray="2 3"/>${X(R.months+R.wait)-dx>60||R.now?`<text x="${X(R.months+R.wait)+(X(R.months+R.wait)>W-70?-6:6)}" y="${pt-8}" text-anchor="${X(R.months+R.wait)>W-70?"end":"start"}">pension</text>`:""}`:""}
     <polyline fill="none" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4" points="${pts("crash",P.filter(p=>p.crash!=null))}"/><polyline fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round" points="${pts("mid",P)}"/>`;
   P.forEach((p,i)=>{const a=i?(X(P[i-1].m)+X(p.m))/2:X(0),b=i<P.length-1?(X(p.m)+X(P[i+1].m))/2:W-pr;g+=`<rect x="${a}" y="${pt}" width="${Math.max(0,b-a)}" height="${H-pt-pb}" fill="transparent"><title>${an(p.month)} : ${eur(p.mid,0)}, entre ${eur(p.low,0)} et ${eur(p.high,0)}${p.crash!=null?`, ${eur(p.crash,0)} après une baisse de 30 % au départ`:""}</title></rect>`});
-  $("#rtChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-size="12.5" fill="var(--mut)" role="img" aria-label="Épargne en euros d'aujourd'hui : ${eur(m.start,0)} au départ, ${eur(P[P.length-1].mid,0)} après ${R.years} ans">${g}</svg>`;
+  $("#rtChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-size="12.5" fill="var(--mut)" role="img" aria-label="Épargne en euros d'aujourd'hui : ${eur(m.start,0)} au départ, ${eur(P[P.length-1].mid,0)} après ${R.years} ans, soit ${sEur(P[P.length-1].mid-m.start)}. Détail dans le tableau qui suit.">${g}</svg>`;
   $("#rtKey").innerHTML=`<span><i></i>central</span><span><i class="b"></i>fourchette</span><span><i style="border-color:var(--warn);border-top-style:dashed"></i>baisse de 30 % au départ</span>`;
   const src=R.source=="PER"?"Année de départ : celle saisie sur ton PER. ":R.source=="horizon"?"Année de départ : ton horizon de la page Repères. ":"";
   $("#rtNote").innerHTML=src+`Dépenses, pension et retraits suivent l'inflation (${fr(S.inflation)} % par an). Impôts : ${pct1(R.tax*100)} de chaque retrait, taux moyen estimé d'après ton barème actuel et les gains de chaque compte au départ, sans l'abattement annuel de l'assurance-vie. Le PER est supposé sorti en capital${num0(S.extra)>0?" ; le versement en plus est imposé comme un compte-titres":""}. Toute ton épargne est comptée, réserve de précaution comprise, mais pas l'immobilier : ajoute tes loyers aux autres revenus. ${late?"Partir plus tôt réduit en général la pension : saisis le montant estimé pour ta date de départ. Sans activité ni pension, une cotisation maladie peut être due sur les revenus du capital ; elle n'est pas comptée. ":""}Un rendement constant ignore les krachs : la dernière ligne montre l'effet d'une forte baisse au pire moment.`+
@@ -2241,6 +2261,7 @@ function evoCards(){
   const hz=long?[["1","1 an"],["0","Tout"]].map(([v,l])=>`<button data-ev="${v}" class="${v==EVH?"on":""}" aria-pressed="${v==EVH}">${l}</button>`).join(""):"";
   $("#t_perf .evhz").innerHTML=hz;$("#t_perf .evhz").classList.toggle("hide",!hz);
   const go=evBusy?`<span class="spin" aria-hidden="true"></span>Reconstitution en cours…`:`${back?'<button class="link" data-eg>Recalculer</button> · ':""}<button class="link" data-ex>Effacer l'estimation</button>`;
+  ["evTab","ekTab"].forEach(i=>curveTab(i,[],[]));
   if(!L){$("#evSub").textContent="Aucun compte de placement avec des versements datés.";$("#evKey").innerHTML=$("#evChart").innerHTML=$("#evGain").innerHTML=$("#evNote").innerHTML=$("#evStart").innerHTML=$("#evKind").innerHTML=$("#kList").innerHTML="";$("#kindCard").classList.add("hide");return}
   const gain=L.value+L.paid-L.invested;
   $("#evSub").innerHTML=`Tous tes placements, hors livrets et espèces : <b>${eur(L.value,0)}</b> pour ${eur(L.invested,0)} versés, soit <b class="${sg(gain)}">${sEur(gain)}</b>${L.paid?`, revenus versés hors des comptes compris`:""}.`;
@@ -2260,13 +2281,14 @@ function evoCards(){
     s=`<g opacity=".3">${s}</g>`;
     const line=(pts,c,w,d)=>pts.length>1?`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${pts.join(" ")}"/>`:"",at=(k,i)=>X(i).toFixed(1)+","+Y(P[i][k]).toFixed(1),ix=P.map((p,i)=>i);
     s+=line(ix.map(i=>at("invested",i)),"var(--ref)",1.8,"")+runs(P).map(r=>line(ix.slice(r.i,r.j+1).map(i=>at("value",i)),"var(--acc)",r.e?2.6:2.8,r.e?"8 5":"")).join("");
-    $("#evChart").innerHTML=F.svg(s,`Valeur ${eur(L.value,0)}, versé ${eur(L.invested,0)}`,F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : valeur ${eur(p.value,0)}, versé ${eur(p.invested,0)}, écart ${sEur(p.value+p.paid-p.invested)}`));
+    $("#evChart").innerHTML=F.svg(s,`Valeur : ${spanOf(P[0].date,L.date,P[0].value,L.value)}. Versé : de ${eur(P[0].invested,0)} à ${eur(L.invested,0)}.`,F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : valeur ${eur(p.value,0)}, versé ${eur(p.invested,0)}, écart ${sEur(p.value+p.paid-p.invested)}`));
     /* l'écart seul, à son échelle : sur celle des montants, il se voit à peine */
     const D=P.map(p=>p.value+p.paid-p.invested),G=evFrame(P,D,190,3);let q="";
     for(let i=1;i<P.length;i++){const a=D[i-1],b=D[i],x0=G.X(i-1),x1=G.X(i),z=G.Y(0),tri=(pts,up)=>q+=`<polygon points="${pts.map(e=>e.map(n=>n.toFixed(1)).join(",")).join(" ")}" fill="var(--${up?"acc":"neg"})" stroke="var(--${up?"acc":"neg"})" stroke-width=".7"/>`;
       if(a*b<0){const xm=x0+(x1-x0)*a/(a-b);tri([[x0,G.Y(a)],[xm,z],[x0,z]],a>0);tri([[xm,z],[x1,G.Y(b)],[x1,z]],b>0)}else tri([[x0,G.Y(a)],[x1,G.Y(b)],[x1,z],[x0,z]],a+b>=0)}
     q=`<g opacity=".45">${q}</g><line x1="${G.x0}" x2="${G.x1}" y1="${G.Y(0)}" y2="${G.Y(0)}" stroke="var(--mut)"/>`;
-    $("#evGain").innerHTML=`<h3 style="margin:32px 0 8px">Écart avec les versements${L.paid?", revenus versés hors des comptes compris":""}</h3><div class="bleed">`+G.svg(q,`Écart avec les versements : ${sEur(gain)}`,G.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : ${sEur(p.value+p.paid-p.invested)}`))+`</div>`}
+    $("#evGain").innerHTML=`<h3 style="margin:32px 0 8px">Écart avec les versements${L.paid?", revenus versés hors des comptes compris":""}</h3><div class="bleed">`+G.svg(q,`Écart avec les versements : de ${sEur(D[0])} le ${fdate(P[0].date)} à ${sEur(gain)} le ${fdate(L.date)}, soit ${sEur(gain-D[0])}`,G.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : ${sEur(p.value+p.paid-p.invested)}`))+`</div>`;
+    curveTab("evTab",["Date","Valeur","Versé","Écart"],thin(P).map(p=>[fdate(p.date)+estS(p),eur(p.value,0),eur(p.invested,0),sEur(p.value+p.paid-p.invested)]))}
   /* par enveloppe, empilé : les plus sûres en bas */
   const ks=Object.keys(L.kinds).concat(...P.map(p=>Object.keys(p.kinds))).filter((k,i,a)=>a.indexOf(k)==i),soft=k=>V.soft.includes(k),order=ks.sort((a,b)=>soft(b)-soft(a)||(L.kinds[b]||0)-(L.kinds[a]||0));
   const col=k=>{const i=entries(O.by_kind)[0].findIndex(e=>e[0]==k);return STC[(i<0?5:i)%6]};
@@ -2275,10 +2297,12 @@ function evoCards(){
   if(!two)$("#evKind").innerHTML="";
   else{
     const F=evFrame(P,P.map(p=>p.value),300),{X,Y}=F;let base=P.map(()=>0),s=`<defs><pattern id="evh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" x2="0" y1="0" y2="7" stroke="var(--bg)" stroke-width="3"/></pattern></defs>`;
+    const big=order.slice().reverse();
+    curveTab("ekTab",["Date",...big.map(k=>E(KIND[k]||k))],thin(P).map(p=>[fdate(p.date)+estS(p),...big.map(k=>p.kinds[k]?eur(p.kinds[k],0):"—")]));
     const nE=Math.max(0,P.findIndex(p=>!p.est)),er=runs(P).filter(r=>r.e);
     order.forEach(k=>{const top=base.map((b,i)=>b+(P[i].kinds[k]||0)),pg=(a,b)=>{const q=P.map((p,i)=>i).slice(a,b+1),l=y=>q.map(i=>X(i).toFixed(1)+","+Y(y[i]).toFixed(1));return l(top).concat(l(base).reverse()).join(" ")};
       s+=`<polygon points="${pg(0,P.length-1)}" fill="${col(k)}" stroke="var(--bg)" stroke-width="1.5"/>`+(soft(k)?er.map(r=>`<polygon points="${pg(r.i,r.j)}" fill="url(#evh)" opacity=".55"/>`).join(""):"");base=top});
-    $("#evKind").innerHTML=`<div class="head" style="margin-top:36px"><div><h3>Évolution</h3><div class="sub">Hors livrets et espèces${nE?`. ${evBadge} jusqu'au ${fdate(P[nE-1].date)}`:""}</div></div>${hz?`<div class="seg2" role="group" aria-label="Période">${hz}</div>`:""}</div><div class="bleed">${F.svg(s,"Évolution de la valeur par enveloppe",F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""}\n`+order.slice().reverse().filter(k=>p.kinds[k]).map(k=>`${KIND[k]||k} : ${eur(p.kinds[k],0)}`).join("\n")))}</div>
+    $("#evKind").innerHTML=`<div class="head" style="margin-top:36px"><div><h3>Évolution</h3><div class="sub">Hors livrets et espèces${nE?`. ${evBadge} jusqu'au ${fdate(P[nE-1].date)}`:""}</div></div>${hz?`<div class="seg2" role="group" aria-label="Période">${hz}</div>`:""}</div><div class="bleed">${F.svg(s,`Valeur par enveloppe, du ${fdate(P[0].date)} au ${fdate(L.date)} : ${big.map(k=>`${KIND[k]||k}, de ${eur(P[0].kinds[k]||0,0)} à ${eur(L.kinds[k]||0,0)}`).join(" ; ")}`,F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""}\n`+order.slice().reverse().filter(k=>p.kinds[k]).map(k=>`${KIND[k]||k} : ${eur(p.kinds[k],0)}`).join("\n")))}</div>
       <div class="note">${est&&order.some(soft)?`Hachuré : ${E(order.filter(soft).map(k=>KIND[k]||k).join(", "))}, dont l'estimation repose surtout sur des valeurs saisies, reliées en ligne droite. `:""}${est&&back?`<a href="#perf" onclick="tab('perf');return false" style="color:inherit">Gérer l'estimation</a>`:`Pour voir plus loin en arrière : <a href="#perf" onclick="tab('perf');return false" style="color:inherit">reconstituer le passé</a>.`}</div>`}
   const call=async remove=>{if(evBusy)return;evBusy=!remove;evoCards();
     try{const r=await api("/api/estimate",remove?{remove:true}:{});toast(remove?"Estimation effacée":"Passé reconstitué"+(r.info.missing.length?`, ${r.info.missing.length} support${r.info.missing.length>1?"s":""} sans cours passés`:""))}
@@ -2293,12 +2317,14 @@ function cmpChart(C=CURVE){
   CURVE=C;
   const box=$("#cChart"),P=C.map(([date,v,l,x,est])=>({date,v,l,x,est})),L=P[P.length-1],few=P.length<3;
   $("#cKey").innerHTML=box.innerHTML="";$("#cChartN").textContent=few?"La courbe se dessine au fil des valeurs enregistrées.":Math.abs(P[0].l)>=1?`La courbe commence le ${fdate(P[0].date)}, première date où la valeur de tous tes comptes est connue ; les gains d'avant sont déjà comptés.`:"";
-  if(few)return;
+  curveTab("cTab",[],[]);if(few)return;
   const ks=[...(L.x==null?[]:["x"]),"l","v"],F=evFrame(P,P.flatMap(p=>ks.map(k=>p[k])),340),at=(k,a=0,b=P.length-1)=>P.slice(a,b+1).map((p,i)=>F.X(a+i).toFixed(1)+","+F.Y(p[k]).toFixed(1)).join(" ");
   const ln=(pts,c,w,d="")=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}" stroke-linejoin="round" points="${pts}"/>`,all=p=>`toi ${sEur(p.v)}, Livret A ${sEur(p.l)}${p.x==null?"":`, ETF Monde ${sEur(p.x)}`}`;
   $("#cKey").innerHTML=`<span><i></i>tes placements</span>${P.some(p=>p.est)?`<span><i class="e"></i>valeur estimée</span>`:""}<span><i class="l"></i>Livret A</span>${L.x==null?"":`<span><i class="x"></i>ETF Monde</span>`}`;
   const s=`<line x1="0" x2="${F.x1}" y1="${F.Y(0)}" y2="${F.Y(0)}" stroke="var(--mut)"/>`+(L.x==null?"":ln(at("x"),"#6E7F92",2))+ln(at("l"),"#A08860",2.4)+runs(P).map(r=>ln(at("v",r.i,r.j),"var(--acc)",2.8,r.e?"8 5":"")).join("");
-  box.innerHTML=F.svg(s,`Gains : ${all(L)}`,F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : ${all(p)}`));
+  const go=(n,k)=>`${n}, de ${sEur(P[0][k])} à ${sEur(L[k])}`,X=L.x!=null;
+  curveTab("cTab",["Date","Tes placements","Livret A",...(X?["ETF Monde"]:[])],thin(P).map(p=>[fdate(p.date)+estS(p),sEur(p.v),sEur(p.l),...(X?[p.x==null?"—":sEur(p.x)]:[])]));
+  box.innerHTML=F.svg(s,`Gains du ${fdate(P[0].date)} au ${fdate(L.date)} : ${go("tes placements","v")} (${sEur(L.v-P[0].v)}) ; ${go("Livret A","l")}${X?` ; ${go("ETF Monde","x")}`:""}`,F.hits(p=>`${fdate(p.date)}${p.est?" (estimé)":""} : ${all(p)}`));
 }
 
 /* ---------- immobilier et crédits ---------- */
@@ -2373,7 +2399,7 @@ function netCard(){
   const step=Math.ceil(P.length/10);P.forEach((p,i)=>{if(i%step==0&&(P.length-1-i>=step||i==P.length-1)||i==P.length-1)g+=`<text x="${Math.min(X(i),W-pr-14)}" y="${H-6}" text-anchor="middle">${p.year}</text>`});
   S.forEach(([k,l,c,d])=>g+=`<polyline fill="none" stroke="${c}" stroke-width="${k=="net"?3:1.8}" stroke-dasharray="${d}" stroke-linejoin="round" points="${P.map((p,i)=>X(i).toFixed(1)+","+Y(p[k]).toFixed(1)).join(" ")}"/>`);
   P.forEach((p,i)=>{const bw=(W-pl-pr)/Math.max(1,P.length-1);g+=`<rect x="${X(i)-bw/2}" y="${pt}" width="${bw}" height="${H-pt-pb}" fill="transparent"><title>${p.year} : ${S.map(([k,l])=>`${l} ${eur(p[k],0)}`).join(" · ")}</title></rect>`});
-  $("#nChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-size="12.5" fill="var(--mut)" role="img" aria-label="Patrimoine net : ${eur(w.net,0)} aujourd'hui, ${eur(last.net,0)} en ${last.year}">${g}</svg>`;
+  $("#nChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-size="12.5" fill="var(--mut)" role="img" aria-label="Patrimoine net : ${eur(w.net,0)} aujourd'hui, ${eur(last.net,0)} en ${last.year}, soit ${sEur(last.net-w.net)}. Détail dans le tableau qui suit.">${g}</svg>`;
   $("#nKey").innerHTML=S.map(([k,l,c,d])=>`<span><i style="border-color:${c};${d?"border-top-style:dashed":""}"></i>${l.toLowerCase()}</span>`).join("");
   if(document.activeElement!=$("#nG"))$("#nG").value=fr(O.settings.projection.property_growth);
   $("#nG").onchange=e=>saveSetting("projection",{property_growth:e.target.value},"",e.target);
@@ -2451,7 +2477,9 @@ function opDialog(kind,pre,fill={}){
 const PAGES=[...document.querySelectorAll("#nav a")].map(a=>a.dataset.t).concat("assets","set"); /* « Actifs et cours » : seconde vue de « Relevés et cours » */
 let page="over";
 const addr=()=>"#"+page+(page=="acc"&&cur?":"+encodeURIComponent(cur):"");
-function tab(t,push=true){
+/* push : changement demandé dans la page. Le focus va alors au titre, que les lecteurs d'écran annoncent ;
+   qui veut un autre point d'arrivée le prend juste après. */
+function tab(t,push=true,focus=push){
   if(!PAGES.includes(t))t="over";
   const moved=t!=page;page=t;
   if(push&&moved)history.pushState(null,"",addr());
@@ -2460,12 +2488,13 @@ function tab(t,push=true){
     if(on){document.title=t=="over"?"Cairn":({stmt:"Relevés",assets:"Actifs et cours"}[t]||a.textContent.trim())+" · Cairn";if(!SIDE.matches)$("#nav").scrollLeft=a.offsetLeft-$("#nav").offsetLeft-60}});
   if(t=="set")document.title="Réglages · Cairn";t=="set"?$("#bSet").setAttribute("aria-current","page"):$("#bSet").removeAttribute("aria-current");
   if(t=="set"&&O)setTab();
-  if(t=="over"&&O&&O.accounts.length){prof();cairn()}if(t=="proj"&&O)projChart()}
+  if(t=="over"&&O&&O.accounts.length){prof();cairn()}if(t=="proj"&&O)projChart();
+  if(focus)focusTitle()}
 /* page et compte lus dans l'adresse : à l'ouverture, et avec Précédent ou Suivant */
-function route(){
+function route(back){
   const[t,id]=location.hash.slice(1).split(":");
   if(id)try{cur=decodeURIComponent(id)}catch(e){}
-  tab(t||"over",false);if(O)selectAcc()}
+  tab(t||"over",false,!!back);if(O)selectAcc()}
 addEventListener("popstate",route);
 document.querySelectorAll("#nav a").forEach(a=>a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();tab(a.dataset.t);scrollTo(0,0)});
 document.querySelectorAll(".vues button").forEach(b=>b.onclick=()=>{tab(b.dataset.v);$(`#t_${b.dataset.v} .vues .on`).focus({preventScroll:true})});
@@ -2484,7 +2513,9 @@ const plain=t=>String(t).toLowerCase().normalize("NFD").replace(/\p{M}/gu,""),wo
 const hits=(q,t)=>{const h=wordsOf(t);return q.every(w=>h.some(x=>x.startsWith(w)))};
 const KEYS={over:"accueil patrimoine cairn a traiter",perf:"livret a ldds etf monde comparaison indice frais revenus dividendes msci",year:"annee versements gains revenus decembre recapitulatif",immo:"biens credits prets maison appartement",alloc:"cible repartir versement",rep:"plafonds garanties concentration precaution reequilibrage horizon faillite",
   proj:"objectif simulation futur hypotheses retraite pension rente retraits",cal:"echeances dates",tax:"impots bareme plafonds taux garanties regles net",stmt:"valeurs cours manuels soldes",assets:"cours isin",rec:"mensuels programmes automatiques",set:"sauvegarde restaurer importer export copies parametres preferences"};
-const goAcc=id=>{cur=id;tab("acc");selectAcc();scrollTo(0,0)};
+/* arrivée sur un compte : le focus va à son nom ; fiche sous la liste (fenêtre étroite), la page y descend */
+const goAcc=id=>{cur=id;tab("acc");selectAcc();scrollTo(0,0);
+  if(getComputedStyle($("#accPick")).position=="static")$("#accDetail").scrollIntoView();$("#accDetail h2").focus({preventScroll:true})};
 /* « retrait 1 250,50 livret » : verbe, montant, puis un compte (ou un actif pour un cours). Vide si la phrase n'est pas comprise. */
 function phrase(txt){
   const n=txt.match(/\d{1,3}(?:\s\d{3})+(?:[.,]\d+)?(?!\d)|\d+(?:[.,]\d+)?/);if(!n)return[];
@@ -2547,7 +2578,9 @@ addEventListener("keydown",e=>{if((MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaK
 /* ---------- actualisation : tâche de fond côté serveur, suivie ici ---------- */
 let J=null,jobT=null;
 let JX=null,jobMiss=0; /* JX : lancement en attente ({wait}) ou échec ({title,msg}) ; il prime sur la dernière actualisation connue */
-function jobOpen(){expClose(false);const d=$("#job");d.classList.add("open");renderJob();if(!J)poll();$("#jobX").focus()}
+function jobOpen(){expClose(false);const d=$("#job");d.classList.add("open");renderJob();if(!J)poll();$("#jobT").focus({preventScroll:true})}
+/* fin ou échec : dit dans le panneau s'il est ouvert, sinon en bas de la page */
+const jobSay=m=>$("#job").classList.contains("open")?$("#jobSay").textContent=m:toast(m);
 function jobClose(){$("#job").classList.remove("open");$("#bRefresh").focus()}
 const pl=(n,w)=>`${n} ${w}${n>1?"s":""}`;
 /* cours et variations restent lisibles quand les montants sont masqués ; l'effet en euros, non */
@@ -2654,7 +2687,7 @@ async function decideGo(asset){
   J=await api("/api/refresh");renderJob();
 }
 document.addEventListener("click",e=>{const b=e.target.closest("[data-dc]");if(b)decideGo(b.dataset.dc)});
-function jobFail(title,msg){JX={title,msg};renderJob();if(!$("#job").classList.contains("open"))toast(title+". "+msg)}
+function jobFail(title,msg){JX={title,msg};renderJob();jobSay(title+". "+msg)}
 async function poll(){
   clearTimeout(jobT);
   const was=J&&J.running;let j;
@@ -2666,14 +2699,13 @@ async function poll(){
   jobMiss=0;J=j;JX=null;
   if(J.running){renderJob();jobT=setTimeout(poll,600);return}
   if(was&&!J.id)jobFail("La mise à jour a été interrompue","Cairn a redémarré avant la fin. Relance la mise à jour des cours.");
-  else{renderJob();if(was){$("#job .dbody").scrollTop=0;if(!$("#job").classList.contains("open"))toast(J.error?"Mise à jour interrompue : "+J.error:summary(J.result))}}
+  else{renderJob();if(was){$("#job .dbody").scrollTop=0;jobSay(J.error?"Mise à jour interrompue : "+J.error:"Mise à jour terminée. "+summary(J.result))}}
   if(was)try{await load()}catch(e){toast("L'affichage n'a pas pu être mis à jour : recharge la page")}
 }
 async function startJob(){
-  clearTimeout(jobT);expClose(false);$("#job").classList.add("open");JX={wait:true};renderJob();
+  clearTimeout(jobT);expClose(false);$("#job").classList.add("open");JX={wait:true};$("#jobSay").textContent="";renderJob();$("#jobT").focus({preventScroll:true});
   try{J=await api("/api/refresh",{});JX=null;jobMiss=0;renderJob();poll()}
-  catch(e){jobFail("La mise à jour n'a pas démarré",e.message)}
-  if(document.activeElement==document.body)$("#jobX").focus()}
+  catch(e){jobFail("La mise à jour n'a pas démarré",e.message)}}
 $("#bRefresh").onclick=()=>J&&J.running&&!JX?jobOpen():startJob();
 $("#jobX").onclick=jobClose;
 addEventListener("keydown",e=>{if(e.key=="Escape"&&$("#job").classList.contains("open")&&!$("#dlg").open)jobClose()});
@@ -2683,7 +2715,7 @@ poll();
 async function boot(){
   const b=$("#boot"),m=$("main"),had=!b.classList.contains("hide");
   try{await load();m.classList.remove("off");b.classList.add("hide");b.innerHTML="";route();if(had){focusTitle()}}
-  catch(e){m.classList.add("off");b.classList.remove("hide");b.innerHTML=`<h2>Tes données n'ont pas pu être chargées</h2><p>${E(e.message)}</p><button class="btn p" type="button">Réessayer</button>`;
+  catch(e){m.classList.add("off");b.classList.remove("hide");b.innerHTML=`<h1 tabindex="-1">Tes données n'ont pas pu être chargées</h1><p>${E(e.message)}</p><button class="btn p" type="button">Réessayer</button>`;
     const k=b.querySelector("button");k.onclick=()=>{k.disabled=true;k.textContent="Chargement…";boot()};if(had)k.focus()}}
 boot();
 </script>
