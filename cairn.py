@@ -1093,7 +1093,7 @@ def withdraw(conn, acct, amount, mode):
             hint = " sans toucher aux produits structurés, à la tontine ou au compte à terme, à choisir comme actif précis"
     have = sum(v for k, v in parts)
     if amount > have + cash + 0.005:
-        raise ValueError("retrait trop grand : il n'y a que %s à retirer %s%s. Si sa valeur a changé, saisis d'abord un relevé"
+        raise FieldError("amount", None, "retrait trop grand : il n'y a que %s à retirer %s%s. Si sa valeur a changé, saisis d'abord un relevé"
                          % (fmt_eur(have + cash), where, hint))
     sold = min(amount, have)
     for k, v in parts:
@@ -1261,7 +1261,7 @@ def add_income(conn, d):
     date = _date(d, "date", "date") or today()
     kind, dest, asset = d.get("kind") or "other", d.get("dest") or "cash", d.get("asset") or None
     if date > today():
-        raise ValueError("la date du revenu est dans le futur")
+        raise FieldError("date", None, "la date du revenu est dans le futur")
     if kind not in INCOME_KINDS or dest not in INCOME_DESTS:
         raise ValueError("type ou destination du revenu inconnu")
     if asset and not conn.execute("SELECT 1 FROM assets WHERE id=?", (asset,)).fetchone():
@@ -1280,9 +1280,9 @@ def edit_income(conn, d):
     amount, date = _pos(d, "amount", "montant", True), _date(d, "date", "date", True)
     kind, dest, asset = d.get("kind") or r["kind"], d.get("dest") or r["dest"], d["asset"] or None if "asset" in d else r["asset"]
     if date > today():
-        raise ValueError("la date du revenu est dans le futur")
+        raise FieldError("date", None, "la date du revenu est dans le futur")
     if r["closed"] and date > r["closed"]:
-        raise ValueError("le compte est clôturé depuis le %s : la date doit être antérieure" % fr_date(r["closed"]))
+        raise FieldError("date", None, "le compte est clôturé depuis le %s : la date doit être antérieure" % fr_date(r["closed"]))
     if kind not in INCOME_KINDS or dest not in INCOME_DESTS:
         raise ValueError("type ou destination du revenu inconnu")
     if dest != r["dest"] and "cash" in (dest, r["dest"]):
@@ -1297,13 +1297,13 @@ def edit_flow(conn, d):
     f = conn.execute("SELECT f.*, a.closed FROM flows f JOIN accounts a ON a.id=f.account WHERE f.id=?", (d.get("id"),)).fetchone()
     if not f:
         raise ValueError("versement introuvable : recharge la page")
-    amount, date = num(d.get("amount")), _date(d, "date", "date", True)
+    amount, date = _num(d, "amount"), _date(d, "date", "date", True)
     if not amount:
-        raise ValueError("montant : valeur invalide")
+        raise FieldError("amount", "montant", "la valeur ne peut pas être nulle")
     if date > today():
-        raise ValueError("la date du mouvement est dans le futur")
+        raise FieldError("date", None, "la date du mouvement est dans le futur")
     if f["closed"] and date > f["closed"]:
-        raise ValueError("le compte est clôturé depuis le %s : la date doit être antérieure" % fr_date(f["closed"]))
+        raise FieldError("date", None, "le compte est clôturé depuis le %s : la date doit être antérieure" % fr_date(f["closed"]))
     label = str(d.get("label", f["label"]) or "").strip()
     if label in ("", "versement", "retrait"):  # libellé par défaut : il suit le sens
         label = "versement" if amount > 0 else "retrait"
@@ -1317,13 +1317,13 @@ def close_account(conn, d):
     a = conn.execute("SELECT * FROM accounts WHERE id=?", (acct,)).fetchone()
     if not a:
         raise ValueError("compte inconnu")
-    date, amount = _date(d, "date", "date de clôture", True), num(d.get("amount"))
+    date, amount = _date(d, "date", "date de clôture", True), _num(d, "amount")
     if amount < 0:
-        raise ValueError("montant retiré : valeur invalide")
+        raise FieldError("amount", "montant retiré", "la valeur ne peut pas être négative")
     if date > today():
-        raise ValueError("la date de clôture est dans le futur")
+        raise FieldError("date", None, "la date de clôture est dans le futur")
     if a["opened"] and date < a["opened"][:10]:
-        raise ValueError("la date de clôture précède l'ouverture du compte (%s)" % fr_date(a["opened"][:10]))
+        raise FieldError("date", None, "la date de clôture précède l'ouverture du compte (%s)" % fr_date(a["opened"][:10]))
     last = conn.execute("SELECT MAX(d) d FROM (SELECT date d FROM flows WHERE account=? UNION ALL SELECT date FROM incomes WHERE account=?)", (acct, acct)).fetchone()["d"]
     if last and last[:10] > date:
         raise ValueError("un mouvement est daté du %s, après la clôture : corrige-le ou supprime-le d'abord" % fr_date(last[:10]))
@@ -1509,22 +1509,30 @@ SETTING_RULES = {
 }
 
 
+class FieldError(ValueError):
+    """Saisie refusée. field : clé de l'opération en cause ; item : ligne concernée (actif d'un relevé, palier d'un crédit) ;
+    short : la raison sans le nom du champ, pour l'afficher juste dessous."""
+    def __init__(self, field, label, why, item=None):
+        super().__init__("%s : %s" % (label, why) if label else why)
+        self.field, self.short, self.item = field, why, item
+
+
 def check_number(v, label, lo, hi, unit):
     """Refuse un réglage chiffré illisible ou hors bornes. L'erreur est affichée telle quelle, sous le champ."""
     try:
         x = num(v)
     except ValueError:
-        raise ValueError("%s : « %s » n'est pas un nombre, écris par exemple %s" % (label, str(v).strip()[:40], {"année": "2050", "ans": "20", "€": "1500"}.get(unit, "2,5")))
+        raise FieldError(None, label, "« %s » n'est pas un nombre, écris par exemple %s" % (str(v).strip()[:40], {"année": "2050", "ans": "20", "€": "1500"}.get(unit, "2,5")))
     if unit == "année" and not (x == int(x) and lo <= x <= hi):
-        raise ValueError("%s : quatre chiffres, par exemple 2050" % label)
+        raise FieldError(None, label, "quatre chiffres, par exemple 2050")
     if x < 0 and lo == 0:
-        raise ValueError("%s : la valeur ne peut pas être négative" % label)
+        raise FieldError(None, label, "la valeur ne peut pas être négative")
     if not lo <= x <= hi:
         if unit == "€":
-            raise ValueError("%s : montant trop élevé" % label)
-        raise ValueError(("%s : entre %g et %g %s" % (label, lo, hi, unit)).replace(".", ",").replace("-", "−"))
+            raise FieldError(None, label, "montant trop élevé")
+        raise FieldError(None, label, ("entre %g et %g %s" % (lo, hi, unit)).replace(".", ",").replace("-", "−"))
     if unit == "ans" and x != int(x):
-        raise ValueError("%s : un nombre entier d'années" % label)
+        raise FieldError(None, label, "un nombre entier d'années")
 
 
 def check_settings(key, value, old):
@@ -2712,18 +2720,30 @@ def wealth(conn, placements, loans, proj, cfg):
                 monthly=sum(l["monthly"] for l in loans), properties=props, loans=loans, points=points)
 
 
+def _num(d, k, item=None):
+    """Nombre de n'importe quel signe, dont l'erreur désigne le champ k."""
+    try:
+        return num(d.get(k))
+    except ValueError as e:
+        raise FieldError(k, None, str(e), item)
+
+
 def _pos(d, k, label, required=False, top=None):
     v = d.get(k)
     if v in (None, ""):
         if required:
-            raise ValueError("%s : à renseigner" % label)
+            raise FieldError(k, label, "à renseigner")
         return None
     try:
         v = num(v)
     except ValueError:
-        raise ValueError("%s : nombre attendu" % label)
-    if not math.isfinite(v) or v < 0 or (required and v == 0) or (top is not None and v > top):
-        raise ValueError("%s : valeur invalide" % label)
+        raise FieldError(k, label, "« %s » n'est pas un nombre" % str(v).strip()[:40])
+    if v < 0:
+        raise FieldError(k, label, "la valeur ne peut pas être négative")
+    if required and v == 0:
+        raise FieldError(k, label, "la valeur doit être supérieure à zéro")
+    if top is not None and v > top:
+        raise FieldError(k, label, "%g au plus" % top)
     return v
 
 
@@ -2734,7 +2754,7 @@ def _date(d, k, label, required=False):
     try:
         return D(v).isoformat()
     except (TypeError, ValueError):
-        raise ValueError("%s : date à renseigner" % label)
+        raise FieldError(k, label, "date à renseigner")
 
 
 def _save_row(conn, table, cols, row, rid):
@@ -2749,7 +2769,7 @@ def _save_row(conn, table, cols, row, rid):
 def save_property(conn, d):
     name = str(d.get("name") or "").strip()
     if not name:
-        raise ValueError("nom du bien : à renseigner")
+        raise FieldError("name", "nom du bien", "à renseigner")
     if d.get("usage") not in PROPERTY_USAGES:
         raise ValueError("usage du bien inconnu : %s" % d.get("usage"))
     share = _pos(d, "share", "quote-part (%)", top=100)
@@ -2761,7 +2781,7 @@ def save_property(conn, d):
 def save_loan(conn, d):
     name, kind = str(d.get("name") or "").strip(), d.get("kind") or "amort"
     if not name:
-        raise ValueError("nom du crédit : à renseigner")
+        raise FieldError("name", "nom du crédit", "à renseigner")
     if kind not in LOAN_KINDS:
         raise ValueError("type de crédit inconnu : %s" % kind)
     share, fine = _pos(d, "share", "quote-part (%)", top=100), kind == "infine"
@@ -2772,9 +2792,13 @@ def save_loan(conn, d):
                insurance=_pos(d, "insurance", "assurance") or 0.0, share=100.0 if share is None else share,
                property=int(d["property"]) if d.get("property") not in (None, "") else None)
     steps = []
-    for x in ([] if fine else loan_steps(d)):
+    for n, x in enumerate([] if fine else loan_steps(d)):
         if x.get("from") or x.get("payment") not in (None, ""):  # ligne laissée vide : ignorée
-            steps.append({"from": _date(x, "from", "début du palier", True), "payment": _pos(x, "payment", "mensualité du palier", True)})
+            try:
+                steps.append({"from": _date(x, "from", "début du palier", True), "payment": _pos(x, "payment", "mensualité du palier", True)})
+            except FieldError as e:
+                e.field, e.item = "steps." + e.field, n
+                raise
     steps.sort(key=lambda x: x["from"])
     if len({x["from"] for x in steps}) < len(steps):
         raise ValueError("deux paliers commencent à la même date")
@@ -2782,7 +2806,7 @@ def save_loan(conn, d):
         raise ValueError("un palier commence après la dernière échéance")
     row["steps"] = json.dumps(steps) if steps else None
     if row["first"] and row["first"] > row["end"]:
-        raise ValueError("la première mensualité est après la dernière")
+        raise FieldError("first", None, "la première mensualité est après la dernière")
     if row["property"] is not None and not conn.execute("SELECT 1 FROM properties WHERE id=?", (row["property"],)).fetchone():
         raise ValueError("bien financé introuvable")
     return _save_row(conn, "loans", LOAN_COLS, row, d.get("id"))
@@ -3421,15 +3445,15 @@ def recurring_fields(d):
     if "amount" in d:
         out["amount"] = _pos(d, "amount", "montant", required=True)
     if "day" in d:
-        day = _pos(d, "day", "jour du mois", required=True, top=31)
-        if day != int(day):
-            raise ValueError("jour du mois : valeur invalide")
+        day = _pos(d, "day", "jour du mois", required=True)
+        if day != int(day) or day > 31:
+            raise FieldError("day", "jour du mois", "un jour entre 1 et 31")
         out["day"] = int(day)
     if "next_due" in d:
         try:
             out["next_due"] = dt.date.fromisoformat(d["next_due"] or "").isoformat()
         except (TypeError, ValueError):
-            raise ValueError("prochain versement : date à renseigner")
+            raise FieldError("next_due", "prochain versement", "date à renseigner")
     if "end" in d:
         out["end"] = d["end"] or None
     return out
@@ -3822,7 +3846,7 @@ def apply_op(conn, d):
     if shut and shut["closed"] and t not in ("editaccount", "reopenaccount", "deleteaccount"):
         raise ValueError("ce compte est clôturé depuis le %s : rouvre-le d'abord" % fr_date(shut["closed"]))
     if t in ("deposit", "withdrawal"):
-        amt = abs(num(d["amount"])) * (1 if t == "deposit" else -1)
+        amt = abs(_num(d, "amount")) * (1 if t == "deposit" else -1)
         conn.execute("INSERT INTO flows(account,date,amount,label) VALUES(?,?,?,?)", (acct, date, amt, d.get("label") or ("versement" if amt > 0 else "retrait")))
         if conn.execute("SELECT status FROM accounts WHERE id=?", (acct,)).fetchone()["status"] == "ok":
             if amt < 0:
@@ -3837,21 +3861,21 @@ def apply_op(conn, d):
                            num(d.get("split") or 1), bool(d.get("drop_wrong")))
         note = "%s enregistré : %s" % (fmt_eur(num(d["price"])), how)
     elif t == "setprice":
-        conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (d["asset"], date, num(d["price"]), "manuel"))
+        conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (d["asset"], date, _num(d, "price"), "manuel"))
     elif t == "statement":  # recalage sur un relevé : écrase quantités, cours, PRU
         keep = []
         for p in d["positions"]:
-            q = num(p["qty"])
+            q = _num(p, "qty", p["asset"])
             keep.append(p["asset"])
             ac = p.get("avg_cost")
-            conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (acct, p["asset"], q, num(ac) if ac not in (None, "") else None))
+            conn.execute("INSERT OR REPLACE INTO positions VALUES(?,?,?,?)", (acct, p["asset"], q, _num(p, "avg_cost", p["asset"]) if ac not in (None, "") else None))
             if p.get("price") not in (None, ""):
-                conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (p["asset"], date, num(p["price"]), "relevé"))
+                conn.execute("INSERT OR REPLACE INTO prices VALUES(?,?,?,?)", (p["asset"], date, _num(p, "price", p["asset"]), "relevé"))
         for r in conn.execute("SELECT asset FROM positions WHERE account=?", (acct,)).fetchall():
             if r["asset"] not in keep:
                 conn.execute("DELETE FROM positions WHERE account=? AND asset=?", (acct, r["asset"]))
         if d.get("cash") not in (None, ""):
-            conn.execute("UPDATE accounts SET cash=? WHERE id=?", (num(d["cash"]), acct))
+            conn.execute("UPDATE accounts SET cash=? WHERE id=?", (_num(d, "cash"), acct))
             mark_statement(conn, acct, None, date)
         for a in keep:
             mark_statement(conn, acct, a, date)
@@ -3865,7 +3889,7 @@ def apply_op(conn, d):
         if d.get("holder") not in (None, "") and d["holder"] not in HOLDERS:
             raise ValueError("titulaire inconnu : %s" % d["holder"])
         if d.get("joint_share") not in (None, ""):
-            d["joint_share"] = num(d["joint_share"])
+            d["joint_share"] = _num(d, "joint_share")
             if not 0 <= d["joint_share"] <= 100:
                 raise ValueError("part d'un compte joint entre 0 et 100 %")
         if "fee" in d:
@@ -4678,7 +4702,7 @@ class H(BaseHTTPRequestHandler):
             finally:
                 conn.close()
         except Exception as e:
-            self._send(400, json.dumps({"ok": False, "error": str(e)}))
+            self._send(400, json.dumps(dict({k: getattr(e, k) for k in ("field", "short", "item") if hasattr(e, k)}, ok=False, error=str(e))))
 
 
 def bind(port, strict):

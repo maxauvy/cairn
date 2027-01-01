@@ -2136,6 +2136,25 @@ class Bareme(unittest.TestCase):
         self.set("tax", ps="")
         self.assertEqual(self.c.settings(self.conn)["tax"]["ps"], 18.6)
 
+    def test_refused_field_is_named(self):
+        self.op("addaccount", name="PEA", kind="PEA", avail="Disponible", opened="2020-01-01")
+        loan = dict(name="Prêt", rate=1, payment=500, end="2040-01-01")
+        bad = [("deposit", dict(account="pea", amount="12x"), "amount", None, "« 12x » n'est pas un nombre"),
+               ("withdrawal", dict(account="pea", amount=50), "amount", None, "retrait trop grand"),
+               ("income", dict(account="pea", amount=5, date="2030-01-01"), "date", None, "futur"),
+               ("statement", dict(account="pea", positions=[dict(asset="fonds", qty="abc")]), "qty", "fonds", "« abc »"),
+               ("editaccount", dict(account="pea", fee=-1), "fee", None, "la valeur ne peut pas être négative"),
+               ("editaccount", dict(account="pea", fee=30), "fee", None, "20 au plus"),
+               ("addrecurring", dict(account="pea", amount=0, day=1, next_due="2027-02-01"), "amount", None, "supérieure à zéro"),
+               ("addrecurring", dict(account="pea", amount=5, day=32, next_due="2027-02-01"), "day", None, "entre 1 et 31"),
+               ("saveloan", dict(loan, rate="x"), "rate", None, "« x » n'est pas un nombre"),
+               ("saveloan", dict(loan, steps=[{}, {"from": "2030-01-01", "payment": ""}]), "steps.payment", 1, "à renseigner")]
+        for t, d, field, item, why in bad:
+            with self.subTest(t=t, d=d), self.assertRaises(self.c.FieldError) as e:
+                self.op(t, **d)
+            self.assertEqual((e.exception.field, e.exception.item), (field, item))
+            self.assertIn(why, e.exception.short)
+
     def test_old_invalid_setting_does_not_block(self):
         self.conn.execute("INSERT OR REPLACE INTO meta VALUES('settings:projection','{\"years\": \"abc\"}')")
         self.conn.commit()

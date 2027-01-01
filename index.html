@@ -243,9 +243,9 @@ td select{padding:5px 7px}
 .much .fld input{width:120px;text-align:right;font-size:20px;font-weight:500}
 input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;padding:0;border:0;background:none;accent-color:var(--acc);cursor:pointer}
 #aNote.bad{padding:10px 14px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn);font-weight:500}
-input[aria-invalid=true]{border-color:var(--neg)}
-small.ferr{display:block;max-width:44ch;font-size:13px;line-height:1.4;font-weight:400;color:var(--neg);white-space:normal;text-align:left}.much .ferr{grid-column:1/-1}
-.hyp:has(.ferr),.row:has(.ferr){align-items:start}#aOff li:has(.ferr){flex-wrap:wrap}#aOff .ferr{flex:0 0 100%;color:var(--neg);max-width:none;text-align:right}
+input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--neg)}dialog small.ferr{max-width:36ch}td small.ferr{text-align:inherit}.derr{margin:16px 0 0;color:var(--neg)}
+small.ferr{display:block;max-width:44ch;font-size:13px;line-height:1.4;font-weight:400;color:var(--neg)!important;white-space:normal;text-align:left}.much .ferr{grid-column:1/-1}
+.hyp:has(.ferr),.row:has(.ferr){align-items:start}#aOff li:has(.ferr){flex-wrap:wrap}#aOff .ferr{flex:0 0 100%;max-width:none;text-align:right}
 .key i.sw{width:12px;height:8px;border:0;border-radius:2px;background:var(--acc);vertical-align:0}.key i.sw.t{background:var(--neg)}
 #tTax td small,#tWd td small,#tProj td small,#t_perf td small{display:block;font-size:12px;color:var(--mut)}
 tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--mut)}
@@ -422,7 +422,7 @@ dialog .row:last-of-type{margin:20px 0 0}
 .key i{display:inline-block;width:16px;height:0;border-top:2px solid var(--acc);vertical-align:4px;margin-right:6px}
 .key i.d{border-top-style:dashed;border-color:var(--mut)}
 
-.empty{padding:60px 0;text-align:center;color:var(--mut)}
+main.off>section{display:none}.empty{padding:60px 0;text-align:center;color:var(--mut)}
 .empty h2{color:var(--ink)}
 
 @media(max-width:860px){
@@ -576,6 +576,7 @@ dialog .row:last-of-type{margin:20px 0 0}
 <div class="page">
 <div class="undo" id="undo"></div>
 <main>
+<div id="boot" class="empty hide" role="alert"></div>
 <section id="t_over">
   <div id="over0" class="hide"></div>
   <div id="over1">
@@ -826,7 +827,7 @@ let O=null,A=null,cur=null;
 async function api(path,body){let r;
   try{r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})}
   catch(e){throw Object.assign(new Error("Cairn ne répond pas. Relance-le dans un terminal (./cairn serve), puis réessaie."),{net:true})}
-  const j=await r.json();if(j.ok===false)throw new Error(j.error);return j}
+  const j=await r.json();if(j.ok===false)throw Object.assign(new Error(j.error),{field:j.field,short:j.short,item:j.item});return j}
 /* popover : affiché dans la couche supérieure du navigateur, donc au-dessus d'un dialogue ouvert et de son voile flou ;
    le masquer puis le rouvrir le replace devant un dialogue ouvert entre-temps. */
 function toast(m){const t=$("#toast"),pop=!!t.showPopover,hide=()=>{if(pop&&t.matches(":popover-open"))t.hidePopover();t.style.display="none"};
@@ -858,9 +859,19 @@ function keepFocus(){
     const h=document.querySelector("main>section:not(.hide) h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}}
 /* Valeur refusée : elle reste dans le champ, avec la raison dessous (sans le nom du champ, déjà affiché), jusqu'à la prochaine frappe. */
 function fieldErr(i,m){
-  clearErr(i);const s=document.createElement("small");s.className="ferr";s.textContent=m.replace(/^.*? : (.)/,(_,c)=>c.toUpperCase());i.ferr=s;s.of=i;s.v=i.value;i.setAttribute("aria-invalid","true");
+  clearErr(i);const s=document.createElement("small");s.className="ferr";s.textContent=m[0].toUpperCase()+m.slice(1);i.ferr=s;s.of=i;s.v=i.value;i.setAttribute("aria-invalid","true");
   const l=i.closest("label")||i.closest("li");if(l)l.append(s);else(i.closest(".fld")||i).after(s);
-  i.addEventListener("input",()=>clearErr(i),{once:true})}
+  i.addEventListener("input",()=>clearErr(i),{once:true});
+  /* Entrée renvoie la même valeur : utile quand Cairn était arrêté (dans une boîte, Entrée valide déjà) */
+  if(!i.retry&&i.localName=="input"&&i.type!="date"&&!i.closest("dialog")){i.retry=1;i.addEventListener("keydown",e=>{if(e.key=="Enter"&&i.ferr)i.dispatchEvent(new Event("change"))})}}
+/* Champ en cause dans une erreur du serveur. F : clé de l'opération -> sélecteur, ou fonction de la ligne concernée. */
+const errAt=(x,F)=>{const f=F&&F[x.field];return typeof f=="function"?f(x.item):f?$(f):null};
+/* Erreur d'une boîte : sous le champ en cause, qui reprend le focus, sinon au-dessus des boutons. Elle reste jusqu'à la correction. */
+function dlgErr(x,F){
+  const o=$("#opForm"),i=errAt(x,F),pv=$("#oPv");o.querySelectorAll(".derr").forEach(e=>e.remove());o.querySelectorAll(".ferr").forEach(e=>clearErr(e.of));
+  if(i&&i.offsetParent){if(pv&&pv.querySelector("p.w:only-child"))pv.classList.add("hide");fieldErr(i,x.short||x.message);i.focus();return}
+  const p=document.createElement("p");p.className="derr";p.setAttribute("role","alert");p.textContent=x.message[0].toUpperCase()+x.message.slice(1);
+  [...o.querySelectorAll(".row")].pop().before(p);o.addEventListener("input",()=>p.remove(),{once:true})}
 function clearErr(i){if(i.ferr){i.ferr.remove();i.ferr=null;i.removeAttribute("aria-invalid")}}
 function staleErr(){document.querySelectorAll(".ferr").forEach(s=>{if(s.of.value!=s.v)clearErr(s.of)})}
 /* Champ enregistré à la volée. Une date n'est enregistrée qu'en quittant le champ ou avec Entrée :
@@ -869,23 +880,26 @@ function onEdit(i,save){
   if(i.type!="date"){i.onchange=save;return}
   let v0=i.value;
   const go=()=>{if(i.value==v0)return;
-    if(i.value&&!/^(19|20|21)\d\d-/.test(i.value)){toast("Date incomplète : saisis l'année sur 4 chiffres");return}
-    v0=i.value;save()};
+    if(i.value&&!/^(19|20|21)\d\d-/.test(i.value)){fieldErr(i,"Date incomplète : saisis l'année sur 4 chiffres");return}
+    const old=v0;v0=i.value;Promise.resolve(save()).then(ok=>{if(ok===false)v0=old})};
   i.onchange=null;i.onblur=go;i.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();go()}};
 }
 function undoOp(){if(confirm(`Annuler la dernière opération ?\n\n${hid(O.undo.label)}`))op({type:"undo",id:O.undo.id},"Annulé : "+hid(O.undo.label))}
-/* i : champ à marquer si la valeur est refusée. Rend true si l'opération est enregistrée. */
+/* i : champ à marquer si la valeur n'est pas enregistrée, ou plusieurs (voir errAt). Rend true si l'opération est enregistrée. */
 async function op(d,msg,i){
   const e=document.activeElement;SENT={e,v:e&&e.value};
-  try{await api("/api/op",d)}catch(x){if(i&&!x.net)fieldErr(i,x.message);toast((i&&!x.net?"Non enregistré. ":"Erreur : ")+x.message);return false}
+  try{await api("/api/op",d)}catch(x){
+    const f=i instanceof Element?i:errAt(x,i);
+    if(f&&f.type=="checkbox")f.checked=!f.checked;else if(f)fieldErr(f,x.short||x.message);
+    toast("Non enregistré. "+x.message[0].toUpperCase()+x.message.slice(1));return false}
   toast(msg||"Enregistré");
   try{await load()}catch(x){toast("Enregistré, mais l'affichage n'a pas pu être mis à jour : recharge la page")}
   return true}
 
 /* Envoi depuis le dialogue : il ne se ferme qu'une fois l'opération acceptée, pour ne pas perdre la saisie. */
-async function sendDlg(b,d,msg){
+async function sendDlg(b,d,msg,F){
   if(b.disabled)return;b.disabled=true;
-  try{await api("/api/op",d)}catch(e){toast("Erreur : "+e.message);b.disabled=false;return}
+  try{await api("/api/op",d)}catch(e){b.disabled=false;dlgErr(e,F);return}
   $("#dlg").close();b.disabled=false;toast(msg||"Enregistré");
   try{await load()}catch(e){toast("Enregistré, mais l'affichage n'a pas pu être mis à jour : recharge la page")}}
 
@@ -1199,7 +1213,7 @@ function flowDialog(a,f){
   formDialog("Modifier un mouvement",`<div class="row"><label>Type<select id="iT">${opt({1:"Versement","-1":"Retrait"},f.amount<0?-1:1)}</select></label>${inp("iM","Montant (€)",Math.abs(f.amount))}<label>Date<input type="date" id="iD" value="${f.date.slice(0,10)}" max="${a.closed||O.today}"></label></div>
     <div class="row"><label style="flex:1">Libellé<input id="iL" value="${E(f.label||"")}"></label></div>
     <p class="note">Corrige l'historique de ${E(a.name)}, donc le versé, la plus-value et la performance. ${a.closed?"":"Le contenu du compte ne change pas : si ses parts ou ses liquidités sont fausses, saisis un relevé."}</p>`,
-    ()=>({type:"editflow",id:f.id,amount:signed($("#iM").value,+$("#iT").value),date:$("#iD").value,label:$("#iL").value}),"Mouvement modifié")}
+    ()=>({type:"editflow",id:f.id,amount:signed($("#iM").value,+$("#iT").value),date:$("#iD").value,label:$("#iL").value}),"Mouvement modifié",{amount:"#iM",date:"#iD"})}
 /* le signe vient du type choisi ; un texte invalide part tel quel, le serveur explique l'erreur */
 const signed=(t,s)=>{t=t.trim().replace(/^[-−+]\s*/,"");return s<0&&t?"-"+t:t};
 function incomeDialog(r){
@@ -1208,7 +1222,7 @@ function incomeDialog(r){
     <div class="row"><label>Support (facultatif)<select id="iS"><option value="">non précisé</option>${as.map(([k,n])=>`<option value="${E(k)}" ${k==r.asset?"selected":""}>${E(n)}</option>`).join("")}</select></label>
     ${r.dest=="cash"?"":`<label>Où est l'argent ?<select id="iDe">${opt({out:"versé hors du compte (compte courant)","in":"déjà compris dans la valeur du compte"},r.dest)}</select></label>`}</div>
     <p class="note">${E(a.name)}. ${r.dest=="cash"&&!a.closed?"Ce revenu avait été ajouté aux liquidités du compte : elles ne changent pas. Si elles sont fausses, saisis un relevé.":"La valeur du compte ne change pas."}</p>`,
-    ()=>({type:"editincome",id:r.id,amount:$("#iM").value,date:$("#iD").value,kind:$("#iK").value,asset:$("#iS").value,dest:$("#iDe")?$("#iDe").value:r.dest}),"Revenu modifié")}
+    ()=>({type:"editincome",id:r.id,amount:$("#iM").value,date:$("#iD").value,kind:$("#iK").value,asset:$("#iS").value,dest:$("#iDe")?$("#iDe").value:r.dest}),"Revenu modifié",{amount:"#iM",date:"#iD"})}
 /* Rien n'y a été enregistré : le compte peut être supprimé au lieu d'être clôturé. */
 const blank=a=>!a.flows.length&&!a.incomes.length&&!a.positions.length&&!a.cash&&!A.recurring.some(r=>r.account==a.id);
 function closeDialog(a){
@@ -1216,7 +1230,7 @@ function closeDialog(a){
   formDialog("Clôturer "+E(a.name),`<div class="row">${inp("iM","Montant retiré, avant impôts (€)",Math.round(a.value*100)/100,190)}<label>Date de clôture<input type="date" id="iD" value="${O.today}" max="${O.today}"></label></div>
     <p class="note" id="iG" aria-live="polite"></p>
     <p class="note">Le compte est vidé : il ne compte plus dans ton patrimoine, l'allocation ni la projection.${R?` ${R>1?`Ses ${R} versements récurrents sont mis`:"Son versement récurrent est mis"} en pause.`:""} Son historique reste consultable en bas de la liste des comptes, et ses gains comptent toujours dans ta performance. Si l'argent va sur un autre compte suivi, ajoute-y un versement.</p>`,
-    ()=>({type:"closeaccount",account:a.id,amount:$("#iM").value,date:$("#iD").value}),"Compte clôturé");
+    ()=>({type:"closeaccount",account:a.id,amount:$("#iM").value,date:$("#iD").value}),"Compte clôturé",{amount:"#iM",date:"#iD"});
   $("#iOk").textContent="Clôturer le compte";
   const say=()=>{const v=rvNum($("#iM").value),g=v+(a.paid_out||0)-a.invested;$("#iG").innerHTML=isNaN(v)||!a.track_perf||a.gain==null?"":`Plus-value finale : <b class="${sg(g)}">${g>0?"+":""}${eur(g)}</b>, pour ${eur(a.invested)} versés, retraits déduits.`};
   $("#iM").oninput=say;say()}
@@ -1271,20 +1285,20 @@ function accDetail(){
   $("#accDetail").innerHTML=h;bindFold(a);
   $("#bClose").onclick=()=>closeDialog(a);
   if($("#bDelAcc"))$("#bDelAcc").onclick=()=>{if(confirm(`Supprimer le compte « ${a.name} » ? Il est vide et sans historique.`))op({type:"deleteaccount",account:a.id},"Compte supprimé")};
-  onEdit($("#selNa"),()=>{const v=$("#selNa").value.trim();if(!v){$("#selNa").value=a.name;toast("Le nom ne peut pas être vide");return}
-    op({type:"editaccount",account:a.id,name:v},"Compte renommé")});
-  $("#selKi").onchange=e=>op({type:"editaccount",account:a.id,kind:e.target.value},"Type enregistré : vérifie la disponibilité et le suivi de performance");
-  $("#selAv").onchange=e=>op({type:"editaccount",account:a.id,avail:e.target.value},"Disponibilité enregistrée");
-  $("#selSt").onchange=e=>op({type:"editaccount",account:a.id,status:e.target.value});
-  onEdit($("#selIn"),()=>op({type:"editaccount",account:a.id,institution:$("#selIn").value},"Établissement enregistré"));
-  $("#selHo").onchange=e=>op({type:"editaccount",account:a.id,holder:e.target.value},"Titulaire enregistré");
-  if($("#selJs"))onEdit($("#selJs"),()=>op({type:"editaccount",account:a.id,joint_share:$("#selJs").value.trim()},"Part enregistrée"));
-  $("#selGa").onchange=e=>op({type:"editaccount",account:a.id,guarantee:e.target.value},"Garantie enregistrée");
-  if($("#selCe"))$("#selCe").onchange=e=>op({type:"editaccount",account:a.id,ceiling:e.target.value},"Plafond enregistré");
-  if($("#selRa"))onEdit($("#selRa"),()=>op({type:"editaccount",account:a.id,rate:$("#selRa").value.trim()},"Taux enregistré"));
-  $("#selTp").onchange=e=>op({type:"editaccount",account:a.id,track_perf:+e.target.value});
-  if($("#selAn"))$("#selAn").onchange=e=>op({type:"editaccount",account:a.id,anniv_exit:+e.target.value});
-  onEdit($("#selMat"),()=>op({type:"editaccount",account:a.id,maturity:$("#selMat").value},"Échéance enregistrée"));
+  onEdit($("#selNa"),()=>{const v=$("#selNa").value.trim();if(!v){fieldErr($("#selNa"),"Le nom ne peut pas être vide");return}
+    return op({type:"editaccount",account:a.id,name:v},"Compte renommé",$("#selNa"))});
+  $("#selKi").onchange=e=>op({type:"editaccount",account:a.id,kind:e.target.value},"Type enregistré : vérifie la disponibilité et le suivi de performance",$("#selKi"));
+  $("#selAv").onchange=e=>op({type:"editaccount",account:a.id,avail:e.target.value},"Disponibilité enregistrée",$("#selAv"));
+  $("#selSt").onchange=e=>op({type:"editaccount",account:a.id,status:e.target.value},"",$("#selSt"));
+  onEdit($("#selIn"),()=>op({type:"editaccount",account:a.id,institution:$("#selIn").value},"Établissement enregistré",$("#selIn")));
+  $("#selHo").onchange=e=>op({type:"editaccount",account:a.id,holder:e.target.value},"Titulaire enregistré",$("#selHo"));
+  if($("#selJs"))onEdit($("#selJs"),()=>op({type:"editaccount",account:a.id,joint_share:$("#selJs").value.trim()},"Part enregistrée",$("#selJs")));
+  $("#selGa").onchange=e=>op({type:"editaccount",account:a.id,guarantee:e.target.value},"Garantie enregistrée",$("#selGa"));
+  if($("#selCe"))$("#selCe").onchange=e=>op({type:"editaccount",account:a.id,ceiling:e.target.value},"Plafond enregistré",$("#selCe"));
+  if($("#selRa"))onEdit($("#selRa"),()=>op({type:"editaccount",account:a.id,rate:$("#selRa").value.trim()},"Taux enregistré",$("#selRa")));
+  $("#selTp").onchange=e=>op({type:"editaccount",account:a.id,track_perf:+e.target.value},"",$("#selTp"));
+  if($("#selAn"))$("#selAn").onchange=e=>op({type:"editaccount",account:a.id,anniv_exit:+e.target.value},"",$("#selAn"));
+  onEdit($("#selMat"),()=>op({type:"editaccount",account:a.id,maturity:$("#selMat").value},"Échéance enregistrée",$("#selMat")));
   $("#bOpAcc").onclick=()=>opDialog("deposit");
   $("#bStmtTop").onclick=()=>{$("#accActs").classList.add("hide");$("#stmtRow").classList.remove("hide");stmtMode(a);$("#posCard").scrollIntoView({behavior:calm()?"auto":"smooth",block:"nearest"})};
 }
@@ -1298,7 +1312,8 @@ function stmtMode(a){
   b.parentNode.insertBefore(lab,b);b.parentNode.insertBefore(lab2,b);
   b.onclick=()=>{
     const positions=[...rows].map(r=>({asset:r.dataset.a,qty:r.querySelector('[data-f=qty]').value,price:r.querySelector('[data-f=price]').value,avg_cost:r.querySelector('[data-f=avg_cost]').value}));
-    op({type:"statement",account:a.id,date:$("#stDate").value,cash:$("#stCash").value,positions},"Relevé enregistré");
+    op({type:"statement",account:a.id,date:$("#stDate").value,cash:$("#stCash").value,positions},"Relevé enregistré",
+      Object.assign({cash:"#stCash"},...["qty","price","avg_cost"].map(k=>({[k]:id=>[...rows].find(r=>r.dataset.a==id)?.querySelector(`[data-f=${k}]`)}))));
   };
   const add=document.createElement("button");add.className="btn";add.textContent="+ Ajouter un actif à ce compte";add.onclick=()=>addPosition(a);
   b.parentNode.insertBefore(add,b.nextSibling);
@@ -1314,7 +1329,7 @@ function addPosition(a){
   $("#dlg").showModal();
   $("#fOk").onclick=async ev=>{ev.preventDefault();const cur=a.positions.map(p=>({asset:p.asset,qty:p.qty,price:"",avg_cost:p.avg_cost}));
     cur.push({asset:$("#fA").value,qty:$("#fQt").value,price:$("#fP").value,avg_cost:$("#fC").value});
-    await sendDlg($("#fOk"),{type:"statement",account:a.id,date:O.today,positions:cur},"Actif ajouté")};
+    await sendDlg($("#fOk"),{type:"statement",account:a.id,date:O.today,positions:cur},"Actif ajouté",{qty:"#fQt",price:"#fP",avg_cost:"#fC"})};
 }
 /* État du dernier cours : « ok AAAA-MM-JJ source » ou « échec AAAA-MM-JJ : raisons ». Court ici, complet au survol ou au clic. */
 const SITES={ft:"FT",boursorama:"Boursorama",yahoo:"Yahoo",sgx:"SGX",ecb:"BCE"};
@@ -1358,7 +1373,7 @@ function assets(){
       <button class="btn" data-sp="${E(a.id)}" title="Saisir un cours" aria-label="Saisir un cours pour ${E(a.name)}">Saisir</button></li>`}).join("")||
     `<li class="mut">${all.length?"Aucun actif ne correspond à ce filtre.":"Aucun actif. Ajoute le premier avec « + Nouvel actif »."}</li>`;
   keepOpen();
-  document.querySelectorAll("[data-ea]").forEach(s=>onEdit(s,()=>op({type:"editasset",asset:s.dataset.ea,[s.dataset.k]:s.value})));
+  document.querySelectorAll("[data-ea]").forEach(s=>onEdit(s,()=>op({type:"editasset",asset:s.dataset.ea,[s.dataset.k]:s.value},"",s)));
   document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>opDialog("setprice",b.dataset.sp));
   document.querySelectorAll("[data-terms]").forEach(b=>b.onclick=()=>termsDialog(A.assets.find(a=>a.id==b.dataset.terms)));
   document.querySelectorAll("[data-ph]").forEach(b=>b.onclick=()=>pricesDialog(A.assets.find(a=>a.id==b.dataset.ph)));
@@ -1375,7 +1390,7 @@ async function pricesDialog(a,all=false){
   if(!$("#dlg").open)$("#dlg").showModal();
   const again=()=>{if($("#dlg").open)pricesDialog(a,all)};
   document.querySelectorAll("[data-pi]").forEach(i=>{const r=L[i.dataset.pi];i.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();i.blur()}};
-    i.onchange=async()=>{const v=rvNum(i.value);if(isNaN(v)&&!(a.cls=="Taux"&&isFinite(num0(i.value)))){toast("Cours : nombre attendu");i.value=fr(r.price);return}await op({type:"setprice",asset:a.id,date:r.date,price:i.value},`Cours du ${fdate(r.date)} corrigé`);again()}});
+    i.onchange=async()=>{const v=rvNum(i.value);if(isNaN(v)&&!(a.cls=="Taux"&&isFinite(num0(i.value)))){fieldErr(i,`« ${i.value} » n'est pas un nombre`);return}if(await op({type:"setprice",asset:a.id,date:r.date,price:i.value},`Cours du ${fdate(r.date)} corrigé`,i))again()}});
   document.querySelectorAll("[data-pd]").forEach(b=>b.onclick=async()=>{const r=L[b.dataset.pd];if(!confirm(`Supprimer le cours du ${fdate(r.date)} ?`))return;await op({type:"deleteprice",asset:a.id,date:r.date},"Cours supprimé");again()});
   if($("#phAll"))$("#phAll").onclick=()=>pricesDialog(a,true)}
 /* ---------- relevés : toutes les valeurs manuelles, enregistrées ensemble ---------- */
@@ -1645,7 +1660,7 @@ async function restoreFile(f){
   $("#dlg").showModal();$("#rP").focus();
   $("#rOk").onclick=async ev=>{ev.preventDefault();const b=$("#rOk");if(b.disabled)return;b.disabled=true;b.textContent="Déchiffrement…";
     try{const k=JSON.parse(await decryptExport(j,$("#rP").value.trim()));if(!b.isConnected||!$("#dlg").open)return;$("#dlg").close();restoreAsk({data:k},E(f.name),k.exported)}
-    catch(e){toast("Erreur : "+e.message);b.disabled=false;b.textContent="Ouvrir"}}}
+    catch(e){b.disabled=false;b.textContent="Ouvrir";dlgErr({field:"p",message:e.message},{p:"#rP"})}}}
 /* Rien n'est remplacé sans avoir comparé les deux bases. */
 async function restoreAsk(d,what,day){
   let R;try{R=await api("/api/restore",{...d,dry:true})}catch(e){toast("Erreur : "+e.message);return}
@@ -1656,7 +1671,7 @@ async function restoreAsk(d,what,day){
     <div class="row"><button class="btn p" id="rsGo" value="ok">Remplacer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
   $("#dlg").showModal();
   $("#rsGo").onclick=async ev=>{ev.preventDefault();const b=$("#rsGo");if(b.disabled)return;b.disabled=true;
-    try{await api("/api/restore",d)}catch(e){toast("Erreur : "+e.message);b.disabled=false;return}
+    try{await api("/api/restore",d)}catch(e){b.disabled=false;dlgErr(e);return}
     $("#dlg").close();toast("Données restaurées");RV={};RVok={};cur=null;try{await load()}catch(e){toast("Restauré : recharge la page pour l'afficher")}}}
 /* Un mois type : les versements actifs, regroupés par jour ; une étiquette qui en toucherait une autre descend d'un rang. */
 function recLine(){
@@ -1689,12 +1704,12 @@ function rec(){
       <input type="checkbox" role="switch" class="sw" data-r="${r.id}" data-k="active" ${r.active?"checked":""} aria-label="Versement actif : ${E(r.account_name)}, ${eur(r.amount,0)}"></li>`}).join("")||
     `<li class="mut">Aucun versement récurrent. Ajoute le premier ci-dessous.</li>`;
   keepOpen();
-  document.querySelectorAll("[data-r]").forEach(i=>onEdit(i,()=>{const v=i.type=="checkbox"?(i.checked?1:0):i.value;op({type:"editrecurring",id:+i.dataset.r,[i.dataset.k]:v})}));
+  document.querySelectorAll("[data-r]").forEach(i=>onEdit(i,()=>{const v=i.type=="checkbox"?(i.checked?1:0):i.value;return op({type:"editrecurring",id:+i.dataset.r,[i.dataset.k]:v},"",i)}));
   document.querySelectorAll("[data-dr]").forEach(b=>b.onclick=()=>{if(confirm("Supprimer ce versement récurrent ?"))op({type:"deleterecurring",id:+b.dataset.dr})});
   const ac=O.accounts.map(a=>`<option value="${a.id}">${E(a.name)}</option>`).join("");
   $("#recForm").innerHTML=`<label>Compte<select id="rA">${ac}</select></label><label>Montant (€)<input id="rM" inputmode="decimal"></label><label>Jour du mois<input id="rD" value="1" inputmode="numeric"></label>
   <label>Premier versement<input type="date" id="rN"></label><label>Fin (facultatif)<input type="date" id="rE"></label><label>Répartition<select id="rR"><option value="prorata">au prorata des supports actuels</option><option value="cash">en liquidités</option></select></label><button class="btn p" id="rGo">Ajouter</button>`;
-  $("#rGo").onclick=()=>op({type:"addrecurring",account:$("#rA").value,amount:$("#rM").value,day:$("#rD").value,next_due:$("#rN").value,end:$("#rE").value,alloc:$("#rR").value},"Versement récurrent ajouté");
+  $("#rGo").onclick=()=>op({type:"addrecurring",account:$("#rA").value,amount:$("#rM").value,day:$("#rD").value,next_due:$("#rN").value,end:$("#rE").value,alloc:$("#rR").value},"Versement récurrent ajouté",{amount:"#rM",day:"#rD",next_due:"#rN",end:"#rE"});
 }
 const CLASSES=["Actions","Obligations","Immobilier","Non coté","Fonds euros","Livrets","Espèces","Compte à terme","Produits structurés","Tontine"];
 const pc0=x=>x==null?"—":(x*100).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %";
@@ -2045,8 +2060,8 @@ function taxTab(){
   <label class="chk w"><input type="checkbox" id="xCopy" ${S.couple?"checked":""}> imposition commune (abattement assurance-vie doublé)</label>`;
   const rates={ps:"Prélèvements sociaux (%)",ps_av:"… sur assurance-vie (%)",ps_immo:"… sur immobilier (%)",pfu_ir:"Impôt flat tax (%)",av_ir_8y:"Impôt assurance-vie > 8 ans (%)",av_premium_cap:"Assurance-vie : seuil du taux réduit (€ versés)",av_ir_8y_high:"Assurance-vie : impôt au-delà du seuil (%)",av_abatt:"Abattement assurance-vie (€)",immo_ir:"Impôt plus-value immobilière (%)"};
   $("#xRates").innerHTML=Object.entries(rates).map(([k,l])=>`<label>${l}<input data-x="${k}" value="${fr(S[k])}" inputmode="decimal"></label>`).join("");
-  $("#xCopy").onchange=e=>saveSetting("tax",{couple:e.target.checked});$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value});
-  $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"});
+  $("#xCopy").onchange=e=>saveSetting("tax",{couple:e.target.checked},"",e.target);$("#xT").onchange=e=>saveSetting("tax",{tmi:+e.target.value},"",e.target);
+  $("#xD").onchange=e=>saveSetting("tax",{per_deducted:e.target.value=="1"},"",e.target);
   document.querySelectorAll("[data-x]").forEach(i=>{i.onchange=()=>saveSetting("tax",{[i.dataset.x]:i.value},"",i);if(i.dataset.x==was)i.focus({preventScroll:true})});
   $("#xLim").innerHTML=Object.entries(LIMITS).map(([k,l])=>`<label>${l}<input data-lim="${k}" value="${fr(O.settings.limits[k])}" inputmode="decimal"></label>`).join("");
   document.querySelectorAll("[data-lim]").forEach(i=>{i.onchange=()=>saveSetting("limits",{[i.dataset.lim]:i.value.trim()},"",i);if(i.dataset.lim==wasL)i.focus({preventScroll:true})});
@@ -2092,12 +2107,14 @@ function perfTab(){
       <p>Seuls les comptes dont la performance est suivie sont comptés, y compris clôturés : ni livrets, ni espèces, ni comptes à terme. Les impôts à payer en cas de retrait réduiraient ton avance sur le livret, qui n'est pas imposé.</p>`;
   }
   cmpChart(p?p.curve:[]);incCard();
-  $("#fSub").textContent=`${eur(F.yearly,0)} par an, soit ${pc2f(F.rate*100)} de tes placements. Sur ${F.years} ans, c'est ${eur(F.impact,0)} de capital en moins.${F.missing.length?" Estimation incomplète.":""}`;
+  const nF=F.missing.length,unk=nF?`Frais inconnus pour ${nF} ligne${nF>1?"s":""}`:"";
+  $("#fSub").textContent=nF&&F.yearly<.5?`${unk} : saisis-les ci-dessous pour connaître leur coût.`:
+    `${nF?unk+". Le reste coûte ":""}${eur(F.yearly,0)} par an, soit ${pc2f(F.rate*100)} de tes placements. Sur ${F.years} ans, c'est ${nF?"au moins ":""}${eur(F.impact,0)} de capital en moins.`;
   const fee=(k,id,v,ph,l)=>`<input data-fee="${k}" data-id="${E(id)}" value="${v==null?"":fr(v)}" placeholder="${ph}" inputmode="decimal" style="width:76px" aria-label="Frais annuels de ${E(l)}, en %">`;
   $("#tFeeS").innerHTML=`<tr><th>Support</th><th>Valeur</th><th>Frais (% par an)</th><th>Coût par an</th></tr>`+(F.assets.map(x=>`<tr><td style="white-space:normal">${E(x.name)}<small>${E(x.cls)}</small></td><td>${eur(x.value,0)}</td>
     <td>${fee("asset",x.id,x.manual?x.fee:null,x.fee_auto!=null?fr(x.fee_auto):"à saisir",x.name)}<small class="${x.missing?"warn":"mut"}">${x.manual?"saisi":x.missing?"non trouvé":"trouvé en ligne"}</small></td><td>${x.missing?"—":eur(x.cost,0)}</td></tr>`).join("")||`<tr><td colspan="4" class="mut">Aucun fonds ni ETF détenu.</td></tr>`);
   $("#tFeeC").innerHTML=`<tr><th>Contrat</th><th>Frais (% par an)</th><th>Coût par an</th></tr>`+(F.accounts.map(x=>`<tr><td style="white-space:normal">${E(x.name)}<small>sur ${eur(x.base,0)}</small></td><td>${fee("account",x.id,x.fee,x.missing?"à saisir":"0",x.name)}</td><td>${x.missing?"—":eur(x.cost,0)}</td></tr>`).join("")||`<tr><td colspan="3" class="mut">Aucun support détenu.</td></tr>`);
-  document.querySelectorAll("[data-fee]").forEach(i=>i.onchange=()=>op(i.dataset.fee=="asset"?{type:"editasset",asset:i.dataset.id,fee:i.value.trim()}:{type:"editaccount",account:i.dataset.id,fee:i.value.trim()},"Frais enregistrés"));
+  document.querySelectorAll("[data-fee]").forEach(i=>i.onchange=()=>op(i.dataset.fee=="asset"?{type:"editasset",asset:i.dataset.id,fee:i.value.trim()}:{type:"editaccount",account:i.dataset.id,fee:i.value.trim()},"Frais enregistrés",i));
   $("#fNote").innerHTML=(F.missing.length?`<span class="warn">Frais inconnus, comptés pour 0 : ${E(F.missing.join(", "))}.</span> `:"")+
     `Le coût sur ${F.years} ans compare la projection de tes placements et versements actuels avec et sans ces frais, en prenant les rendements de l'onglet Projection comme des rendements avant frais. Fonds euros (rendement annoncé net), actions en direct et produits structurés sont comptés sans frais de support ; les frais d'entrée, de courtage et d'arbitrage ne sont pas suivis.`;
 }
@@ -2255,10 +2272,10 @@ function immoTab(){
   on2("ld",i=>{if(confirm(`Supprimer le crédit « ${L.find(l=>l.id==i).name} » ?`))op({type:"deleteloan",id:i},"Crédit supprimé")});
 }
 /* Fenêtre de saisie d'un bien ou d'un crédit : reste ouverte, avec sa saisie, si l'enregistrement est refusé. */
-function formDialog(title,html,read,msg){
+function formDialog(title,html,read,msg,F){
   $("#opForm").innerHTML=`<h2>${title}</h2>${html}<div class="row"><button class="btn p" id="iOk" value="ok">Enregistrer</button><button class="btn" value="cancel" formnovalidate>Annuler</button></div>`;
   $("#dlg").showModal();
-  $("#iOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#iOk"),read(),msg)};
+  $("#iOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#iOk"),read(),msg,F)};
 }
 const inp=(id,l,v,w,t)=>`<label${t?` title="${t}"`:""}>${l}<input id="${id}" value="${v==null?"":E(fr(v))}" inputmode="decimal" style="width:${w||130}px"></label>`;
 const din=(id,l,v,t)=>`<label${t?` title="${t}"`:""}>${l}<input type="date" id="${id}" value="${v||""}"></label>`;
@@ -2269,7 +2286,7 @@ function propDialog(p){
     <div class="row">${inp("iV","Valeur estimée du bien entier (€)",p.value,190)}${din("iVD","Estimée le",p.value_date)}${inp("iS","Ta quote-part (%)",p.share,90)}</div>
     <div class="row">${inp("iP","Prix d'achat (facultatif, €)",p.price,170)}${din("iB","Date d'achat (facultatif)",p.bought)}</div>
     <p class="note">Saisis la valeur et le prix du bien entier : Cairn applique ta quote-part.</p>`,
-    ()=>({type:"saveproperty",id:p.id,name:$("#iN").value,usage:$("#iU").value,value:$("#iV").value,value_date:$("#iVD").value,share:$("#iS").value,price:$("#iP").value,bought:$("#iB").value}));
+    ()=>({type:"saveproperty",id:p.id,name:$("#iN").value,usage:$("#iU").value,value:$("#iV").value,value_date:$("#iVD").value,share:$("#iS").value,price:$("#iP").value,bought:$("#iB").value}),"",{name:"#iN",value:"#iV",value_date:"#iVD",share:"#iS",price:"#iP",bought:"#iB"});
   /* une nouvelle valeur est une nouvelle estimation */
   if(!n){const d0=p.value_date;$("#iV").oninput=()=>{if($("#iVD").value==d0)$("#iVD").value=O.today}}
 }
@@ -2281,7 +2298,9 @@ function loanDialog(l){
     <div id="iSt"><div id="iStL"></div><button type="button" class="link" id="iStA" style="margin:6px 0 16px">+ Ajouter un palier de mensualité</button></div>
     <div class="row"><label>Bien financé<select id="iB"><option value="">aucun ou autre</option>${P.map(p=>`<option value="${p.id}" ${p.id==l.property?"selected":""}>${E(p.name)}</option>`).join("")}</select></label>${inp("iS","Ta quote-part (%)",l.share,90)}</div>
     <p class="note">Saisis les montants du crédit entier : Cairn applique ta quote-part. Un prêt à taux zéro se saisit avec un taux de 0. Prêt à paliers : la mensualité ci-dessus vaut jusqu'au premier palier.</p>`,
-    ()=>({type:"saveloan",id:l.id,name:$("#iN").value,kind:$("#iK").value,rate:$("#iR").value,payment:$("#iM").value,amount:$("#iA").value,insurance:$("#iI").value,end:$("#iE").value,first:$("#iF").value,steps:[...document.querySelectorAll("#iStL .row")].map(r=>({from:r.querySelector("[type=date]").value,payment:r.querySelector("[inputmode]").value})),property:$("#iB").value,share:$("#iS").value}));
+    ()=>({type:"saveloan",id:l.id,name:$("#iN").value,kind:$("#iK").value,rate:$("#iR").value,payment:$("#iM").value,amount:$("#iA").value,insurance:$("#iI").value,end:$("#iE").value,first:$("#iF").value,steps:[...document.querySelectorAll("#iStL .row")].map(r=>({from:r.querySelector("[type=date]").value,payment:r.querySelector("[inputmode]").value})),property:$("#iB").value,share:$("#iS").value}),"",
+    {name:"#iN",rate:"#iR",payment:"#iM",amount:"#iA",insurance:"#iI",end:"#iE",first:"#iF",share:"#iS",
+      "steps.from":n=>document.querySelectorAll("#iStL .row")[n].querySelector("[type=date]"),"steps.payment":n=>document.querySelectorAll("#iStL .row")[n].querySelector("[inputmode]")});
   const k=()=>{const f=$("#iK").value=="infine";$("#iPay").classList.toggle("hide",f);$("#iFi").classList.toggle("hide",f);$("#iSt").classList.toggle("hide",f);$("#iAm").classList.toggle("hide",!f)};
   const add=s=>{$("#iStL").insertAdjacentHTML("beforeend",`<div class="row"><label>À partir du<input type="date" value="${s.from||""}"></label><label>Nouvelle mensualité (€)<input value="${s.payment==null?"":fr(s.payment)}" inputmode="decimal" style="width:150px"></label><button type="button" class="btn x" aria-label="Retirer ce palier" title="Retirer ce palier">×</button></div>`);
     const r=$("#iStL").lastElementChild;r.querySelector("button").onclick=()=>r.remove();return r};
@@ -2357,7 +2376,7 @@ function opDialog(kind,pre,fill={}){
   if(fill.account&&$("#oA")){$("#oA").value=fill.account;if($("#oA").onchange)$("#oA").onchange()}
   if(fill.income&&$("#oK"))$("#oK").value=fill.income;
   const m=$("#oM")||$("#oP");if(fill.amount&&m){m.value=fill.amount;m.focus();look()}
-  $("#oOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#oOk"),read())};
+  $("#oOk").onclick=async ev=>{ev.preventDefault();await sendDlg($("#oOk"),read(),"",{amount:"#oM",price:"#oP",date:"#oD"})};
 }
 /* L'adresse suit la page (#perf) et le compte ouvert (#acc:pea) : recharger, revenir en arrière
    et ouvrir une page dans un nouvel onglet fonctionnent. */
@@ -2584,7 +2603,13 @@ $("#jobX").onclick=jobClose;
 addEventListener("keydown",e=>{if(e.key=="Escape"&&$("#job").classList.contains("open")&&!$("#dlg").open)jobClose()});
 addEventListener("keydown",e=>{if(e.key=="Escape"&&$("#exp").classList.contains("open")&&!$("#dlg").open&&!$("#find").open)expClose()});
 poll();
-load().then(route).catch(e=>toast("Erreur de chargement : "+e.message));
+/* Premier chargement : sans données, les pages seraient vides ; la cause et un nouvel essai les remplacent. */
+async function boot(){
+  const b=$("#boot"),m=$("main"),had=!b.classList.contains("hide");
+  try{await load();m.classList.remove("off");b.classList.add("hide");b.innerHTML="";route();if(had){const h=document.querySelector("main>section:not(.hide) h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}}
+  catch(e){m.classList.add("off");b.classList.remove("hide");b.innerHTML=`<h2>Tes données n'ont pas pu être chargées</h2><p>${E(e.message)}</p><button class="btn p" type="button">Réessayer</button>`;
+    const k=b.querySelector("button");k.onclick=()=>{k.disabled=true;k.textContent="Chargement…";boot()};if(had)k.focus()}}
+boot();
 </script>
 </body>
 </html>
